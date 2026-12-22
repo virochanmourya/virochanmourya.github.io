@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<title>Lab: type pairings</title><link rel="stylesheet" href="./type.css"></head><body>
+<header class="open">
+  <picture><source media="(max-width:640px)" srcset="/img/die-phone-q50.avif" type="image/avif"><source srcset="/img/die-1920-q62.avif 1920w, /img/die-2880-q50.avif 2880w" sizes="100vw" type="image/avif">
+  <img src="/img/die-1920.webp" alt="The layout of my chip, seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high"></picture>
+  <div class="who"><h1>Virochana N&nbsp;Mourya</h1>
+  <p class="role">Physical design, RTL to GDSII</p><p class="want">Seeking a PD internship, Bangalore</p>
+  <nav aria-label="Main links"><a class="main" href="#">Resume</a><a href="#">GitHub</a><a href="#">LinkedIn</a><a href="#work">Skip to projects</a></nav></div>
+  <p class="cap">My chip, 2.001 × 2.001 mm on GF180MCU.<br>Signed off, not fabricated.</p>
+</header>
+<main id="work"><h2>Grid fault isolator ASIC</h2>
+<div class="cols"><p>When a low-voltage line breaks, the fallen wire can stay live. My chip sits on each pole, decides in 36 ms that something is wrong, and opens the line on both sides of the fault. I took it from RTL to a signed-off GDSII with LibreLane.</p>
+<table><tbody><tr><th>Standard cells</th><td>34,875</td></tr><tr><th>Clock</th><td>20 MHz</td></tr><tr><th>Worst setup slack, 9 corners</th><td>+5.181 ns</td></tr><tr><th>Worst hold slack, 9 corners</th><td>+0.149 ns</td></tr><tr><th>Power, typical corner</th><td>27.85 mW</td></tr></tbody></table></div></main>
+<script type="module">document.documentElement.dataset.pair = new URLSearchParams(location.search).get('pair') ?? 'a'; await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode())); setTimeout(() => { window.settled = true; }, 200);</script>
+</body></html>

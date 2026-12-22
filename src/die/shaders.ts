@@ -1,0 +1,133 @@
+// All geometry is drawn as exact area coverage: a fragment asks how much of its own footprint the rectangle covers.
+// Coverage adds up, so shared edges leave no seam and nothing needs multisampling.
+
+export const RECT_VS = `#version 300 es
+layout(location=0) in uvec4 aRect;
+uniform mat4 uVP; uniform vec2 uOrigin; uniform float uZ; uniform float uGrow;
+out vec2 vP; flat out vec4 vR;
+void main(){
+  vec4 r = vec4(aRect);
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vP = mix(r.xy - uGrow, r.zw + uGrow, c);
+  vR = r;
+  gl_Position = uVP * vec4(vP + uOrigin, uZ, 1.0);
+}`;
+
+export const RECT_FS = `#version 300 es
+precision highp float;
+in vec2 vP; flat in vec4 vR; out vec4 o;
+void main(){
+  vec2 f = fwidth(vP);
+  vec2 c = clamp((min(vP + .5*f, vR.zw) - max(vP - .5*f, vR.xy)) / f, 0., 1.);
+  o = vec4(c.x * c.y);
+}`;
+
+export const SLANT_VS = `#version 300 es
+layout(location=0) in vec4 aP; layout(location=1) in vec4 aQ;
+uniform mat4 uVP; uniform vec2 uOrigin; uniform float uZ; uniform float uGrow;
+out vec2 vP; flat out vec4 vA; flat out vec4 vB;
+void main(){
+  vec4 a = aP + uOrigin.xyxy, b = aQ + uOrigin.xyxy;
+  vec2 lo = min(min(a.xy, a.zw), min(b.xy, b.zw)) - uGrow, hi = max(max(a.xy, a.zw), max(b.xy, b.zw)) + uGrow;
+  vP = mix(lo, hi, vec2(gl_VertexID & 1, gl_VertexID >> 1));
+  vA = a; vB = b;
+  gl_Position = uVP * vec4(vP, uZ, 1.0);
+}`;
+
+export const SLANT_FS = `#version 300 es
+precision highp float;
+in vec2 vP; flat in vec4 vA; flat in vec4 vB; out vec4 o;
+float edge(vec2 a, vec2 b, float s, float w){ vec2 d = b - a; float l = length(d); return l < .5 ? 1. : clamp(s * (d.x*(vP.y-a.y) - d.y*(vP.x-a.x)) / l / w + .5, 0., 1.); }
+void main(){
+  float w = max(fwidth(vP.x), fwidth(vP.y));
+  vec2 d1 = vB.xy - vA.xy, d2 = vB.zw - vA.zw;
+  float s = sign(d1.x*d2.y - d1.y*d2.x);
+  o = vec4(edge(vA.xy, vA.zw, s, w) * edge(vA.zw, vB.xy, s, w) * edge(vB.xy, vB.zw, s, w) * edge(vB.zw, vA.xy, s, w));
+}`;
+
+export const FULL_VS = `#version 300 es
+void main(){ gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }`;
+
+export type Mode = 'far' | 'near' | 'both' | 'apart';
+
+// layer index, channel in the far masks (or null for cuts), colour group
+const FAR_AT: (string | null)[] = ['', 'A.g', 'A.b', null, 'B.r', null, 'B.g', null, 'B.b', null, 'B.a', null, 'C.r', 'A.a'];
+const NEAR_AT = (i: number) => `N${i >> 2}.${'rgba'[i & 3]}`;
+
+/**
+ * Far away the layers come from full-die masks, close in from polygons drawn this frame. Both give one coverage value
+ * per layer, so everything after that is shared: stacking order, light, colours, layer switches.
+ * Each layer is read three times: here, a little towards the light (edges), and further away and blurred (shade below).
+ *
+ * The code is written out layer by layer, one program per situation: loops over arrays are slow on small GPUs.
+ */
+export function composeShader(mode: Mode): string {
+  const far = mode === 'far' || mode === 'both', near = mode === 'near' || mode === 'both', apart = mode === 'apart';
+  const cov = (i: number, k: 0 | 1 | 2) => {
+    const f = FAR_AT[i] ? `f${k}${FAR_AT[i]}` : '0.', n = `n${k}${NEAR_AT(i)}`;
+    return i === 0 ? '0.' : mode === 'both' ? `mix(${f}, ${n}, uNear)` : near ? n : f;
+  };
+  const layer = (i: number) => {
+    if (i === 0 || (!near && FAR_AT[i] === null)) return '';
+    const flare = i === 13 ? '.5 * gloss' : i < 4 ? '.2 * gloss' : [4, 5, 8, 9, 12].includes(i) ? 'flareH' : 'flareV';
+    const y = i / 13, body = `mix(${(.34 + .46 * y).toFixed(3)} * mix(1., ${(.9 + .5 * y).toFixed(3)}, uLocal), 1.15, uPart)`;
+    const ring = i === 13 ? '1.' : i >= 6 ? 'mix(mix(.3, .2, uPart), 1., inCore)' : 'mix(mix(1., .45, uPart), 1., inCore)';
+    const dim = i === 13 ? '.72' : 'mix(mix(.5, .8, uPart), 1., inCore)';
+    const read = apart
+      ? `vec3 w = uInv[${i}] * vec3(ndc, 1.); vec2 u = (w.xy / w.z + uCentre) / uSize; float in01 = inside(u); if (in01 > 0.) { light(u, ndc);
+         float c = texture(uFar${FAR_AT[i]![0]}, u).${FAR_AT[i]![2]} * in01, e = texture(uFar${FAR_AT[i]![0]}, u + dir * uPxUnits / uSize * uLift).${FAR_AT[i]![2]} * in01, k = 0.;`
+      : `float c = ${cov(i, 0)}, e = ${cov(i, 1)}, k = ${i < 2 ? '0.' : cov(i, 2)};`;
+    return `if (uAlpha[${i}] > .001) { ${read}
+      float al = uAlpha[${i}] * ${ring}, edge = c - e, fl = ${flare} * mix(1., .32, uLocal), a = mix(c, 1. - (1. - c) * (1. - c), uPart) * al, dim = ${dim};
+      rgb *= 1. - al * (.6 * max(-edge, 0.) + .5 * k * (1. - c));
+      vec3 col = uColor[${i}] * (${body} * (.3 + .95 * fall) + 1.25 * fl * fall) + vec3(1., .96, .9) * fl * fall * .12;
+      ${i < 13 ? 'col = mix(mix(vec3(dot(col, vec3(.3, .55, .15))) * vec3(1.02, .98, .9), col, .5), col, inCore);' : ''}
+      rgb = mix(rgb, col * dim, a) + mix(uColor[${i}], vec3(1.), .25) * max(edge, 0.) * al * dim * fall * (.28 + 1.1 * fl); }${apart ? ' }' : ''}`;
+  };
+  return `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D uFarA, uFarB, uFarC, uNear0, uNear1, uNear2, uNear3;
+uniform mat3 uInv[14];           // screen to layer plane, one per layer because each sits at its own height
+uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uFocusOn, uGlow, uPart, uQuiet, uSpot;
+uniform vec3 uColor[14]; uniform float uAlpha[14];
+uniform vec3 uLight, uEye;
+uniform vec4 uCore, uFocus;
+out vec4 o;
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float inside(vec2 u){ vec2 a = step(0., u) * step(u, vec2(1.)); return a.x * a.y; }
+vec2 dir; float fall, flareH, flareV, gloss, inCore;
+/** Light at one point of one layer. A wire is a tiny ridge: it flares where the half vector is square to it, so the two routing directions light up apart. */
+void light(vec2 q, vec2 ndc){
+  vec3 P = vec3(mix(q * 2. - 1., ndc * vec2(uRes.x / uRes.y, 1.) * .85, uLocal), 0.);
+  vec3 Lv = uLight - P; float d2 = dot(Lv, Lv); Lv /= sqrt(d2);
+  vec3 H = normalize(Lv + normalize(uEye - P)); vec2 h = H.xy / H.z; h *= h;
+  dir = normalize(Lv.xy + 1e-5); fall = 1. / (.55 + d2 * .42); fall *= pow((.55 + uLight.z * uLight.z * .42) * fall, uSpot);
+  vec3 f = exp(-vec3(h.x * 30. + h.y * 2.2, h.y * 30. + h.x * 2.2, (h.x + h.y) * 11.));
+  flareH = f.x; flareV = f.y; gloss = f.z;
+  // the pad ring is solid metal on every layer: from afar it is kept thinner and darker than the core
+  inCore = max(1. - uQuiet, smoothstep(-.006, .006, min(min(q.x - uCore.x, uCore.z - q.x), min(q.y - uCore.y, uCore.w - q.y))));
+}
+void main(){
+  vec2 s = gl_FragCoord.xy / uRes, ndc = s * 2. - 1.;
+  vec3 g = uInv[4] * vec3(ndc, 1.);
+  vec2 q0 = (g.xy / g.z + uCentre) / uSize;               // 0..1 on the die
+  vec3 rgb = vec3(0.);
+  float cut = 1.;
+  ${apart ? '' : `vec2 rim = min(q0, 1. - q0) / max(fwidth(q0), 1e-9); cut = clamp(min(rim.x, rim.y) + .5, 0., 1.);
+  light(q0, ndc);`}
+  ${far ? `vec2 off = dir * uPxUnits / uSize, qa = q0 + off * uLift, qb = q0 + off * uCast;
+  vec4 f0A = texture(uFarA, q0), f1A = texture(uFarA, qa), f2A = texture(uFarA, qb, 1.5);
+  vec4 f0B = texture(uFarB, q0), f1B = texture(uFarB, qa), f2B = texture(uFarB, qb, 1.5);
+  vec4 f0C = texture(uFarC, q0), f1C = texture(uFarC, qa), f2C = texture(uFarC, qb, 1.5);` : ''}
+  ${near ? `vec2 sa = s + dir * uLift / uRes, sb = s + dir * uCast / uRes; float lod = log2(max(uCast * .55, 1.));
+  ${[0, 1, 2, 3].map((t) => `vec4 n0N${t} = texture(uNear${t}, s), n1N${t} = texture(uNear${t}, sa), n2N${t} = textureLod(uNear${t}, sb, lod);`).join('\n  ')}` : ''}
+  ${Array.from({ length: 14 }, (_, i) => layer(i)).join('\n  ')}
+  if (uFocusOn > 0.) {
+    vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw); float outside = smoothstep(-.0015, .0015, max(d.x, d.y));
+    rgb *= mix(1., .25, outside * uFocusOn);
+  }
+  rgb *= uGlow * cut;
+  float m = max(rgb.r, max(rgb.g, rgb.b)); rgb *= m > .75 ? (.75 + (1. - exp(-(m - .75) * 2.2)) * .25) / m : 1.;   // roll off highlights, keep the hue
+  o = vec4(rgb + (hash(gl_FragCoord.xy) - .5) / 255., 1.);
+}`;
+}
