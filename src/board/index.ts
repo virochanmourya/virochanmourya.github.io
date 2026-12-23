@@ -14,6 +14,7 @@ const PARTS: [string, string, string, string][] = [
   ['sensors', 'Current sensors', 'Sensor terminals', 'line and neutral current sensors.'],
 ];
 const CAMERA = Math.asin(.45399);                            // how far the render's camera stands above the board
+const HIGH = .82;                                            // and how high above it a chosen part is looked at
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 export function board(base: string) {
@@ -32,7 +33,7 @@ export function board(base: string) {
     run = 0; const v = view, c = world.cam; if (!v || !canvas) return; const dt = clamp((now - last) / 1000, .001, .05); const late = now - last; if (frames > 3 && late > (sharp > .6 ? 36 : 62)) slow++; else slow = Math.max(0, slow - .5); frames++; last = now; orbit.step(dt);
     const k = still() ? 0 : smooth((now - since) / 1600), turn = (planned() - start * (1 - k)) * (since ? 1 : 0), to = orbit.on({ ...c, turn, tilt: 0, ox: 0, oy: 0 }, 1), q = still() ? 1 : 1 - Math.exp(-dt * rate); let busy = world.busy || k < 1 && since > 0;
     for (const n of ['turn', 'tilt', 'ox', 'oy'] as const) { const d = to[n] - c[n]; c[n] += d * q; if (Math.abs(d) > (n[0] === 'o' ? .2 : .0004)) busy = true; else c[n] = to[n]; }
-    const g = chosen ? 1 : 0; v.glow += (g - v.glow) * (still() ? 1 : 1 - Math.exp(-dt * 9)); if (Math.abs(g - v.glow) > .01) busy = true; else { v.glow = g; if (!g) v.pick = null; }
+    const box3 = chosen ? v.head.boxes[chosen] : null, g = box3 && !orbit.going && (v.pick === box3 || !v.pick) ? 1 : 0; if (g) v.pick = box3; v.glow += (g - v.glow) * (still() ? 1 : 1 - Math.exp(-dt * 9)); if (Math.abs(g - v.glow) > .01) busy = true; else { v.glow = g; if (!g) { v.pick = null; if (box3 && !orbit.going) busy = true; } }
     v.turn = c.turn; v.tilt = -c.tilt; v.shift = [c.ox / size.w * 2, -c.oy / size.h * 2]; v.fit_(size.w / size.h); v.draw(); if (reset.classList.contains('on') !== orbit.off) reset.classList.toggle('on', orbit.off);
     // a GPU that cannot keep up gets fewer pixels, then the render back
     if (slow > 18) { slow = 0; frames = 0; if (sharp > .6) { sharp *= .7; measure(); } else { failed = true; drop(); return; } }
@@ -45,8 +46,8 @@ export function board(base: string) {
     try {
       while (flight.on) { await new Promise((r) => setTimeout(r, 120)); if (s.signal.aborted) return; }                  // a move across the page keeps its frames
       const b = document.createElement('div'), c = document.createElement('canvas'); b.className = 'model'; c.tabIndex = 0; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'My circuit board in 3D. Turn it with the arrow keys. The buttons below name its main parts.'); b.append(c);
-      const table = new Image(); table.src = `${base}board/table.webp`; const { BoardView } = await import('./view'), v = await BoardView.load(c, base, s.signal, () => flight.on); await table.decode(); if (s.signal.aborted) { v.free(); return; }
-      b.style.setProperty('--table', `url(${table.src})`); box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = 0; controls(c); stage.insertBefore(b, reset); measure(); v.draw();
+      const { BoardView } = await import('./view'), v = await BoardView.load(c, base, s.signal, () => flight.on); if (s.signal.aborted) { v.free(); return; }
+      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = 0; controls(c); stage.insertBefore(b, reset); measure(); v.draw();
       c.addEventListener('webglcontextlost', () => { if (view === v) { drop(); failed = ++lost > 3; setTimeout(again, 600); } });
       requestAnimationFrame(() => requestAnimationFrame(() => { if (view !== v) return; fig.classList.add('is-live'); b.classList.add('on'); setTimeout(() => { if (view !== v) return; since = performance.now(); start = planned(); wake(); }, still() ? 0 : 650); }));
     } catch (e) { if (!s.signal.aborted) { failed = true; if (import.meta.env.DEV) console.error(e); fig.classList.remove('is-live'); } } finally { if (stop === s && !view) stop = null; }
@@ -57,7 +58,7 @@ export function board(base: string) {
 
   function choose(id: string) {
     chosen = id && id !== chosen ? id : ''; const p = PARTS.find((q) => q[0] === chosen); for (const b of list.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.part === chosen));
-    line.textContent = ''; if (p) { const b = document.createElement('b'); b.textContent = p[2]; line.append(b, `: ${p[3]}`); if (view) { view.pick = view.head.boxes[p[0]]; } } wake();
+    line.textContent = ''; if (p) { const b = document.createElement('b'); b.textContent = p[2]; line.append(b, `: ${p[3]}`); if (view) { const [turn, tilt] = view.towards(p[0], HIGH - CAMERA); orbit.face(turn - planned() + start * (since ? 0 : 1), tilt); } } wake();
   }
   for (const [id, name] of PARTS) { const b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.dataset.part = id; b.setAttribute('aria-pressed', 'false'); t.textContent = name; b.append(t); b.onclick = () => choose(id); list.append(b); gloss(t, b); }
   reset.onclick = () => { orbit.release(); choose(''); canvas?.focus({ preventScroll: true }); wake(); };

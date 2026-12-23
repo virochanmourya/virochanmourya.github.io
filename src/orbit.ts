@@ -9,13 +9,15 @@ interface Page { world: Turned; still: () => boolean; frame: () => { w: number; 
 
 export function turned({ world, still, frame, fade, changed }: Page) {
   const at = { turn: 0, tilt: 0, x: 0, y: 0 }, spin = { turn: 0, tilt: 0 };
-  let side = 1, back: (typeof at & { t: number }) | null = null, held = false, last = 0;
+  let side = 1, back: (typeof at & { t: number; to: typeof at }) | null = null, held = false, last = 0;
   const off = () => Math.abs(at.turn) + Math.abs(at.tilt) > .02 || Math.abs(at.x) + Math.abs(at.y) > 2;
   /** Whole turns do not show, so they are dropped: the way back is never longer than half a turn. */
   const unwind = () => { for (const k of ['turn', 'tilt'] as const) { const n = Math.round(at[k] / FULL) * FULL; if (n) { at[k] -= n; world.cam = { ...world.cam, [k]: world.cam[k] - n }; } } };
   const o = {
     at, SPEED, from: 0,
-    get off() { return off() && !back; },
+    get off() { return off() && (!back || !!back.to.turn || !!back.to.tilt); },
+    /** Moving by itself towards a place. */
+    get going() { return !!back; },
     /** The planned view, turned. `room`: the largest size that fits at every angle. */
     on(c: Camera, room: number): Camera {
       if (!at.turn && !at.tilt && !at.x && !at.y) return c;
@@ -35,7 +37,13 @@ export function turned({ world, still, frame, fade, changed }: Page) {
     release() {
       if (back || held && !still() && o.from === scrollY || !at.turn && !at.tilt && !at.x && !at.y) return; spin.turn = spin.tilt = 0; unwind(); o.from = scrollY;
       if (still()) { Object.assign(at, { turn: 0, tilt: 0, x: 0, y: 0 }); changed(); fade(); return; }
-      back = { ...at, t: 0 }; world.busy = true; world.follow(12);
+      back = { ...at, t: 0, to: { turn: 0, tilt: 0, x: 0, y: 0 } }; world.busy = true; world.follow(12);
+    },
+    /** Turns to a given offset by the shorter way, from any angle. */
+    face(turn: number, tilt: number) {
+      held = false; spin.turn = spin.tilt = 0; back = null; unwind(); o.from = scrollY; const near = (v: number, a: number) => v + Math.round((a - v) / FULL) * FULL, to = { turn: near(turn, at.turn), tilt: near(tilt, at.tilt), x: 0, y: 0 };
+      if (still()) { Object.assign(at, to); changed(); fade(); return; }
+      back = { ...at, t: 0, to }; world.busy = true; world.follow(12);
     },
     /** Gone at once: nobody sees it. */
     clear() { back = null; held = false; spin.turn = spin.tilt = 0; Object.assign(at, { turn: 0, tilt: 0, x: 0, y: 0 }); world.busy = false; changed(); },
@@ -43,7 +51,7 @@ export function turned({ world, still, frame, fade, changed }: Page) {
     level() { if (at.tilt) { unwind(); at.tilt = 0; } },
     step(dt: number) {
       if (back) {
-        back.t += dt / clamp(.55 + Math.hypot(back.turn, back.tilt) * .16, .55, 1.1); const k = 1 - smooth(back.t); at.turn = back.turn * k; at.tilt = back.tilt * k; at.x = back.x * k; at.y = back.y * k;
+        const z = back.to; back.t += dt / clamp(.55 + Math.hypot(back.turn - z.turn, back.tilt - z.tilt) * .16, .55, 1.3); const k = 1 - smooth(back.t); for (const n of ['turn', 'tilt', 'x', 'y'] as const) at[n] = z[n] + (back[n] - z[n]) * k;
         if (back.t >= 1) { back = null; world.busy = false; } changed(); return;
       }
       if (held || !spin.turn && !spin.tilt) { if (!back) world.busy = false; return; }
