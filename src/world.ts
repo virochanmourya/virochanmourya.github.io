@@ -82,6 +82,8 @@ export class World {
   fly(rate = 3.6) { this.rate = rate; this.pace = 0; this.wake(); }
   /** A hand or the scroll wheel is on it: follow closely. */
   follow(rate = 16) { this.rate = rate; if (this.pace < .3) this.pace = .3; this.wake(); }
+  /** Back on screen after a while: start from the right picture, not from the one that was left. */
+  arrive() { const s = this.stack, c = this.cell; this.cam = { ...this.goal() }; this.die.dim = c.dieDim; this.openAt = c.open; if (s) { s.alpha = c.alpha; s.rise = c.rise; s.slab = c.slab; s.spread(c.open); } }
   jump() { this.cam = { ...this.goal() }; this.wake(); }
 
   setLayer(id: LayerName, on: boolean) { const s = SWITCHES.find((q) => q.id === id)!; for (const l of [s.id, ...s.with]) this.want[l] = +on; this.wake(); }

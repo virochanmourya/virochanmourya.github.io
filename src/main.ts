@@ -4,7 +4,7 @@ import { COLORS, type Box } from './die/viewer';
 import type { LayerName } from './die/format';
 import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
 import { cells, dieBand, narrow, opening, region, STILLS, upright, whole, type Look } from './poses';
-import './nav';
+import { flight } from './nav';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -37,7 +37,7 @@ function start() {
 
   // ------------------------------------------------------------------ the scroll camera
   /** Through the cell scene, 0 to .7. The stack is open at .56, and the rest is time to play with it. */
-  const through = () => .7 * clamp((y - marks.cells) / Math.max(1, marks.end - marks.cells));
+  const through = (at = y) => .7 * clamp((at - marks.cells) / Math.max(1, marks.end - marks.cells));
   const centre = (): [number, number] => world.stack?.centre ?? [696.3, 994.2];
   /** While a hand pulls, the camera steps back only a little, so the handle stays under the hand. It settles after letting go. */
   let held: number | null = null;
@@ -46,13 +46,18 @@ function start() {
     return cells(size, centre(), rise, held === null ? open : mix(held, open, .4), stackView.turn + (still() ? 0 : c * .5), clamp(1 + .16 * smooth(held ?? open) + stackView.tilt, .25, 1.38));
   };
   const gripY = (cam: Camera, top: number) => { let high = 1e9; for (const a of [-10.2, 10.2]) for (const b of [-10.2, 10.2]) high = Math.min(high, world.stack!.project(cam, size.w, size.h, a, b, top).y); return high - 46; };
-  const scrollCam = (): Camera => {
-    if (y >= marks.cells) return cellCam(through());
-    if (y >= marks.dive) { const t = (y - marks.dive) / (marks.cells - marks.dive); return still() ? cellCam(0) : blend(whole(size, { ...look, gap: look.gap * (1 - ramp(t, 0, .2)) }), cellCam(0), mix(t, smooth(t), .75)); }
+  const scrollCam = (y: number, open?: number): Camera => {
+    if (y >= marks.cells) return cellCam(through(y), open);
+    if (y >= marks.dive) { const t = (y - marks.dive) / (marks.cells - marks.dive); return still() ? cellCam(0, open) : blend(whole(size, { ...look, gap: look.gap * (1 - ramp(t, 0, .2)) }), cellCam(0, open), mix(t, smooth(t), .75)); }
     if (y >= marks.die || still() && y > marks.die * .5) return whole(size, look);
     return still() ? opening(size) : blend(opening(size), whole(size, look), smooth(y / marks.die));
   };
-  world.goal = () => (user ?? scrollCam());
+  world.goal = () => (user ?? scrollCam(y));
+  flight.view = (at) => scrollCam(at, ramp(through(at), .14, .56));
+  // a link was pressed: whatever was open closes, and from here the camera keeps up with the page
+  flight.begin = () => { if (mode !== 'scroll') leave(true); clockOff(); world.stopAssembly(); if (asleep) world.jump(); };
+  flight.moved = () => { scrolled(); world.follow(28); };
+  let asleep = false;
 
   let shown = '';
   const setScene = () => {
@@ -76,7 +81,7 @@ function start() {
   /** On a phone the sign-off table passes over the chip. The chip is gone before the table reaches it, and back once it has passed. */
   const clear = (n: DOMRect) => { if (!narrow(size)) return 1; const [top, bottom] = dieBand(size); return Math.max(ramp(n.top, bottom, bottom + 130), 1 - ramp(n.bottom, top - 100, top + 20)); };
   const scrolled = () => {
-    y = scrollY;
+    y = flight.on ? flight.y : scrollY;
     const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; chrome(); }
     setScene();
     // scrolling on takes you out of wherever you had flown to
@@ -89,9 +94,9 @@ function start() {
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal
     const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); sh.setProperty('--on', narrow(size) ? '1' : over.toFixed(3)); sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
-    const b = stage.getBoundingClientRect(); world.sleep(b.bottom < 0); world.wake();
+    const off = stage.getBoundingClientRect().bottom < 0, woke = asleep && !off; asleep = off; world.sleep(off); if (woke) world.arrive(); world.wake();
   };
-  addEventListener('scroll', scrolled, { passive: true });
+  addEventListener('scroll', () => { if (!flight.on) scrolled(); }, { passive: true });
 
   // ------------------------------------------------------------------ flying in and out
   const flyTo = (p: Place, at?: { x: number; y: number }) => {
