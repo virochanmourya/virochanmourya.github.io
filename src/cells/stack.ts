@@ -38,7 +38,7 @@ const MASK = 1024, BITS = 512;
 
 export class CellStack {
   /** Thickness of the silicon under the stack, um. Schematic, like the heights. */
-  static readonly BASE = 2.4;
+  static readonly BASE = 1.1;
   readonly size: number; readonly centre: [number, number];
   readonly cells: Data['cells'];
   /** 0: flat in the die. 1: full height. */
@@ -157,7 +157,7 @@ export class CellStack {
   }
 
   private slabPart() {
-    const h = this.size / 2, v: number[] = [], ix: number[] = [], b = .12, D = -CellStack.BASE;
+    const h = this.size / 2, v: number[] = [], ix: number[] = [], b = .035, D = -CellStack.BASE;
     const quad = (p: number[][], n: number[]) => { const at = v.length / 6; for (const q of p) v.push(...q, ...n); ix.push(at, at + 1, at + 2, at, at + 2, at + 3); };
     const i = h - b; quad([[-i, -i, 0], [i, -i, 0], [i, i, 0], [-i, i, 0]], [0, 0, 1]); quad([[-i, i, D], [i, i, D], [i, -i, D], [-i, -i, D]], [0, 0, -1]);
     for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
@@ -217,6 +217,7 @@ export class CellStack {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uOff'), ox, oy, -c.z); gl.uniform3f(L('uEye'), eye[0], eye[1], eye[2]); gl.uniform1f(L('uPx'), v.unit);
     gl.uniformMatrix2fv(L('uTurn'), false, [ca, sa, -sa, ca]); gl.uniform1f(L('uMid'), top * .5); gl.uniform1f(L('uRich'), this.rich);
+    { const s = Math.sin(c.turn), k = Math.cos(c.turn), t = Math.cos(c.tilt); gl.uniform3f(L('uCamRight'), k, -s, 0); gl.uniform3f(L('uCamUp'), t * s, t * k, Math.sin(c.tilt)); }
     // the lamp stands left of the camera and moves with it: back from studio to stack coordinates
     const kx = -17, ky = -3, kz = 24, under = smooth((.15 - Math.cos(c.tilt)) / .5), below = Math.cos(c.tilt) < 0; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, (top + kz) * (1 - under) - kz * under); gl.uniform1f(L('uBack'), .22 * under);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.env); gl.uniform1i(L('uEnv'), 0);
@@ -230,7 +231,7 @@ export class CellStack {
       gl.uniform2f(L('uDnZ'), down >= 0 ? this.level(down) : 0, down >= 1 ? this.level(down - 1) : 0);
     };
     const draw = (q: Part) => { gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); };
-    const base = () => { if (this.slab < .01) return; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); gl.uniform1f(L('uFill'), .07); draw(this.base); gl.uniform1f(L('uBack'), .22 * under); gl.uniform1f(L('uFill'), 0); }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
+    const base = () => { if (this.slab < .01) return; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); gl.uniform1f(L('uFill'), 1); draw(this.base); gl.uniform1f(L('uBack'), .22 * under); gl.uniform1f(L('uFill'), 0); }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
     // nearest first, so that metal hidden under other metal is never lit. See-through layers need the other order.
     const order = [...GROUPS.keys()]; if (clearly !== below) order.reverse();
     for (const i of order) {

@@ -16,8 +16,8 @@ export const ALPHA_NEAR: Record<LayerName, number> = {
 /** Physical order, for heights: a cut sits between its two metals. */
 const HEIGHT = [0, 0, .5, .8, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.3];
 
-/** Thickness of the silicon, um: a die ground to a common thickness. */
-export const SILICON = 220;
+/** Thickness of the silicon, um, and of the metal stack that shows as a bright line along its edge. Illustrative: neither comes from the project. */
+export const SILICON = 100, STACK = 9;
 
 export type Box = [number, number, number, number];
 type Mask = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
@@ -265,11 +265,11 @@ export class DieViewer {
   private body(cam: Camera, v: View, lifted: number, over: boolean) {
     const gl = this.gl, p = this.slab, L = (n: string) => this.loc(p, n), S = this.info!.size, x = -cam.x * 200, y = -cam.y * 200, top = (-2.6 * cam.gap - cam.z) * 200, h = SILICON * 200, f = this.focus?.amount ?? 0;
     const ca = Math.cos(cam.turn), sa = Math.sin(cam.turn), ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt), local = clamp(Math.log2(cam.scale * cam.tone) / 3);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.useProgram(p); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uEye'), ...v.eye); gl.uniform1f(L('uSize'), S); gl.uniform1f(L('uGrow'), 2 / v.unit);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.useProgram(p); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uEye'), ...v.eye); gl.uniform1f(L('uSize'), S); gl.uniform1f(L('uGrow'), 2 / v.unit); gl.uniform1f(L('uStack'), STACK);
     gl.uniform3f(L('uRight'), ca, -sa, 0); gl.uniform3f(L('uUp'), ct * sa, ct * ca, st); gl.uniform3f(L('uTo'), -st * sa, -st * ca, ct);
     const faces: [at: number[], u: number[], v: number[], w: number, h: number, n: [number, number, number], lit: number][] = [
       [[x, y, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, -1, 0], 1], [[x + S, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [1, 0, 0], 1], [[x, y + S, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, 1, 0], 1], [[x, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [-1, 0, 0], 1],
-      [[x, y, top - h], [1, 0, 0], [0, 1, 0], S, S, [0, 0, -1], 1], [[x, y, top], [1, 0, 0], [0, 1, 0], S, S, [0, 0, 1], lifted * .6],
+      [[x, y, top - h], [1, 0, 0], [0, 1, 0], S, S, [0, 0, -1], 1], [[x, y, top], [1, 0, 0], [0, 1, 0], S, S, [0, 0, 1], lifted * .8],
     ];
     gl.enable(gl.BLEND);
     // on black the shares of two faces along an edge simply add up. Over other layers the place is cleared first.
@@ -278,7 +278,7 @@ export class DieViewer {
       for (const [at, u, w, a, b, n, lit] of faces) {
         if (n[0] * (v.eye[0] - at[0]) + n[1] * (v.eye[1] - at[1]) + n[2] * (v.eye[2] - at[2]) <= 0 || !lit) continue;
         gl.uniform3f(L('uP'), at[0], at[1], at[2]); gl.uniform3f(L('uU'), u[0], u[1], u[2]); gl.uniform3f(L('uV'), w[0], w[1], w[2]); gl.uniform2f(L('uLen'), a, b); gl.uniform3f(L('uN'), ...n);
-        gl.uniform1f(L('uLit'), lit * this.dim * (1 - .7 * f) * (1 - .5 * local)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.uniform1f(L('uLit'), lit * (n[2] < 0 ? 1.4 : 1) * this.dim * (1 - .7 * f) * (1 - .3 * local)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     }
     gl.disable(gl.BLEND);
@@ -365,7 +365,7 @@ export class DieViewer {
     gl.uniform1f(L('uNear'), near); gl.uniform1f(L('uRich'), round ? 1 : this.rich); gl.uniform1f(L('uPxUnits'), 1 / v.unit);
     // edge and shade widths grow with the zoom, as if every wire had a fixed thickness
     gl.uniform1f(L('uLift'), clamp(pxPerUm * .055, 1, 5)); gl.uniform1f(L('uCast'), clamp(pxPerUm * .3, 2, 26));
-    const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.dim * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSpot'), round ? 0 : this.spot);
+    const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.dim * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSpot'), round ? 0 : this.spot); gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
     gl.uniform1f(L('uPart'), Math.min(1, cam.gap / 120));
     gl.uniform1f(L('uQuiet'), round ? 0 : Math.min(this.quiet, 1 - .5 * clamp(Math.log2(tone / .9) / 1.4)));
     gl.uniform3f(L('uLight'), this.light.x, this.light.y, this.light.z);

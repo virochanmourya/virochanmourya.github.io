@@ -1,3 +1,4 @@
+import { SILICON_GLSL } from '../die/shaders';
 import { ROOM } from './studio';
 
 export const SOLID_VS = `#version 300 es
@@ -16,7 +17,8 @@ centroid in vec3 vP; centroid in vec3 vN; out vec4 o;
 uniform samplerCube uEnv; uniform sampler2D uUp1, uUp2, uUp3, uDn1, uDn2, uSelf;
 uniform vec3 uUpZ, uEye, uF0, uUpC1, uUpC2, uUpC3, uDnC1, uDnC2, uKey;
 uniform vec2 uDnZ, uSpan; uniform vec4 uMat;       // roughness, sheen, grain, mirror
-uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uFill;
+uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uFill; uniform vec3 uCamUp, uCamRight;      // uFill: this is the silicon base, not metal
+${SILICON_GLSL}
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
 float cov(sampler2D t, vec2 q, float blur){
@@ -56,7 +58,14 @@ void main(){
   vec3 dz = max(uUpZ - P.z, .05); float roof = 1. - max(N.z, 0.) * clamp(.75 * cov(uUp1, P.xy, .12 + dz.x * .7) / (1. + dz.x * dz.x * .22) + .35 * cov(uUp2, P.xy, .3 + dz.y * .7) / (1. + dz.y * dz.y * .1), 0., .92);
   vec3 F = uF0 + (1. - uF0) * pow(1. - nv, 5.) * .7;
   vec3 c = seen * F * uMat.w * nook * mix(1., roof, .55) + uF0 * (nl * uMat.y + lobe * nl) * lit * vec3(1., .95, .86) * 1.55 * nook * roof + uF0 * .035 * roof * nook;
-  c += uF0 * uFill;                                                                         // the silicon is never quite black
+  if (uFill > 0. && N.z < .5) {
+    // the cut-out is drawn like the edge of the whole chip: a bright line of layers on top, sawn silicon below, a ground back
+    float climb = dot(R, uCamUp), side_ = dot(R, uCamRight), T = -uSpan.x, down = -P.z, w = fwidth(P.z); vec2 along = abs(N.x) > abs(N.y) ? P.yz : P.xz; vec3 H2 = normalize(normalize(uKey - P) + V); float nh2 = max(dot(N, H2), 0.);
+    if (N.z > -.5) { float sheen = smoothstep(-.35, .75, climb) * (.30 + .45 * smoothstep(.9, -.5, side_)) * (.35 + .65 * pow(1. - nv, 2.)) * smoothstep(1.15, .1, down / T) + .05; c = sawn(vec2(along.x * 60., down * 60.), nl, sheen, smoothstep(.1, .02, w));
+      float s = T * .16; c = mix(c, stackEdge(clamp(1. - down / s, 0., 1.), s / max(w, 1e-5) / 5.) * (.55 + .6 * nl), smoothstep(-.5, .5, (s - down) / max(w, 1e-5))); }
+    else c = ground(P.xy * 100., H2.xy / max(length(H2.xy), 1e-4) * min(1., length(H2.xy) * 3.), pow(nh2, 60.) * .9 + pow(nh2, 9.) * .22 + .2 * smoothstep(.1, .95, climb), 100. * max(fwidth(P.x), fwidth(P.y)), nl);
+    o = vec4((c + (hash(gl_FragCoord.xy) - .5) / 255.) * uFade, uFade); return;
+  }
   c += uF0 * uBack * max(-N.z, 0.) * (.5 + .5 * max(dot(N, L), 0.));            // undersides get a soft light of their own
   float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
   c = mix(c, vec3(dot(c, vec3(.33))), clamp((m - 1.6) * .22, 0., .55));       // the brightest glints lose their colour, as on a photograph

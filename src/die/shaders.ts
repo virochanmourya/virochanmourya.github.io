@@ -52,18 +52,49 @@ void main(){ gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1
 export const SLAB_VS = `#version 300 es
 uniform mat4 uVP; uniform vec3 uP, uU, uV; uniform vec2 uLen; uniform float uGrow; out vec2 vP; out vec3 vW;
 void main(){ vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vP = mix(vec2(-uGrow), uLen + uGrow, c); vW = uP + uU * vP.x + uV * vP.y; gl_Position = uVP * vec4(vW, 1.); }`;
+/** What ground and sawn silicon looks like. `u`: place on the face, um. Shared by the chip and by the cut-out under the cells. */
+export const SILICON_GLSL = `
+float sHash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float sNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(sHash(i), sHash(i+vec2(1,0)), f.x), mix(sHash(i+vec2(0,1)), sHash(i+vec2(1,1)), f.x), f.y); }
+/** The metal stack seen from its edge: a few bright lines with dark oxide between them. h: 0 at the silicon, 1 at the very top. w: pixels per band. */
+vec3 stackEdge(float h, float w){
+  float n = h * 5., line = smoothstep(.5, .38, abs(fract(n) - .5) * 1.25), k = floor(n);
+  vec3 tint = k < 1. ? vec3(.40,.55,.85) : k < 2. ? vec3(.58,.72,.40) : k < 3. ? vec3(.36,.68,.68) : k < 4. ? vec3(.86,.68,.36) : vec3(.93,.84,.58);
+  return mix(vec3(.60,.61,.57), mix(vec3(.10,.115,.13), tint, line), smoothstep(1.2, 3., w));       // too thin to tell apart: their average
+}
+/** Side: dark and smooth, with fine lines along the cut and a few small chips. x along the edge, y down from the top. */
+vec3 sawn(vec2 u, float nl, float sheen, float fine){
+  float lines = (sNoise(vec2(u.x * .012, u.y * 1.7)) - .5) * .5 + (sNoise(vec2(u.x * .05, u.y * 4.3 + 9.)) - .5) * .5;
+  float soft = .5 + .5 * sNoise(vec2(u.x * .004 + 3., u.y * .02));
+  return vec3(.040, .045, .054) * (.8 + .7 * nl) + vec3(.46, .505, .57) * sheen * (.55 + .45 * soft) * (1. + lines * 1.5 * fine) + vec3(.012, .013, .015) * lines * fine;
+}
+/** Back: grey, polished, with the faint arcs the grinding wheel leaves. They light up where they lie square to the lamp. d: across the marks. */
+vec3 ground(vec2 u, vec2 half_, float shine, float px, float nl){
+  vec2 c = u - vec2(-2300., 3100.); float r = length(c), a = atan(c.y, c.x);
+  float m1 = sNoise(vec2(r * .11, a * 9.)), m2 = sNoise(vec2(r * .33 + 40., a * 23.)), marks = (m1 - .5) * smoothstep(9., 3., px) + (m2 - .5) * .8 * smoothstep(3.4, 1.2, px);
+  vec2 t = c / r; float across = dot(t, half_), glint = exp(-across * across * 26.);
+  return vec3(.185, .197, .215) * (.72 + .6 * nl) * (1. + .22 * marks) + vec3(.42, .455, .50) * (shine * (.6 + .6 * marks) + glint * .26 * (.55 + 1.5 * marks));
+}`;
 export const SLAB_FS = `#version 300 es
-precision highp float; in vec2 vP; in vec3 vW; uniform vec2 uLen; uniform vec3 uN, uEye, uRight, uUp, uTo; uniform float uLit, uSize; out vec4 o;
-float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+precision highp float; in vec2 vP; in vec3 vW; uniform vec2 uLen; uniform vec3 uN, uEye, uRight, uUp, uTo; uniform float uLit, uSize, uStack; out vec4 o;
+${SILICON_GLSL}
 void main(){
-  vec2 f = fwidth(vP), c = clamp((min(vP + .5*f, uLen) - max(vP - .5*f, 0.)) / f, 0., 1.); float cov = c.x * c.y;
-  // ground silicon: grey, a broad soft shine from a lamp above the left shoulder, and brighter where it is seen at a flat angle
-  vec3 V = normalize(uEye - vW), L = normalize(uRight * -.42 + uUp * .62 + uTo * .66), H = normalize(L + V);
-  float nl = max(dot(uN, L), 0.), nh = max(dot(uN, H), 0.), nv = max(dot(uN, V), 0.), across = dot(vW, uRight * -.5 + uUp * .7) / uSize;
-  vec3 col = vec3(.150, .163, .185) * (.52 + .9 * nl * (1. + .55 * across)) + vec3(.16, .175, .2) * pow(nh, 14.) + vec3(.11, .125, .15) * pow(1. - nv, 4.);
-  // the sawn edge catches a thin line of light
-  vec2 e = min(vP, uLen - vP) / max(f, 1e-6); col += vec3(.10, .11, .125) * (1. - smoothstep(.0, 1.6, min(e.x, e.y))) * (.4 + nl);
-  o = vec4((col * uLit + (hash(gl_FragCoord.xy) - .5) / 255.) * cov, cov);
+  vec2 f = fwidth(vP), c = clamp((min(vP + .5*f, uLen) - max(vP - .5*f, 0.)) / f, 0., 1.); float cov = c.x * c.y; if (cov <= 0.) discard;
+  vec3 V = normalize(uEye - vW), L = normalize(uRight * -.46 + uUp * .60 + uTo * .66), H = normalize(L + V);
+  float nl = max(dot(uN, L), 0.), nh = max(dot(uN, H), 0.), nv = max(dot(uN, V), 0.); vec3 col; vec2 u = vP / 200., px = f / 200., e = min(vP, uLen - vP) / max(f, 1e-6);
+  // a long softbox above, mirrored in the smooth faces: bright where the mirrored ray climbs towards it
+  vec3 R = reflect(-V, uN); float climb = dot(R, uUp), sideways = dot(R, uRight);
+  if (abs(uN.z) < .5) {
+    float down = uLen.y / 200. - u.y, sheen = smoothstep(-.35, .75, climb) * (.30 + .45 * smoothstep(.9, -.5, sideways)) * (.35 + .65 * pow(1. - nv, 2.)) * smoothstep(1.15, .1, down / (uLen.y / 200.)) + .05;
+    col = sawn(vec2(u.x, down), nl, sheen, smoothstep(5., 1., px.y));
+    float T = uStack, w = T / px.y / 5., seam = smoothstep(-.5, .5, (T - down) / max(px.y, 1e-6)); col = mix(col, stackEdge(clamp(1. - down / T, 0., 1.), w) * (.62 + .7 * nl + .25 * smoothstep(0., .8, climb)), seam);
+    col += vec3(.16, .175, .20) * (1. - smoothstep(0., 1.1, e.x)) * (.35 + nl) + vec3(.13, .14, .16) * (1. - smoothstep(0., 1., vP.y / max(f.y, 1e-6))) * (.3 + nl);      // the corners, one pixel
+  } else {
+    float shine = pow(nh, 60.) * .9 + pow(nh, 9.) * .22 + .20 * smoothstep(.1, .95, climb); vec2 h = H.xy / max(length(H.xy), 1e-4) * min(1., length(H.xy) * 3.);
+    col = uN.z > 0. ? vec3(.042, .047, .055) + vec3(.10, .11, .13) * shine : ground(u - 1000.5, h, shine, max(px.x, px.y), nl);
+    col += vec3(.20, .215, .24) * (1. - smoothstep(0., 1.1, min(e.x, e.y))) * (.35 + .6 * nl);
+  }
+  o = vec4((col * uLit + (sHash(gl_FragCoord.xy) - .5) / 255.) * cov, cov);
 }`;
 
 /** 'below': the pulled-apart layers seen from underneath, so the lowest is the nearest. */
@@ -108,7 +139,7 @@ export function composeShader(mode: Mode): string {
 precision highp float; precision highp sampler2D;
 uniform sampler2D uFarA, uFarB, uFarC, uNear0, uNear1, uNear2, uNear3;
 uniform mat3 uInv[14];           // screen to layer plane, one per layer because each sits at its own height
-uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uRich, uFocusOn, uGlow, uPart, uQuiet, uSpot;
+uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uRich, uFocusOn, uGlow, uPart, uQuiet, uSpot, uBed;
 uniform vec3 uColor[14]; uniform float uAlpha[14];
 uniform vec3 uLight, uEye;
 uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound;
@@ -136,7 +167,7 @@ void main(){
   vec3 rgb = vec3(0.);
   float cut = 1., thru = 1.;
   ${apart ? '' : `vec2 rim = min(q0, 1. - q0) / max(fwidth(q0), 1e-9); cut = clamp(min(rim.x, rim.y) + .5, 0., 1.);
-  light(q0, ndc);`}
+  light(q0, ndc); rgb = vec3(.052, .058, .068) * (.35 + .9 * fall + .5 * gloss) * uBed * (1. - inCore);          // oxide over silicon, where no metal lies`}
   ${far ? `vec2 off = dir * uPxUnits / uSize, qa = q0 + off * uLift, qb = q0 + off * uCast;
   vec4 f0A = texture(uFarA, q0), f1A = texture(uFarA, qa), f2A = texture(uFarA, qb, 1.5);
   vec4 f0B = texture(uFarB, q0), f1B = texture(uFarB, qa), f2B = texture(uFarB, qb, 1.5);
@@ -148,6 +179,7 @@ void main(){
     vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw), h = max(uHole.xy - q0, q0 - uHole.zw); float e = max(d.x, d.y); if (uHole.z > 0.) e = max(e, -max(h.x, h.y));
     rgb *= mix(1.12, .3, smoothstep(-.0015, .0015, e)) * uFocusOn + 1. - uFocusOn;
   }
+  ${apart ? '' : `float brim = min(min(q0.x, 1. - q0.x), min(q0.y, 1. - q0.y)) * uSize / 200.; rgb *= 1. - .5 * uBed * smoothstep(24., 21., brim);    // the seal ring is real, but should not frame the chip`}
   rgb *= uGlow * cut;
   float m = max(rgb.r, max(rgb.g, rgb.b)); rgb *= m > .75 ? (.75 + (1. - exp(-(m - .75) * 2.2)) * .25) / m : 1.;   // roll off highlights, keep the hue
   rgb += (hash(gl_FragCoord.xy) - .5) / 255.;
