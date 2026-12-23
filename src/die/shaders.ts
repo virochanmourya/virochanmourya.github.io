@@ -48,7 +48,26 @@ void main(){
 export const FULL_VS = `#version 300 es
 void main(){ gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }`;
 
-export type Mode = 'far' | 'near' | 'both' | 'apart';
+/** The silicon under the layers: one flat face at a time, with the same exact coverage as the rectangles, so faces meet without a seam. */
+export const SLAB_VS = `#version 300 es
+uniform mat4 uVP; uniform vec3 uP, uU, uV; uniform vec2 uLen; uniform float uGrow; out vec2 vP; out vec3 vW;
+void main(){ vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vP = mix(vec2(-uGrow), uLen + uGrow, c); vW = uP + uU * vP.x + uV * vP.y; gl_Position = uVP * vec4(vW, 1.); }`;
+export const SLAB_FS = `#version 300 es
+precision highp float; in vec2 vP; in vec3 vW; uniform vec2 uLen; uniform vec3 uN, uEye, uRight, uUp, uTo; uniform float uLit, uSize; out vec4 o;
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main(){
+  vec2 f = fwidth(vP), c = clamp((min(vP + .5*f, uLen) - max(vP - .5*f, 0.)) / f, 0., 1.); float cov = c.x * c.y;
+  // ground silicon: grey, a broad soft shine from a lamp above the left shoulder, and brighter where it is seen at a flat angle
+  vec3 V = normalize(uEye - vW), L = normalize(uRight * -.42 + uUp * .62 + uTo * .66), H = normalize(L + V);
+  float nl = max(dot(uN, L), 0.), nh = max(dot(uN, H), 0.), nv = max(dot(uN, V), 0.), across = dot(vW, uRight * -.5 + uUp * .7) / uSize;
+  vec3 col = vec3(.150, .163, .185) * (.52 + .9 * nl * (1. + .55 * across)) + vec3(.16, .175, .2) * pow(nh, 14.) + vec3(.11, .125, .15) * pow(1. - nv, 4.);
+  // the sawn edge catches a thin line of light
+  vec2 e = min(vP, uLen - vP) / max(f, 1e-6); col += vec3(.10, .11, .125) * (1. - smoothstep(.0, 1.6, min(e.x, e.y))) * (.4 + nl);
+  o = vec4((col * uLit + (hash(gl_FragCoord.xy) - .5) / 255.) * cov, cov);
+}`;
+
+/** 'below': the pulled-apart layers seen from underneath, so the lowest is the nearest. */
+export type Mode = 'far' | 'near' | 'both' | 'apart' | 'below';
 
 // layer index, channel in the far masks (or null for cuts), colour group
 const FAR_AT: (string | null)[] = ['', 'A.g', 'A.b', null, 'B.r', null, 'B.g', null, 'B.b', null, 'B.a', null, 'C.r', 'A.a'];
@@ -62,7 +81,7 @@ const NEAR_AT = (i: number) => `N${i >> 2}.${'rgba'[i & 3]}`;
  * The code is written out layer by layer, one program per situation: loops over arrays are slow on small GPUs.
  */
 export function composeShader(mode: Mode): string {
-  const far = mode === 'far' || mode === 'both', near = mode === 'near' || mode === 'both', apart = mode === 'apart';
+  const far = mode === 'far' || mode === 'both', near = mode === 'near' || mode === 'both', apart = mode === 'apart' || mode === 'below', order = Array.from({ length: 14 }, (_, i) => mode === 'below' ? 13 - i : i);
   const cov = (i: number, k: 0 | 1 | 2) => {
     const f = FAR_AT[i] ? `f${k}${FAR_AT[i]}` : '0.', n = `n${k}${NEAR_AT(i)}`;
     return i === 0 ? '0.' : mode === 'both' ? `mix(${f}, ${n}, uNear)` : near ? n : f;
@@ -80,7 +99,7 @@ export function composeShader(mode: Mode): string {
     // where a layer neither covers, borders nor shades the pixel it changes nothing, so its light is not worked out
     return `if (uAlpha[${i}] > .001) { ${read} if (c + e + k > .002) {
       float al = uAlpha[${i}] * ${ring}, edge = c - e, fl = ${flare} * mix(1., .32, uLocal), a = mix(c, 1. - (1. - c) * (1. - c), uPart) * al, dim = ${dim};
-      rgb *= 1. - al * (.6 * max(-edge, 0.) + .5 * k * (1. - c));
+      float shade = 1. - al * (.6 * max(-edge, 0.) + .5 * k * (1. - c)); rgb *= shade;${apart ? ' thru *= shade * (1. - a);' : ''}
       vec3 col = uColor[${i}] * (${body} * (.3 + .95 * fall) + 1.25 * fl * fall) + vec3(1., .96, .9) * fl * fall * .12;
       ${i < 13 ? 'col = mix(mix(vec3(dot(col, vec3(.3, .55, .15))) * vec3(.86, .97, 1.12), col, .22), col, inCore);' : ''}
       rgb = mix(rgb, col * dim, a) + mix(uColor[${i}], vec3(1.), .25) * max(edge, 0.) * al * dim * fall * (.28 + 1.1 * fl); } }${apart ? ' }' : ''}`;
@@ -115,7 +134,7 @@ void main(){
   vec3 g = uInv[4] * vec3(ndc, 1.);
   vec2 q0 = (g.xy / g.z + uCentre) / uSize;               // 0..1 on the die
   vec3 rgb = vec3(0.);
-  float cut = 1.;
+  float cut = 1., thru = 1.;
   ${apart ? '' : `vec2 rim = min(q0, 1. - q0) / max(fwidth(q0), 1e-9); cut = clamp(min(rim.x, rim.y) + .5, 0., 1.);
   light(q0, ndc);`}
   ${far ? `vec2 off = dir * uPxUnits / uSize, qa = q0 + off * uLift, qb = q0 + off * uCast;
@@ -124,7 +143,7 @@ void main(){
   vec4 f0C = texture(uFarC, q0), f1C = texture(uFarC, qa), f2C = texture(uFarC, qb, 1.5);` : ''}
   ${near ? `vec2 sa = s + dir * uLift / uRes, sb = s + dir * uCast / uRes; float lod = log2(max(uCast * .55, 1.));
   ${[0, 1, 2, 3].map((t) => `vec4 n0N${t} = texture(uNear${t}, s), n1N${t} = texture(uNear${t}, sa), n2N${t} = uRich > 0. ? textureLod(uNear${t}, sb, lod) * uRich : vec4(0.);`).join('\n  ')}` : ''}
-  ${Array.from({ length: 14 }, (_, i) => layer(i)).join('\n  ')}
+  ${order.map(layer).join('\n  ')}
   if (uFocusOn > 0.) {
     vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw), h = max(uHole.xy - q0, q0 - uHole.zw); float e = max(d.x, d.y); if (uHole.z > 0.) e = max(e, -max(h.x, h.y));
     rgb *= mix(1.12, .3, smoothstep(-.0015, .0015, e)) * uFocusOn + 1. - uFocusOn;
@@ -136,6 +155,6 @@ void main(){
     float rim = clamp(1.6 - abs(away + 1.6), 0., 1.), up = .55 + .45 * normalize(at - uRes * .5 + 1e-4).y;
     rgb *= mix(.35, 1., smoothstep(0., 16., -away)); rgb = mix(rgb, vec3(.82, .84, .87) * up, rim);
     o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away)));
-  } else o = vec4(rgb, 1.);
+  } else o = vec4(rgb, ${apart ? '1. - thru' : 'cut'});     // what is left open shows the silicon
 }`;
 }

@@ -45,9 +45,8 @@ export class World {
   /** Frame times while moving, ms. For the measurements. */
   readonly times: number[] = [];
   private last = 0; private late = 0; private size = { w: 1, h: 1, dpr: 1 };
-  /** Resolution, as a part of the full one. A desktop always stays at 1. A phone that runs late steps down to 85 percent at most, while things move, and stays there: so it never changes back and forth. */
-  scale = 1;
-  private readonly floor = matchMedia('(pointer:coarse)').matches ? .85 : 1;
+  /** Something the page moves by itself is under way: keep drawing. */
+  busy = false;
   /** Kinds of picture that go without soft shadows while moving. They fade back in at rest. */
   readonly lean = { far: false, apart: false, near: false, both: false, cells: false };
   private rich = 1;
@@ -114,7 +113,7 @@ export class World {
     if (document.hidden || this.hidden) { this.running = false; return; }
     const raw = now - this.last, dt = Math.min(.05, Math.max(0, raw / 1000)), v = this.die, still = reduced.matches; this.last = now;
     let moving = false; const near = (a: number, b: number, k: number, eps: number) => { if (Math.abs(b - a) < eps) return b; moving = true; return a + (b - a) * k; }, kk = (r: number) => (still ? 1 : 1 - Math.exp(-dt * r));
-    this.onframe(dt);
+    this.onframe(dt); if (this.busy) moving = true;
     // camera
     const goal = this.goal(); this.pace = Math.min(1, this.pace + dt * 2.4);
     if (close(this.cam, goal)) this.cam = { ...goal }; else { this.cam = blend(this.cam, goal, kk(this.rate * this.pace)); moving = true; }
@@ -141,13 +140,12 @@ export class World {
       this.openAt = near(this.openAt, c.open, kk(11), .0008); s.spread(this.openAt);
       GROUPS.forEach((_, i) => { this.fades[i] = near(this.fades[i], c.only < 0 || c.only === i ? 1 : .07, kk(10), .004); }); s.fade.set(this.fades);
     }
-    // frames late for a while: first without soft shadows, then, only on a phone, a little smaller
-    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; if (!this.lean[this.kind]) this.lean[this.kind] = true; else this.scale = Math.max(this.floor, this.scale * .92); } }
+    // frames late for a while: go without soft shadows while moving. The resolution never drops.
+    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.lean[this.kind] = true; } }
     this.kind = s && s.alpha > 0 ? (v.dim > .002 ? 'both' : 'cells') : v.stats.near > 0 ? 'near' : this.cam.gap > 0 ? 'apart' : 'far';
-    const q = this.scale; if (q !== v.quality) { v.quality = q; v.resize(); }
     const soft = moving && this.lean[this.kind] ? 0 : 1; this.rich = still ? 1 : clamp(this.rich + Math.sign(soft - this.rich) * dt * (soft ? 4 : 9)); v.rich = this.rich; if (s) s.rich = this.rich; const settling = !moving && this.rich < 1;
     v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();
-    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr * v.quality, !moving && !more && !settling && this.size.dpr < 1.5, this.kind === 'both');
+    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr, !moving && !more && !settling && this.size.dpr < 1.5, this.kind === 'both');
     this.drawn?.();
     if (moving || more || settling) requestAnimationFrame(this.tick); else this.running = false;
   };

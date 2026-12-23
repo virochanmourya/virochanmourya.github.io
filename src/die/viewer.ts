@@ -1,4 +1,4 @@
-import { FULL_VS, RECT_FS, RECT_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
+import { FULL_VS, RECT_FS, RECT_VS, SLAB_FS, SLAB_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
 import { apply, camera, clamp, mix, onPlane, smooth, view, type Camera, type View } from '../camera';
 import { CUTS, GRID, LAYERS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
 
@@ -15,6 +15,9 @@ export const ALPHA_NEAR: Record<LayerName, number> = {
 };
 /** Physical order, for heights: a cut sits between its two metals. */
 const HEIGHT = [0, 0, .5, .8, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.3];
+
+/** Thickness of the silicon, um: a die ground to a common thickness. */
+export const SILICON = 220;
 
 export type Box = [number, number, number, number];
 type Mask = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
@@ -62,7 +65,7 @@ export class DieViewer {
   onerror: (m: string) => void = () => {};
 
   private worker: Worker;
-  private rect: WebGLProgram; private slant: WebGLProgram; private compose = new Map<Mode, WebGLProgram>();
+  private slab: WebGLProgram; private rect: WebGLProgram; private slant: WebGLProgram; private compose = new Map<Mode, WebGLProgram>();
   private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private far: Mask[] = [];
   private near: Mask[] = [];
@@ -80,8 +83,6 @@ export class DieViewer {
   private pickId = 0;
   private dpr = 1;
   private css = { w: 0, h: 0, dpr: 1 };
-  /** Resolution factor while moving. Only phones go below 1. */
-  quality = 1;
   /** 1: with the soft shade under every wire. 0: without, which saves a blurred copy of every layer on every frame. */
   rich = 1;
   /** The cell stack stands on it: while the die fades out, its lowest layers go first. */
@@ -92,7 +93,7 @@ export class DieViewer {
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
     this.rect = this.program(RECT_VS, RECT_FS);
-    this.slant = this.program(SLANT_VS, SLANT_FS);
+    this.slant = this.program(SLANT_VS, SLANT_FS); this.slab = this.program(SLAB_VS, SLAB_FS);
     this.empty = gl.createVertexArray()!;
     const M = Math.min(maskSize, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -247,6 +248,42 @@ export class DieViewer {
 
   private z(li: number, c = this.camera) { return ((HEIGHT[li] - 2.6) * c.gap + this.drop[LAYERS[li]] - c.z) * 200; }
 
+  /** Is the drawn side turned to the viewer, and not too flat to point at? */
+  get facing() { return Math.cos(this.camera.tilt) > .1; }
+
+  /** Work only where the layers are: the box around the corners of the lowest and the highest one. Seen flat, that is a thin strip of the screen. */
+  private clip(cam: Camera, v: View, W: number, H: number) {
+    const gl = this.gl, m = v.m, S = this.info!.size, z = LAYERS.map((_, i) => this.z(i, cam)); let x0 = 1, y0 = 1, x1 = -1, y1 = -1;
+    for (const Z of [Math.min(...z), Math.max(...z)]) for (const X of [-cam.x * 200, S - cam.x * 200]) for (const Y of [-cam.y * 200, S - cam.y * 200]) {
+      const k = m[3] * X + m[7] * Y + m[11] * Z + m[15]; if (k <= 0) return;                       // a corner is behind the eye: draw everything
+      const a = (m[0] * X + m[4] * Y + m[8] * Z + m[12]) / k, b = (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / k; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
+    }
+    const px = (q: number, n: number) => clamp((q + 1) / 2 * n, 0, n), l = Math.floor(px(x0, W)) - 3, b = Math.floor(px(y0, H)) - 3; gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.max(0, l), Math.max(0, b), Math.max(0, Math.ceil(px(x1, W)) + 3 - Math.max(0, l)), Math.max(0, Math.ceil(px(y1, H)) + 3 - Math.max(0, b)));
+  }
+
+  /** The silicon body: its walls, its back, and its top where the layers have lifted off. Only faces that look at the eye, so none overlap. */
+  private body(cam: Camera, v: View, lifted: number, over: boolean) {
+    const gl = this.gl, p = this.slab, L = (n: string) => this.loc(p, n), S = this.info!.size, x = -cam.x * 200, y = -cam.y * 200, top = (-2.6 * cam.gap - cam.z) * 200, h = SILICON * 200, f = this.focus?.amount ?? 0;
+    const ca = Math.cos(cam.turn), sa = Math.sin(cam.turn), ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt), local = clamp(Math.log2(cam.scale * cam.tone) / 3);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.useProgram(p); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uEye'), ...v.eye); gl.uniform1f(L('uSize'), S); gl.uniform1f(L('uGrow'), 2 / v.unit);
+    gl.uniform3f(L('uRight'), ca, -sa, 0); gl.uniform3f(L('uUp'), ct * sa, ct * ca, st); gl.uniform3f(L('uTo'), -st * sa, -st * ca, ct);
+    const faces: [at: number[], u: number[], v: number[], w: number, h: number, n: [number, number, number], lit: number][] = [
+      [[x, y, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, -1, 0], 1], [[x + S, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [1, 0, 0], 1], [[x, y + S, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, 1, 0], 1], [[x, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [-1, 0, 0], 1],
+      [[x, y, top - h], [1, 0, 0], [0, 1, 0], S, S, [0, 0, -1], 1], [[x, y, top], [1, 0, 0], [0, 1, 0], S, S, [0, 0, 1], lifted * .6],
+    ];
+    gl.enable(gl.BLEND);
+    // on black the shares of two faces along an edge simply add up. Over other layers the place is cleared first.
+    for (const clear of over ? [true, false] : [false]) {
+      if (clear) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE);
+      for (const [at, u, w, a, b, n, lit] of faces) {
+        if (n[0] * (v.eye[0] - at[0]) + n[1] * (v.eye[1] - at[1]) + n[2] * (v.eye[2] - at[2]) <= 0 || !lit) continue;
+        gl.uniform3f(L('uP'), at[0], at[1], at[2]); gl.uniform3f(L('uU'), u[0], u[1], u[2]); gl.uniform3f(L('uV'), w[0], w[1], w[2]); gl.uniform2f(L('uLen'), a, b); gl.uniform3f(L('uN'), ...n);
+        gl.uniform1f(L('uLit'), lit * this.dim * (1 - .7 * f) * (1 - .5 * local)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+    }
+    gl.disable(gl.BLEND);
+  }
+
   /** CSS pixel to die position in um, on the metal 1 plane. */
   unproject(px: number, py: number) {
     const { w, h, dpr } = this.css, c = this.camera, [x, y] = apply(onPlane(view(c, w * dpr, h * dpr, dpr, 200).m, this.z(4)), px / w * 2 - 1, 1 - py / h * 2);
@@ -262,7 +299,7 @@ export class DieViewer {
 
   resize(cssW = this.css.w, cssH = this.css.h, full = this.css.dpr) {
     this.css = { w: cssW, h: cssH, dpr: full };
-    const dpr = this.dpr = full * this.quality;
+    const dpr = this.dpr = full;
     const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
     if (w === this.canvas.width && h === this.canvas.height && this.near.length) return;
     this.canvas.width = w; this.canvas.height = h;
@@ -369,13 +406,24 @@ export class DieViewer {
     // polygons take over from the masks where a mask pixel would be larger than a screen pixel
     const maskPx = this.far[1].w / (size / 200), apart = cam.gap !== 0 || LAYERS.some((l) => this.drop[l] !== 0);
     const from = Math.max(maskPx * 1.25, 2.4) * (1 + cam.tilt * .6);     // earlier than this the frame would hold over a million rectangles
-    const near = apart ? 0 : clamp((pxPerUm / from - 1) / .35);
+    const flat = Math.cos(cam.tilt), below = flat < 0;
+    // seen almost edge on, the picture reaches to the horizon and holds the whole chip: the masks do that better
+    const near = apart || below ? 0 : clamp((pxPerUm / from - 1) / .35) * smooth((flat - .24) / .12);
     if (near > 0) this.polygons(cam, v, this.near, shown);
     this.stats.near = near;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.stack(cam, v, near >= 1 ? 'near' : near > 0 ? 'both' : apart ? 'apart' : 'far', near, this.near, shown, [0, 0, W, H], 0);
-    this.over?.(v, W, H, this.dpr);
-    if (this.lens && this.lens.on > 0 && !apart) this.loupe();
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    // farthest first: usually the silicon and then the layers. From underneath the silicon is in front, and hides layers that lie on it.
+    const last = below && v.eye[2] < (-2.6 * cam.gap - cam.z) * 200, lifted = smooth(Math.max(cam.gap / 40, ...LAYERS.map((l) => this.drop[l] / 60)));
+    if (!last) this.body(cam, v, lifted, false);
+    if (!below || apart) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.clip(cam, v, W, H);
+      this.stack(cam, v, near >= 1 ? 'near' : near > 0 ? 'both' : apart ? (below ? 'below' : 'apart') : 'far', near, this.near, shown, [0, 0, W, H], 0); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    }
+    if (last) this.body(cam, v, lifted, apart);
+    if (!below) this.over?.(v, W, H, this.dpr);
+    if (this.lens && this.lens.on > 0 && !apart && flat > .3) this.loupe();
     more ||= this.queue.length > 0;
     return more;
   }

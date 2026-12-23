@@ -1,7 +1,7 @@
 // Where the camera stands in each scene, for any screen size.
-import { camera, clamp, fit, mix, type Camera } from './camera';
+import { ball, camera, clamp, fit, mix, type Camera } from './camera';
 import { CellStack } from './cells/stack';
-import type { Box } from './die/viewer';
+import { SILICON, type Box } from './die/viewer';
 
 export interface Size { w: number; h: number }
 /** Text above, controls below. A phone on its side has text left and controls right, like a desktop. Same limits as in style.css. */
@@ -31,8 +31,11 @@ export const dieBand = (s: Size): [number, number] => { const a = dieArea(s, fal
 export interface Look { tilt: number; turn: number; gap: number }
 export function whole(s: Size, look: Look, full = false): Camera {
   const a = dieArea(s, full), c = camera({ ...look, vh: s.h, ox: a.ox, oy: a.oy });
-  return { ...c, scale: fit(c, { x: 1000.5, y: 1000.5, z0: -2.6 * look.gap, z1: 2.7 * look.gap }, a.hw, a.hh) };
+  return { ...c, scale: fit(c, { x: 1000.5, y: 1000.5, z0: -2.6 * look.gap - SILICON, z1: 2.7 * look.gap }, a.hw, a.hh) };
 }
+
+/** The whole chip at a size that fits at every angle, for when a hand turns it. */
+export const wholeBall = (s: Size, gap: number, full = false) => { const a = dieArea(s, full); return ball(Math.hypot(1000.5, 1000.5, SILICON * .7 + 2.7 * gap), s.h, a.hw, a.hh); };
 
 /** Straight at a region. `beside`: the text on the left stays, so the region sits right of it. */
 export function region(s: Size, [x0, y0, x1, y1]: Box, beside: boolean, look: Partial<Camera> = {}): Camera {
@@ -41,8 +44,11 @@ export function region(s: Size, [x0, y0, x1, y1]: Box, beside: boolean, look: Pa
   return { ...c, scale: look.scale ?? Math.min(90, fit(c, { x: (x1 - x0) / 2, y: (y1 - y0) / 2, z0: 0, z1: 0 }, a.hw, a.hh)) };
 }
 
+const cellArea = (s: Size, open: number) => narrow(s) ? free(s, 16, 16, mix(224, 158, clamp(open * 3)), 158) : short(s) ? free(s, s.w * .33, 130, 36, 8) : free(s, huge(s) ? 560 : Math.min(450, s.w * .33), huge(s) ? 340 : 250, 72, 48);
+export const cellsBall = (s: Size, open: number) => { const a = cellArea(s, open), top = CellStack.height(open); return ball(Math.hypot(10.3, 10.3, top * .53 + CellStack.BASE * .5), s.h, a.hw, a.hh); };
+
 export function cells(s: Size, centre: [number, number], rise: number, open: number, turn: number, tilt: number): Camera {
-  const a = narrow(s) ? free(s, 16, 16, mix(224, 158, clamp(open * 3)), 158) : short(s) ? free(s, s.w * .33, 130, 36, 8) : free(s, huge(s) ? 560 : Math.min(450, s.w * .33), huge(s) ? 340 : 250, 72, 48), top = CellStack.height(open) * rise;
+  const a = cellArea(s, open), top = CellStack.height(open) * rise;
   const c = camera({ x: centre[0], y: centre[1], z: top * .47, tilt, turn, vh: s.h, ox: a.ox, oy: a.oy });
-  return { ...c, scale: fit(c, { x: 10.3, y: 10.3, z0: -1.6 * clamp(rise), z1: top }, a.hw, a.hh) };
+  return { ...c, scale: fit(c, { x: 10.3, y: 10.3, z0: -CellStack.BASE * clamp(rise), z1: top }, a.hw, a.hh) };
 }

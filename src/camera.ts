@@ -44,7 +44,7 @@ export interface View { m: Float32Array; eye: [number, number, number]; unit: nu
 /** Clip matrix for points given relative to the look-at point, in model units. `perUm`: model units in one um. */
 export function view(c: Camera, w: number, h: number, dpr: number, perUm: number): View {
   const H = c.vh * dpr, unit = c.scale * dpr / perUm, d = H / 2 / T / unit, f = 1 / T;
-  const ca = Math.cos(c.turn), sa = Math.sin(c.turn), ct = Math.cos(c.tilt), st = Math.sin(c.tilt);
+  const ca = Math.cos(c.turn), sa = Math.sin(c.turn), st = Math.sin(c.tilt); let ct = Math.cos(c.tilt); if (Math.abs(ct) < 3e-4) ct = ct < 0 ? -3e-4 : 3e-4;   // never exactly edge on: a plane seen as a line has no inverse
   const r = [[ca, -sa, 0], [ct * sa, ct * ca, st], [-st * sa, -st * ca, ct]];     // rows: right, up, towards the eye
   const near = d * .02, far = d * 8, A = (far + near) / (near - far), B = 2 * far * near / (near - far);
   const sx = 2 * c.ox * dpr / w, sy = -2 * c.oy * dpr / h, m = new Float32Array(16);
@@ -55,6 +55,16 @@ export function view(c: Camera, w: number, h: number, dpr: number, perUm: number
   m[12] = sx * d; m[13] = sy * d; m[14] = -A * d + B; m[15] = d;
   return { m, eye: [r[2][0] * d, r[2][1] * d, r[2][2] * d], unit };
 }
+
+/** The line of sight through a CSS pixel: where the eye is and where it looks, um from the look-at point. */
+export function ray(c: Camera, w: number, h: number, px: number, py: number): { o: [number, number, number]; d: [number, number, number] } {
+  const ca = Math.cos(c.turn), sa = Math.sin(c.turn), ct = Math.cos(c.tilt), st = Math.sin(c.tilt), far = c.vh / 2 / T / c.scale;
+  const x = (px - w / 2 - c.ox) / c.scale, y = -(py - h / 2 - c.oy) / c.scale, right = [ca, -sa, 0], up = [ct * sa, ct * ca, st], to = [-st * sa, -st * ca, ct];
+  const k = [0, 1, 2] as const; return { o: k.map((i) => to[i] * far) as [number, number, number], d: k.map((i) => right[i] * x + up[i] * y - to[i] * far) as [number, number, number] };
+}
+
+/** Largest scale at which a ball of radius r stays inside the frame, however it is turned. */
+export const ball = (r: number, vh: number, halfW: number, halfH: number) => { const h = Math.min(halfW, halfH), k = 2 * T / vh; return h / Math.sqrt(1 + (h * k) ** 2) / r; };
 
 /** Inverse of the matrix restricted to the plane at height z: clip (x, y, 1) to (x, y, w) on the plane. Column major 3x3. */
 export function onPlane(m: Float32Array, z: number, out = new Float32Array(9), at = 0) {

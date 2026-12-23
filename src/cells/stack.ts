@@ -1,5 +1,5 @@
 import Earcut from 'three/src/extras/lib/earcut.js';
-import { onPlane, apply, smooth, view, type Camera, type View } from '../camera';
+import { ray, smooth, view, type Camera, type View } from '../camera';
 import type { LayerName } from '../die/format';
 import { LINE_FS, LINE_VS, MASK_FS, MASK_VS, SHOW_FS, SHOW_VS, SOLID_FS, SOLID_VS } from './shaders';
 import { studio } from './studio';
@@ -37,6 +37,8 @@ interface Group { metal: Part; cuts: Part | null; mask: WebGLTexture; bits: Uint
 const MASK = 1024, BITS = 512;
 
 export class CellStack {
+  /** Thickness of the silicon under the stack, um. Schematic, like the heights. */
+  static readonly BASE = 2.4;
   readonly size: number; readonly centre: [number, number];
   readonly cells: Data['cells'];
   /** 0: flat in the die. 1: full height. */
@@ -121,6 +123,8 @@ export class CellStack {
       const tri: number[] = Earcut(outer, holes, 2), at = v.length / 6, fa = flat.length / 2;
       for (let i = 0; i < inner.length; i += 2) v.push(inner[i], inner[i + 1], z1, 0, 0, 1);
       for (const t of tri) { ix.push(at + t); fix.push(fa + t); } flat.push(...outer);
+      const under = v.length / 6; for (let i = 0; i < outer.length; i += 2) v.push(outer[i], outer[i + 1], z0, 0, 0, -1);
+      for (let t = 0; t < tri.length; t += 3) ix.push(under + tri[t], under + tri[t + 2], under + tri[t + 1]);      // the underside, for looking up from below
     }
     const metal = this.part(v, ix), cutData = (g.cut && d.layers[g.cut]) as number[] | undefined; let cuts: Part | null = null;
     if (g.cut && cutData) {
@@ -133,6 +137,7 @@ export class CellStack {
           for (const [px, py, sx, sy] of [[ax, ay, -dx, -dy], [bx, by, dx, dy]]) for (const z of [c0, c1]) { const l = Math.hypot(nx + sx, ny + sy); cv.push(px, py, z, (nx + sx) / l, (ny + sy) / l, 0); }
           ci.push(at, at + 2, at + 1, at + 2, at + 3, at + 1);
         }
+        const e = cv.length / 6; cv.push(x0, y0, c0, 0, 0, -1, x1, y0, c0, 0, 0, -1, x1, y1, c0, 0, 0, -1, x0, y1, c0, 0, 0, -1); ci.push(e, e + 2, e + 1, e, e + 3, e + 2);
       }
       cuts = this.part(cv, ci);
     }
@@ -152,12 +157,13 @@ export class CellStack {
   }
 
   private slabPart() {
-    const h = this.size / 2, v: number[] = [], ix: number[] = [], b = .12;
+    const h = this.size / 2, v: number[] = [], ix: number[] = [], b = .12, D = -CellStack.BASE;
     const quad = (p: number[][], n: number[]) => { const at = v.length / 6; for (const q of p) v.push(...q, ...n); ix.push(at, at + 1, at + 2, at, at + 2, at + 3); };
-    const i = h - b; quad([[-i, -i, 0], [i, -i, 0], [i, i, 0], [-i, i, 0]], [0, 0, 1]);
+    const i = h - b; quad([[-i, -i, 0], [i, -i, 0], [i, i, 0], [-i, i, 0]], [0, 0, 1]); quad([[-i, i, D], [i, i, D], [i, -i, D], [-i, -i, D]], [0, 0, -1]);
     for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
       const t = [-y, x], at = (k: number, r: number, z: number) => [x * r + t[0] * k * r, y * r + t[1] * k * r, z];
-      quad([at(-1, h, -b), at(1, h, -b), at(1, i, 0), at(-1, i, 0)], [x * .7071, y * .7071, .7071]); quad([at(-1, h, -1.6), at(1, h, -1.6), at(1, h, -b), at(-1, h, -b)], [x, y, 0]);
+      quad([at(-1, h, -b), at(1, h, -b), at(1, i, 0), at(-1, i, 0)], [x * .7071, y * .7071, .7071]); quad([at(-1, h, D + b), at(1, h, D + b), at(1, h, -b), at(-1, h, -b)], [x, y, 0]);
+      quad([at(-1, i, D), at(1, i, D), at(1, h, D + b), at(-1, h, D + b)], [x * .7071, y * .7071, -.7071]);
     }
     return this.part(v, ix);
   }
@@ -171,16 +177,19 @@ export class CellStack {
   static height(p: number) { return GAPS.reduce((z, g, i) => z + g * CellStack.gap(i, p), TOP); }
   spread(p: number) { for (let i = 1; i < GROUPS.length; i++) this.open[i] = CellStack.gap(i, p); }
 
-  /** Which layer is under a point of the picture (CSS pixels)? The topmost shape that is hit, otherwise the layer whose plate is hit first. */
+  /** Which layer is under a point of the picture (CSS pixels)? The nearest shape that is hit, from any side, otherwise the layer whose plate is hit first. */
   pick(c: Camera, w: number, h: number, px: number, py: number) {
-    const v = view(c, w, h, 1, 1), ox = c.x - this.centre[0], oy = c.y - this.centre[1]; let plate = -1;
-    for (let i = GROUPS.length - 1; i >= 0; i--) {
-      if (this.fade[i] < .5) continue;
-      const [x, y] = apply(onPlane(v.m, this.level(i) - c.z), px / w * 2 - 1, 1 - py / h * 2), a = (x + ox) / this.size + .5, b = (y + oy) / this.size + .5;
-      if (a < 0 || b < 0 || a >= 1 || b >= 1) continue; if (plate < 0) plate = i;
-      if (this.groups[i].bits[Math.floor(b * BITS) * BITS + Math.floor(a * BITS)] > 90) return i;
+    const { o, d } = ray(c, w, h, px, py), S = this.size / 2, x = o[0] + c.x - this.centre[0], y = o[1] + c.y - this.centre[1], z = o[2] + c.z; let plate = -1, first = Infinity, best = Infinity, hit = -1;
+    // where the line of sight enters a flat box of the stack's outline, or Infinity
+    const box = (z0: number, z1: number) => { let a = 0, b = Infinity; for (const [p, q, lo, hi] of [[x, d[0], -S, S], [y, d[1], -S, S], [z, d[2], z0, z1]]) { const k = 1 / (q || 1e-12), s = (lo - p) * k, e = (hi - p) * k; a = Math.max(a, Math.min(s, e)); b = Math.min(b, Math.max(s, e)); } return a < b ? a : Infinity; };
+    const wall = box(-CellStack.BASE, 0);                                                              // nothing is seen through the silicon
+    for (let i = 0; i < GROUPS.length; i++) {
+      if (this.fade[i] < .5) continue; const z0 = this.level(i, 0), z1 = this.level(i), t = box(z0, z1); if (t >= wall) continue;
+      if (t < first) { first = t; plate = i; }
+      const f = ((d[2] < 0 ? z1 : z0) - z) / (d[2] || 1e-12), a = (x + d[0] * f) / this.size + .5, b = (y + d[1] * f) / this.size + .5;
+      if (f > 0 && f < best && f < wall && a >= 0 && b >= 0 && a < 1 && b < 1 && this.groups[i].bits[Math.floor(b * BITS) * BITS + Math.floor(a * BITS)] > 90) { best = f; hit = i; }
     }
-    return plate;
+    return hit >= 0 ? hit : plate;
   }
 
   /** A point of the stack (um from its centre, height) in CSS pixels. */
@@ -209,7 +218,7 @@ export class CellStack {
     gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uOff'), ox, oy, -c.z); gl.uniform3f(L('uEye'), eye[0], eye[1], eye[2]); gl.uniform1f(L('uPx'), v.unit);
     gl.uniformMatrix2fv(L('uTurn'), false, [ca, sa, -sa, ca]); gl.uniform1f(L('uMid'), top * .5); gl.uniform1f(L('uRich'), this.rich);
     // the lamp stands left of the camera and moves with it: back from studio to stack coordinates
-    const kx = -17, ky = -3, kz = 24; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, top + kz);
+    const kx = -17, ky = -3, kz = 24, under = smooth((.15 - Math.cos(c.tilt)) / .5), below = Math.cos(c.tilt) < 0; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, (top + kz) * (1 - under) - kz * under); gl.uniform1f(L('uBack'), .22 * under);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.env); gl.uniform1i(L('uEnv'), 0);
     ['uUp1', 'uUp2', 'uUp3', 'uDn1', 'uDn2', 'uSelf'].forEach((k, i) => gl.uniform1i(L(k), i + 1));
     const bind = (slot: number, i: number) => { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, i >= 0 && i < n && this.fade[i] > .3 ? this.groups[i].mask : this.blank); };
@@ -221,16 +230,16 @@ export class CellStack {
       gl.uniform2f(L('uDnZ'), down >= 0 ? this.level(down) : 0, down >= 1 ? this.level(down - 1) : 0);
     };
     const draw = (q: Part) => { gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); };
-    const base = () => { if (this.slab < .01) return; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -1.6, 0); draw(this.base); }; if (this.fade.some((f) => f <= .995)) base();
-    // from the top down, so that metal hidden under other metal is never lit. See-through layers need the other order.
-    const clearly = this.fade.every((f) => f > .995), order = [...GROUPS.keys()]; if (clearly) order.reverse();
+    const base = () => { if (this.slab < .01) return; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); gl.uniform1f(L('uFill'), .07); draw(this.base); gl.uniform1f(L('uBack'), .22 * under); gl.uniform1f(L('uFill'), 0); }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
+    // nearest first, so that metal hidden under other metal is never lit. See-through layers need the other order.
+    const order = [...GROUPS.keys()]; if (clearly !== below) order.reverse();
     for (const i of order) {
       const g = this.groups[i], f = this.fade[i]; if (f < .01) continue;
       gl.useProgram(p); gl.uniform1f(L('uRise'), this.rise); gl.uniform1f(L('uUp'), this.lift(i)); gl.uniform1f(L('uFade'), f);
       if (g.cuts) { set(METAL.plug); around(i, i - 1, -1); gl.uniform2f(L('uSpan'), this.level(i, 0) - 1, this.level(i, 0)); draw(g.cuts); }
       set(METAL[GROUPS[i].id]); around(i + 1, i - 1, i); gl.uniform2f(L('uSpan'), this.level(i, 0), this.level(i)); draw(g.metal);
     }
-    if (clearly) base();
+    if (clearly !== below) base();
     for (let i = 0; i < n; i++) {
       const g = this.groups[i], f = this.fade[i], a = (this.hover === i ? .85 : .13 * smooth(this.open[Math.max(1, i)] * 1.5)) * f;
       if (a > .01) { gl.useProgram(this.line); const q = (k: string) => this.loc(this.line, k); gl.uniformMatrix4fv(q('uVP'), false, v.m); gl.uniform3f(q('uOff'), ox, oy, -c.z); gl.uniform1f(q('uRise'), this.rise); gl.uniform1f(q('uUp'), this.lift(i)); gl.uniform4f(q('uC'), .8, .86, .93, a); gl.bindVertexArray(g.frame); gl.drawArrays(gl.LINE_LOOP, 0, 4); }
