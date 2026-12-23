@@ -64,7 +64,9 @@ function start() {
   };
   /** What a hand has turned, on top of the planned view. */
   const orbit = turned({ world, still, frame: () => size, fade: () => go(), changed: () => { tilt.value = String(clamp(tiltNow(), 0, 1.25)); } });
-  const tiltNow = () => { const t = (look.tilt + orbit.at.tilt) % (2 * Math.PI); return t > Math.PI ? t - 2 * Math.PI : t < -Math.PI ? t + 2 * Math.PI : t; };
+  /** How far scrolling has tipped the chip by now, 0 to 1. */
+  const tipped = () => mode === 'scroll' && scene === 'die' && !still() ? clamp((y - marks.die) / (marks.dive - marks.die)) : 0;
+  const tiltNow = () => { const t = (drift(tipped()).tilt + orbit.at.tilt) % (2 * Math.PI); return t > Math.PI ? t - 2 * Math.PI : t < -Math.PI ? t + 2 * Math.PI : t; };
   // at its planned angle the model fills its place. Turned by hand it takes the size that fits at every angle, so it does not breathe
   const room = (open = world.openNow) => (mode !== 'scroll' || scene === 'open' ? Infinity : scene === 'cells' ? cellsBall(size, held === null ? open : mix(held, open, .4)) : wholeBall(size, look.gap));
   world.goal = () => { const c = orbit.on(user ?? scrollCam(y), room()); return flight.zoom === 1 ? c : { ...c, scale: c.scale * flight.zoom }; };
@@ -104,7 +106,7 @@ function start() {
   const scrolled = () => {
     moves();
     y = flight.on ? flight.y : scrollY;
-    const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; chrome(); }
+    const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; if (up) hint(''); chrome(); }
     setScene();
     // scrolling on takes you out of wherever you had flown to
     if (mode !== 'scroll' && Math.abs(y - flownAt) > (mode === 'explore' ? 90 : 50)) leave(true);
@@ -175,7 +177,7 @@ function start() {
     }
     world.follow(13);
   };
-  tilt.oninput = () => { orbit.level(); look.tilt = +tilt.value; relook(); };
+  tilt.oninput = () => { orbit.level(); const v = +tilt.value, t = Math.min(tipped(), .9); look.tilt = v < .96 ? (v - .96 * t) / (1 - t) : v; relook(); };
   gap.oninput = () => { look.gap = +gap.value; if (look.gap > 8 && tiltNow() < .7 && tiltNow() > -Math.PI / 2) { orbit.level(); look.tilt = 1.02; tilt.value = '1.02'; } if (look.gap) clockOff(); relook(); };
   const say = (t: string, small = '') => { const e = $('.say'); if (t) e.innerHTML = `${t}${small ? `<small>${small}</small>` : ''}`; e.classList.toggle('on', !!t); root.classList.toggle('saying', !!t); };
   $('#build').onclick = () => {
@@ -380,9 +382,8 @@ function start() {
     const L = world.lensNow, named = playing() && L.on > .5 && L.t > 0 && world.lensFits(L.x, L.y) && world.lens.on > 0;
     if (named) {
       // its name stands below it, or above it, or nowhere
-      const w = lensName.offsetWidth, h = lensName.offsetHeight, x = clamp(L.x - w / 2, 8, size.w - w - 8), free = (at: number) => at > 8 && at + h < size.h - 8 && !areas().some((a) => x < a.r + 6 && x + w > a.l - 6 && at < a.b + 6 && at + h > a.t - 6), R = world.die.lens!.r, at = [L.y + R + 12, L.y - R - 12 - h].find(free);
-      lensName.classList.toggle('on', !!lensCell && at !== undefined); if (at !== undefined) pinned(lensName, x, at); const now = performance.now();
-      if (now - lensPicked > 90) { lensPicked = now; const q = die.unproject(L.x, L.y), pad = padAt(q.x, q.y), r = placeAt(q.x, q.y); void die.pick(q.x, q.y).then((f) => { const t = (f.name && cellText(f.name)) ?? (pad && r?.id !== 'core' && r?.id !== 'fuse' ? padText(pad) : r ? [r.name, ''] as [string, string] : null), k = t ? t.join('|') + (L.deep > .5) : ''; if (k !== lensCell) { lensCell = k; lensName.innerHTML = '<b></b>'; lensName.firstElementChild!.textContent = t?.[0] ?? ''; lensName.append(t?.[1] ?? ''); if (L.deep > .5 && t) { const s = document.createElement('small'); s.textContent = 'each step is one layer deeper'; lensName.append(s); } } }); }
+const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight, x = clamp(L.x - w / 2, 8, size.w - w - 8), free = (at: number) => at > 8 && at + h < size.h - 8 && !areas().some((a) => x < a.r + 6 && x + w > a.l - 6 && at < a.b + 6 && at + h > a.t - 6), R = world.die.lens!.r, at = [L.y + R + 12, L.y - R - 12 - h].find(free); lensName.classList.toggle('on', !!lensCell && at !== undefined); if (at !== undefined) pinned(lensName, x, at); }; place(); const now = performance.now();
+      if (now - lensPicked > 90) { lensPicked = now; const q = die.unproject(L.x, L.y), pad = padAt(q.x, q.y), r = placeAt(q.x, q.y); void die.pick(q.x, q.y).then((f) => { const t = (f.name && cellText(f.name)) ?? (pad && r?.id !== 'core' && r?.id !== 'fuse' ? padText(pad) : r ? [r.name, ''] as [string, string] : null), k = t ? t.join('|') + (L.deep > .5) : ''; if (k !== lensCell) { lensCell = k; lensName.innerHTML = '<b></b>'; lensName.firstElementChild!.textContent = t?.[0] ?? ''; lensName.append(t?.[1] ?? ''); if (L.deep > .5 && t) { const s = document.createElement('small'); s.textContent = 'each step is one layer deeper'; lensName.append(s); } if (lensName.classList.contains('on')) place(); } }); }
     }
     else lensName.classList.remove('on');
     // the ruler is true at the point the camera looks at
