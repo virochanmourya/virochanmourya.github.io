@@ -99,7 +99,9 @@ function start() {
   let numbersUp = false;
   /** On a phone the sign-off table passes over the chip. The chip is gone before the table reaches it, and back once it has passed. */
   const clear = (n: DOMRect) => { if (!narrow(size)) return 1; const [top, bottom] = dieBand(size); return Math.max(ramp(n.top, bottom, bottom + 130), 1 - ramp(n.bottom, top - 100, top + 20)); };
+  let calm = 0; const moves = () => { clearTimeout(calm); root.classList.add('moving'); calm = window.setTimeout(() => root.classList.remove('moving'), 260); };
   const scrolled = () => {
+    moves();
     y = flight.on ? flight.y : scrollY;
     const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; chrome(); }
     setScene();
