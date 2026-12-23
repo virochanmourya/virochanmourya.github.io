@@ -1,5 +1,5 @@
 // The processor at work: four recorded programs, one after the other, drawn cycle by cycle. What happens when comes from the RTL (runs.ts), how it looks is in scene.ts.
-import { glide } from '../glass';
+import { glide, moves } from '../glass';
 import { RUNS, type Block, type Wire } from './runs';
 import { COLOURS, REST, Scene } from './scene';
 
@@ -70,7 +70,7 @@ export function pipeline() {
     frame = 0; const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
     if (goal !== null) { const far = Math.abs(goal - t), v = hurry ? dt * Math.max(2.5, far * 6) : dt / Math.min(pace, .9) * Math.max(1, far * 1.6); t = goal > t ? Math.min(goal, t + v) : Math.max(goal, t - v); if (t === goal) goal = null; }
     else if (!still()) { t += dt / pace; if (t >= N() + TAIL) open(only ? run : (run + 1) % RUNS.length); }
-    paint(); go();
+    moves(); paint(); go();
   }
   /** Asks for the next picture, while there is something to move and it is in view. */
   function go() { if (!frame && seen && (goal !== null || !still())) frame = requestAnimationFrame(tick); }

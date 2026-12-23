@@ -29,6 +29,9 @@ export function glide(row: HTMLElement, links: HTMLElement[]): Glide {
   return { mark: (a, seconds = .35) => { if (a === spot) return; spot = a; to(here, a, seconds); same(); }, trail: (a, seconds = .45) => { if (a === run) return; run = a; to(faint, a, seconds); } };
 }
 
+/** Something moves: the page or a model. Firefox goes without live blur until it stops (style.css, .moving). */
+let calm = 0; export const moves = () => { clearTimeout(calm); document.documentElement.classList.add('moving'); calm = window.setTimeout(() => document.documentElement.classList.remove('moving'), 260); };
+
 // ---- the section menu
 const bar = document.querySelector<HTMLElement>('.bar')!, links = [...bar.querySelectorAll('a')], menu = glide(bar, links); let was = false;
 export function current(id: string, seconds = .35) {

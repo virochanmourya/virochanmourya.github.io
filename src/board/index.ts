@@ -1,6 +1,6 @@
 // The circuit board in the Grid ASIC section. The render is there first. When it comes near, the real model is loaded, drawn from the
 // same camera in the same light and laid over it. Far away it is thrown out again. Without a good GPU the render simply stays.
-import { glide } from '../glass';
+import { glide, moves } from '../glass';
 import { flight } from '../nav';
 import { turned, type Turned } from '../orbit';
 import { clamp, smooth } from '../camera';
@@ -37,7 +37,7 @@ export function board(base: string) {
     v.turn = c.turn; v.tilt = -c.tilt; v.shift = [c.ox / size.w * 2, -c.oy / size.h * 2]; v.fit_(size.w / size.h); v.draw(); if (reset.classList.contains('on') !== orbit.off) reset.classList.toggle('on', orbit.off);
     // a GPU that cannot keep up gets fewer pixels, then the render back
     if (slow > 18) { slow = 0; frames = 0; if (sharp > .6) { sharp *= .7; measure(); } else { failed = true; drop(); return; } }
-    if (busy) { run = requestAnimationFrame(frame); } else { rate = 9; frames = 0; }
+    if (busy) { moves(); run = requestAnimationFrame(frame); } else { rate = 9; frames = 0; }
   }
   function measure() { const r = stage.getBoundingClientRect(); size = { w: r.width, h: r.height, top: r.top + scrollY }; if (!canvas || !view) return; const d = Math.min(devicePixelRatio || 1, 2, 1800 / r.width) * sharp, w = Math.round(r.width * d), h = Math.round(r.height * d); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } wake(); }
 

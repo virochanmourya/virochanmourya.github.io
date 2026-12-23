@@ -8,6 +8,7 @@ import { turned } from './orbit';
 import { board } from './board';
 import { bars } from './bars';
 import { pipeline } from './pipeline';
+import { moves } from './glass';
 import { gloss } from './gloss';
 import { flight } from './nav';
 import { keeping, kept as turnedPage } from './keep';
@@ -128,7 +129,6 @@ function start() {
     numbers.addEventListener('touchmove', (e) => { if (!on) return; if (e.cancelable) e.preventDefault(); by = Math.max(0, e.touches[0].clientY - from); numbers.classList.add('held'); numbers.style.translate = `0 ${by}px`; }, { passive: false });
     numbers.addEventListener('touchend', end); numbers.addEventListener('touchcancel', end);
   }
-  let calm = 0; const moves = () => { clearTimeout(calm); root.classList.add('moving'); calm = window.setTimeout(() => root.classList.remove('moving'), 260); };
   const scrolled = () => {
     moves();
     y = flight.on ? flight.y : scrollY;
@@ -405,6 +405,7 @@ function start() {
   const pinned = (b: HTMLElement, x: number, yy: number) => { b.style.transform = `translate(${x.toFixed(1)}px,${yy.toFixed(1)}px)`; };
   const rule = $('.scale i'), rulerText = $('.scale span'); let ruler = '';
   world.drawn = () => {
+    moves();
     const c = world.cam, die = world.die, s = world.stack;
     // pins: only where they do not run into the text
     const show = playing() && die.ready && y < size.h * .25 && front(); let who: DOMRect | null = null;
