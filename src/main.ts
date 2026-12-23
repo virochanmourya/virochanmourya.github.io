@@ -4,6 +4,7 @@ import { COLORS, type Box } from './die/viewer';
 import type { LayerName } from './die/format';
 import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
 import { cells, dieBand, narrow, opening, region, STILLS, upright, whole, type Look } from './poses';
+import './nav';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -181,7 +182,13 @@ function start() {
     const g = GROUPS[i], li = document.createElement('li'), b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i>${g.name}<small>${g.what}</small>`; b.style.setProperty('--c', COLORS[g.id]); b.setAttribute('aria-pressed', 'false');
     b.onclick = () => isolate(world.cell.only === i ? -1 : i); b.onpointerenter = () => { glow(i); }; b.onpointerleave = () => { glow(-1); }; li.append(b); list.append(li); return { i, li, b };
   });
-  const grip = $('.grip'), note = $('.layer-note');
+  const grip = $('.grip'), note = $('.layer-note'), now = $('.now'), LAST = -2; let named = -1;
+  /** The large line: the layer that is coming free, top to bottom, or the one that was picked. */
+  const tell = () => {
+    const o = world.openNow, n = GROUPS.length, i = scene !== 'cells' ? -1 : world.cell.only >= 0 ? world.cell.only : o < .03 || still() ? -1 : o > .985 ? LAST : n - 1 - Math.min(n - 1, Math.floor((o - .03) / .955 * n));
+    if (i === named) return; named = i; root.classList.toggle('naming', i !== -1); if (i === -1) return;
+    now.firstElementChild!.textContent = i === LAST ? 'Seven layers' : GROUPS[i].name; now.lastElementChild!.textContent = i === LAST ? 'Pick one to see it alone' : GROUPS[i].what; now.style.setProperty('--c', i === LAST ? 'var(--alu)' : COLORS[GROUPS[i].id]);
+  };
   const glow = (i: number) => { if (world.stack && world.stack.hover !== i) { world.stack.hover = i; for (const n of names) n.li.classList.toggle('hot', n.i === i); world.wake(); } };
   function isolate(i: number) {
     world.cell.only = i; for (const n of names) { n.b.setAttribute('aria-pressed', String(n.i === i)); n.li.classList.toggle('off', i >= 0 && n.i !== i); }
@@ -297,7 +304,7 @@ function start() {
     const c = world.cam, die = world.die, s = world.stack;
     // pins: only where they do not run into the text
     const show = playing() && die.ready && y < size.h * .25; let who: DOMRect | null = null;
-    for (const { p, b } of pins) { const q = die.project(...p.pin); who ??= $('.who').getBoundingClientRect(); const free = q.x > 8 && q.x < size.w - 130 && q.y > 20 && q.y < size.h - 90 && !(q.x < who.right + 24 && q.y < who.bottom + 24); b.classList.toggle('on', show && free); if (show) pinned(b, q.x - 12, q.y - 19); }
+    for (const { p, b } of pins) { const q = die.project(...p.pin); who ??= $('.who').getBoundingClientRect(); const free = q.x > 8 && q.x < size.w - 130 && q.y > (narrow(size) ? 20 : 70) && q.y < size.h - 90 && !(q.x < who.right + 24 && q.y < who.bottom + 24); b.classList.toggle('on', show && free); if (show) pinned(b, q.x - 12, q.y - 19); }
     const L = world.lensNow, named = playing() && L.on > .5; lensName.classList.toggle('on', named && !!lensCell);
     if (named) {
       pinned(lensName, clamp(L.x - lensName.offsetWidth / 2, 8, size.w - lensName.offsetWidth - 8), Math.min(L.y + world.lens.r + 12, size.h - (narrow(size) ? 176 : $('#hint').classList.contains('on') ? 132 : 60))); const now = performance.now();
@@ -305,9 +312,10 @@ function start() {
     }
     // the ruler is true at the point the camera looks at
     if (c.scale) { let um = 1000; for (const q of [.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]) if (q * c.scale >= 62) { um = q; break; } const w = Math.round(um * c.scale), t = um >= 1000 ? `${um / 1000} mm` : `${um} µm`; if (ruler !== t + w) { ruler = t + w; rulerText.textContent = t; rule.style.width = `${w}px`; } }
+    tell();
     if (scene === 'cells' && s && mode === 'scroll') {
       const n = narrow(size), grown = s.rise > .9 && s.alpha > .9; $('.stack-ui').classList.toggle('off', !grown);
-      const g = s.project(c, size.w, size.h, 0, 0, s.top()); pinned(grip, g.x, Math.max(n ? 128 : 12, gripY(c, s.top()))); grip.classList.toggle('on', grown && world.cell.only < 0);
+      const g = s.project(c, size.w, size.h, 0, 0, s.top()); pinned(grip, g.x, Math.max(n ? 122 : 56, gripY(c, s.top()))); grip.classList.toggle('on', grown && world.cell.only < 0);
       if (!n) {
         // names sit right of the model, each level with the middle of its layer, never closer than their own size
         const rows = names.map(({ i, li }) => { const z = (s.level(i, 0) + s.level(i)) / 2; let x = -1e9; for (const a of [-10.2, 10.2]) for (const b of [-10.2, 10.2]) x = Math.max(x, s.project(c, size.w, size.h, a, b, z).x); return { li, x, y: s.project(c, size.w, size.h, 0, 0, z).y }; }), step = size.h <= 560 ? 34 : size.w >= 2200 ? 58 : 50, wish = rows.map((r) => r.y); const right = Math.max(...rows.map((r) => r.x)) + 14, x = Math.min(right, size.w - (size.h <= 560 ? 124 : size.w >= 2200 ? 320 : 252));

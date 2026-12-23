@@ -22,7 +22,8 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-<a class="skip" href="#work">Skip to projects</a>
+<a class="skip" href="#die">See my work</a>
+<nav class="bar" aria-label="Sections"><a href="#die">Chip</a><a href="#cells">Cells</a><a href="#grid">Grid ASIC</a><a href="#coreaccel">CoreAccel-V</a><a href="#contact">Contact</a><a href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a></nav>
 <div class="world">
   <div class="scenes">
 
@@ -36,7 +37,7 @@
           <a href="mailto:virochanmourya@gmail.com">Email</a>
           <a href="https://github.com/virochanmourya">GitHub</a>
           <a href="https://www.linkedin.com/in/virochanmourya">LinkedIn</a>
-          <a href="#work">Skip to projects</a>
+          <a href="#die">See my work</a>
         </nav>
         <button class="line live" data-explore>Explore the chip</button>
       </div>
@@ -71,9 +72,10 @@
       <div class="col">
         <div class="intro">
           <h2 id="cells-h">Down to the cells</h2>
-          <p>20 × 20 µm of the core, with its real outlines. <span class="live">Turn it, pull it apart, tap a layer.</span></p>
+          <p>20 × 20 µm of the core, with its real outlines. About 1/10,000 of the chip's area. <span class="live">Turn it, pull it apart, tap a layer.</span></p>
           <p class="small">Layer heights are schematic, and the insulator between them is left out.</p>
         </div>
+        <p class="now live" aria-hidden="true"><b></b><span></span></p>
         <figure class="still"><img src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."></figure>
       </div>
     </section>
@@ -126,7 +128,7 @@
 </div>
 
 <main id="work">
-  <section class="project" aria-labelledby="grid-h">
+  <section class="project" id="grid" aria-labelledby="grid-h">
     <h2 id="grid-h">Grid fault isolator ASIC</h2>
     <div class="cols">
       <div>

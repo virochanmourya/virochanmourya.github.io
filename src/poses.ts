@@ -1,5 +1,5 @@
 // Where the camera stands in each scene, for any screen size.
-import { camera, clamp, fit, type Camera } from './camera';
+import { camera, clamp, fit, mix, type Camera } from './camera';
 import { CellStack } from './cells/stack';
 import type { Box } from './die/viewer';
 
@@ -23,7 +23,7 @@ export function opening(s: Size): Camera {
 function free(s: Size, left: number, right: number, top: number, bottom: number) {
   return { ox: (left - right) / 2, oy: (top - bottom) / 2, hw: (s.w - left - right) / 2, hh: (s.h - top - bottom) / 2 };
 }
-const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 150, 284) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(420, s.w * .3), short(s) ? 232 : huge(s) ? 330 : 268, full ? 76 : short(s) ? 10 : 40, short(s) ? 10 : 40);
+const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 184, 284) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(420, s.w * .3), short(s) ? 232 : huge(s) ? 330 : 268, full ? 76 : short(s) ? 10 : 56, short(s) ? 10 : 40);
 
 /** Top and bottom of the band the whole chip stays inside, CSS pixels from the top of the screen. */
 export const dieBand = (s: Size): [number, number] => { const a = dieArea(s, false), mid = s.h / 2 + a.oy; return [mid - a.hh, mid + a.hh]; };
@@ -42,7 +42,7 @@ export function region(s: Size, [x0, y0, x1, y1]: Box, beside: boolean, look: Pa
 }
 
 export function cells(s: Size, centre: [number, number], rise: number, open: number, turn: number, tilt: number): Camera {
-  const a = narrow(s) ? free(s, 16, 16, 164, 158) : short(s) ? free(s, s.w * .33, 130, 36, 8) : free(s, huge(s) ? 540 : Math.min(400, s.w * .28), huge(s) ? 340 : 250, 48, 48), top = CellStack.height(open) * rise;
+  const a = narrow(s) ? free(s, 16, 16, mix(224, 158, clamp(open * 3)), 158) : short(s) ? free(s, s.w * .33, 130, 36, 8) : free(s, huge(s) ? 560 : Math.min(450, s.w * .33), huge(s) ? 340 : 250, 72, 48), top = CellStack.height(open) * rise;
   const c = camera({ x: centre[0], y: centre[1], z: top * .47, tilt, turn, vh: s.h, ox: a.ox, oy: a.oy });
   return { ...c, scale: fit(c, { x: 10.3, y: 10.3, z0: -1.6 * clamp(rise), z1: top }, a.hw, a.hh) };
 }
