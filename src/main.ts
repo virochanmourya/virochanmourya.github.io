@@ -32,7 +32,7 @@ function start() {
   const measure = () => {
     const top = (e: Element) => e.getBoundingClientRect().top + scrollY, c = $('#cells');
     size.w = stage.clientWidth; size.h = stage.clientHeight; world.resize(size.w, size.h);
-    marks = { die: top($('#die')), dive: top($('.dive')) - innerHeight * (narrow(size) ? .15 : .35), cells: top(c), end: top(c) + c.offsetHeight - innerHeight };
+    marks = { die: top($('#die')), dive: top($('.dive')) - innerHeight * (narrow(size) ? .3 : .45), cells: top(c), end: top(c) + c.offsetHeight - innerHeight };
     scrolled(); world.jump();
   };
 
@@ -42,15 +42,20 @@ function start() {
   const centre = (): [number, number] => world.stack?.centre ?? [696.3, 994.2];
   /** While a hand pulls, the camera steps back only a little, so the handle stays under the hand. It settles after letting go. */
   let held: number | null = null;
-  const cellCam = (c: number, open = world.openNow) => {
+  /** Once it is open, and while it leaves the screen, the stack keeps turning and tips towards the viewer. 0 to 1, then to 2. */
+  const after = (at = y) => (still() ? 0 : clamp((at - mix(marks.cells, marks.end, .74)) / Math.max(1, (marks.end - marks.cells) * .26)) + clamp((at - marks.end) / size.h));
+  const cellCam = (c: number, open = world.openNow, at = y) => {
+    const a = after(at);
     const rise = still() ? 1 : ramp(c, 0, .1);
-    return cells(size, centre(), rise, held === null ? open : mix(held, open, .4), stackView.turn + (still() ? 0 : c * .5), 1 + .16 * smooth(held ?? open));
+    return cells(size, centre(), rise, held === null ? open : mix(held, open, .4), stackView.turn + (still() ? 0 : c * .5) + a * .5, 1 + .16 * smooth(held ?? open) - a * .16);
   };
   const gripY = (cam: Camera, top: number) => { let high = 1e9; for (const a of [-10.2, 10.2]) for (const b of [-10.2, 10.2]) high = Math.min(high, world.stack!.project(cam, size.w, size.h, a, b, top).y); return high - 46; };
+  /** Between arriving at the chip and diving into it, scrolling turns it and tips it over, towards the angle of the dive. */
+  const drift = (t: number): Look => ({ tilt: look.tilt + Math.max(0, .96 - look.tilt) * clamp(t), turn: look.turn + .46 * clamp(t), gap: look.gap });
   const scrollCam = (y: number, open?: number): Camera => {
-    if (y >= marks.cells) return cellCam(through(y), open);
-    if (y >= marks.dive) { const t = (y - marks.dive) / (marks.cells - marks.dive); return still() ? cellCam(0, open) : blend(whole(size, { ...look, gap: look.gap * (1 - ramp(t, 0, .2)) }), cellCam(0, open), mix(t, smooth(t), .75)); }
-    if (y >= marks.die || still() && y > marks.die * .5) return whole(size, look);
+    if (y >= marks.cells) return cellCam(through(y), open, y);
+    if (y >= marks.dive) { const t = (y - marks.dive) / (marks.cells - marks.dive); return still() ? cellCam(0, open) : blend(whole(size, { ...drift(1), gap: look.gap * (1 - ramp(t, 0, .2)) }), cellCam(0, open), mix(t, smooth(t), .75)); }
+    if (y >= marks.die || still() && y > marks.die * .5) return whole(size, still() ? look : drift((y - marks.die) / (marks.dive - marks.die)));
     return still() ? opening(size) : blend(opening(size), whole(size, look), smooth(y / marks.die));
   };
   /** What a hand has turned, on top of the planned view. */
