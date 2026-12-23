@@ -1,6 +1,6 @@
 // Turning a phone makes the page thousands of pixels longer or shorter. This keeps what was being looked at where it was.
 const root = document.documentElement, $ = (s: string) => document.querySelector<HTMLElement>(s)!;
-type Spot = { scene: number; f: number } | { block: HTMLElement; f: number };
+type Spot = { scene: number; f: number } | { block: HTMLElement; f: number } | { end: true };
 const top = (e: Element) => e.getBoundingClientRect().top + scrollY, LINE = .35;
 
 /** Where the 3D scenes begin and end, in page pixels. */
@@ -8,12 +8,13 @@ const scenes = () => { const c = $('#cells'), t = top(c); return [0, top($('#die
 function read(): Spot {
   const y = scrollY, s = root.classList.contains('flat') ? [] : scenes();
   for (let i = 0; i + 1 < s.length; i++) if (y < s[i + 1]) return { scene: i, f: (y - s[i]) / Math.max(1, s[i + 1] - s[i]) };
+  if (y + innerHeight > root.scrollHeight - 4) return { end: true };   // at the end of the page: stay there
   const at = innerHeight * LINE; let best: HTMLElement | null = null, far = Infinity, tall = Infinity, r: DOMRect;
   for (const e of document.querySelectorAll<HTMLElement>(`${s.length ? 'main' : 'body'} :is(h1,h2,h3,p,figure,table,nav,.player,ol)`)) { r = e.getBoundingClientRect(); if (!r.height) continue; const d = Math.max(r.top - at, at - r.bottom, 0); if (d < far || d === far && r.height < tall) { best = e; far = d; tall = r.height; } }
   r = (best ?? document.body).getBoundingClientRect(); return { block: best ?? document.body, f: (at - r.top) / Math.max(1, r.height) };
 }
 function go(p: Spot) {
-  let y: number; if ('scene' in p) { const s = scenes(); y = s[p.scene] + p.f * (s[p.scene + 1] - s[p.scene]); } else { const r = p.block.getBoundingClientRect(); y = r.top + scrollY + Math.max(-1, Math.min(2, p.f)) * r.height - innerHeight * LINE; }
+  let y: number; if ('scene' in p) { const s = scenes(); y = s[p.scene] + p.f * (s[p.scene + 1] - s[p.scene]); } else if ('end' in p) y = root.scrollHeight - innerHeight; else { const r = p.block.getBoundingClientRect(); y = r.top + scrollY + Math.max(-1, Math.min(2, p.f)) * r.height - innerHeight * LINE; }
   scrollTo({ top: Math.round(y), behavior: 'instant' });
 }
 
