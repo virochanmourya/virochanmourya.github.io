@@ -182,6 +182,6 @@ addEventListener('popstate', (e: PopStateEvent) => {
 
 function place() {
   root.classList.toggle('at-work', main.getBoundingClientRect().top < 60);
-  if (!flight.on) current(stops.filter((e) => scrollY >= goal(e) - innerHeight * .4).at(-1)?.id ?? 'top');
+  if (!flight.on) current(stops.filter((e) => scrollY >= goal(e) - innerHeight * .4 && (e.id !== 'contact' || e.getBoundingClientRect().top < innerHeight * .6 || scrollY + innerHeight > root.scrollHeight - 4)).at(-1)?.id ?? 'top');
 }
 addEventListener('scroll', place, { passive: true }); place();
