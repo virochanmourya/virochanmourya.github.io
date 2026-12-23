@@ -63,13 +63,15 @@ function start() {
   const tiltNow = () => { const t = (look.tilt + orbit.at.tilt) % (2 * Math.PI); return t > Math.PI ? t - 2 * Math.PI : t < -Math.PI ? t + 2 * Math.PI : t; };
   // at its planned angle the model fills its place. Turned by hand it takes the size that fits at every angle, so it does not breathe
   const room = (open = world.openNow) => (mode !== 'scroll' || scene === 'open' ? Infinity : scene === 'cells' ? cellsBall(size, held === null ? open : mix(held, open, .4)) : wholeBall(size, look.gap));
-  world.goal = () => orbit.on(user ?? scrollCam(y), room());
+  world.goal = () => { const c = orbit.on(user ?? scrollCam(y), room()); return flight.zoom === 1 ? c : { ...c, scale: c.scale * flight.zoom }; };
   /** Is the model seen from the side its labels belong to? */
   const front = () => Math.cos(world.cam.tilt) > .12, upstanding = () => Math.cos(world.cam.tilt) > -.05 && Math.sin(world.cam.tilt) > .3;
   flight.view = (at) => scrollCam(at, ramp(through(at), .14, .56));
   // a link was pressed: whatever was open closes, and from here the camera keeps up with the page
   flight.end = () => { world.rush = false; world.wake(); };
-  flight.begin = () => { world.rush = true; if (mode !== 'scroll') leave(true); orbit.release(); clockOff(); world.stopAssembly(); if (asleep) world.jump(); };
+  flight.snap = (to) => !asleep && world.die.ready && world.copy(to);
+  flight.leapt = () => { if (mode !== 'scroll') leave(true); orbit.clear(); clockOff(); world.stopAssembly(); Object.assign(look, LOOK); world.lens.on = 0; scrolled(); if (!asleep) { world.arrive(); world.paint(); } };
+  flight.begin = (leap) => { world.rush = true; if (leap) return; if (mode !== 'scroll') leave(true); orbit.release(); clockOff(); world.stopAssembly(); if (asleep) world.jump(); };
   flight.moved = () => { scrolled(); world.follow(28); };
   let asleep = false;
 

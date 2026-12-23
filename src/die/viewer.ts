@@ -340,6 +340,11 @@ export class DieViewer {
     if (this.cuts.size > 24) for (const [id, t] of this.cuts) if (t.used < this.frame - 240) { gl.deleteBuffer(t.buf); gl.deleteVertexArray(t.vao); this.cuts.delete(id); }
   }
 
+  /** Builds the programs of the views to come, one at a time while nothing happens, so the first flight does not wait for them. */
+  async warm(idle: () => Promise<void>) {
+    for (const m of ['near', 'both', 'apart', 'below'] as Mode[]) { await idle(); if (this.gl.isContextLost()) return; if (!this.compose.has(m)) this.compose.set(m, this.program(FULL_VS, composeShader(m))); }
+  }
+
   /** Stacks the layers and lights them. `at`: lower left corner and size on the canvas, device pixels. `round`: radius of the lens, or 0. */
   private stack(cam: Camera, v: View, mode: Mode, near: number, nearMasks: Mask[], shown: (l: LayerName) => number, at: [number, number, number, number], round: number) {
     const gl = this.gl, size = this.info!.size, cx = cam.x * 200, cy = cam.y * 200, pxPerUm = v.unit * 200, tone = cam.scale * cam.tone;

@@ -36,6 +36,8 @@ export function turned({ world, still, frame, fade, changed }: Page) {
       if (still()) { Object.assign(at, { turn: 0, tilt: 0, x: 0, y: 0 }); changed(); fade(); return; }
       back = { ...at, t: 0 }; world.busy = true; world.follow(12);
     },
+    /** Gone at once: nobody sees it. */
+    clear() { back = null; held = false; spin.turn = spin.tilt = 0; Object.assign(at, { turn: 0, tilt: 0, x: 0, y: 0 }); world.busy = false; changed(); },
     /** The tilt slider takes over the tilt, the turn stays. */
     level() { if (at.tilt) { unwind(); at.tilt = 0; } },
     step(dt: number) {

@@ -31,6 +31,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 /* ---- the world: a canvas that stays, text that passes over it */
 .world{display:grid;position:relative}
+/* a picture of the scene that is being left, while the page moves under it */
+.ghost{position:fixed;left:0;right:0;z-index:5;overflow:hidden;pointer-events:none;background:#000;will-change:opacity}.ghost canvas{position:absolute;inset:0;width:100%;height:100%;will-change:scale}.flying :is(.who,.cap,.intro,.numbers,.now){transition:none!important}.flying .end{overflow:visible}
 .stage,.scenes{grid-area:1/1;min-width:0}
 .stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;align-self:start;background:#000}
 .stage canvas,.first,.first img{position:absolute;inset:0;width:100%;height:100%;display:block}

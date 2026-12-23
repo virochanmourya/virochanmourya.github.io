@@ -1,5 +1,6 @@
-// Links inside the page fly to their section. The page scrolls the whole way, so the camera passes through every scene in between.
-// The wheel, a touch or a key stops the flight at once. Another link bends it towards the new place without a stop.
+// Links inside the page travel to their section. To a neighbour the page scrolls the whole way, one slow camera move through what lies between.
+// Farther away it would have to race, so the view dissolves into the new one instead.
+// The wheel, a touch or a key stops either at once. Another link bends it towards the new place without a stop.
 import type { Camera } from './camera';
 import { current } from './glass';
 
@@ -13,7 +14,13 @@ export const flight = {
   y: 0,
   /** The planned camera at a scroll position, if there is one. */
   view: null as ((y: number) => Camera) | null,
-  begin: () => {}, moved: () => {}, end: () => {},
+  /** Size of the model, 1 = as planned. A dissolve eases it back, and lets it come nearer again. */
+  zoom: 1,
+  begin: (_leap: boolean) => {}, moved: () => {}, end: () => {},
+  /** Copies the scene as it is now. False: there is none. */
+  snap: (_to: HTMLCanvasElement): boolean => false,
+  /** The page stands somewhere else now: draw that at once. */
+  leapt: () => {},
 };
 
 const last = () => root.scrollHeight - innerHeight, limit = (y: number) => Math.max(0, Math.min(y, last()));
@@ -38,42 +45,97 @@ const look = (from: number[], to: number[], v: number) => { let a = 0, b = from.
 /** 2.5 = half way between the third and the fourth section. */
 const section = (y: number) => { const g = stops.map(goal); let i = 0; while (i < g.length - 2 && y >= g[i + 1]) i++; return i + Math.max(0, Math.min(1, (y - g[i]) / Math.max(1, g[i + 1] - g[i]))); };
 
-// ---- the flight
-let settle = 0, run = 0, tick = 0, pos = 0, speed = 0, push = 0, rising: Animation[] = [], landed = true;
+// ---- one loop for both ways of travelling: `move` flies along the page, `hop` dissolves from one place to another
+let settle = 0, run = 0, tick = 0, pos = 0, speed = 0, push = 0, rising: Animation[] = [], landed = true, move: ((now: number) => boolean) | null = null;
 const fade = (v: number) => { for (const e of texts) e.style.opacity = v > .995 ? '' : v.toFixed(3); };
+const ease = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const loop = (now: number) => { run = requestAnimationFrame(loop); if (move && !move(now)) move = null; if (hop) hopStep(now); if (!move && !hop) rest(); };
+const go = () => { if (!run) run = requestAnimationFrame(loop); };
+function rest() { cancelAnimationFrame(run); run = 0; move = null; flight.on = false; pos = speed = push = 0; fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); }
 
+/** What a section shows, in pieces. */
+const pieces = (e: HTMLElement) => [...e.querySelectorAll<HTMLElement>(e.id === 'top' ? '.who,.cap' : e.id === 'die' || e.id === 'cells' ? '.intro,.numbers,.now' : ':scope>:not(.cols,picture),:scope>picture>img,.cols>*')];
+const seen = (p: HTMLElement) => { const r = p.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
 /** The heading and what follows it wait out of sight, and rise once on arrival. What is already on screen stays. */
 function wait(e: HTMLElement) {
-  const parts = [...e.querySelectorAll<HTMLElement>(e.id === 'top' ? '.who>*,.cap' : e.id === 'contact' ? ':scope>:not(picture)' : e.id === 'die' || e.id === 'cells' ? '.intro>*,.numbers' : ':scope>h2,.cols>*')];
-  const out = parts.filter((p) => { const r = p.getBoundingClientRect(); return r.bottom < 0 || r.top > innerHeight; });
-  return out.map((p, i) => { const a = p.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: 620, delay: Math.min(i, 5) * 65, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); a.pause(); return a; });
+  const out = (e.id === 'top' ? [...e.querySelectorAll<HTMLElement>('.who>*,.cap')] : pieces(e)).filter((p) => !seen(p) && p.tagName !== 'IMG');
+  return out.map((p, i) => { const a = p.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: 900, delay: Math.min(i, 5) * 70, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); a.pause(); return a; });
 }
 const land = () => { if (landed) return; landed = true; root.classList.remove('flying'); for (const a of rising) a.play(); rising = []; };
-const stop = () => { if (!run) return; cancelAnimationFrame(run); run = 0; flight.on = false; pos = speed = push = 0; fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); };
-const eager = (e: Element) => { for (const i of e.querySelectorAll('img')) i.loading = 'eager'; };
+/** The visitor takes over. A flight ends where it is. A dissolve that has not moved the page yet runs backwards, one that has finishes quickly. */
+const stop = () => { if (hop) { move = null; hop.ebb = true; flight.on = false; } else if (run) rest(); };
+const eager = (e: Element) => { for (const i of e.querySelectorAll('img')) { i.loading = 'eager'; } };
 
 function fly(e: HTMLElement, to: number) {
   eager(e);
-  if (calm.matches) return cut(to);
+  if (calm.matches || !flight.view) return cut(to);
   if (Math.abs(to - scrollY) < 1.5 && !run) return;
-  const going = !!run; cancelAnimationFrame(run); for (const a of rising) a.cancel(); rising = wait(e); landed = false; survey();
-  if (!going) { pos = look(way.y, way.s, scrollY); speed = push = 0; }
-  const goalS = look(way.y, way.s, to), far = Math.abs(section(to) - section(going ? flight.y : scrollY)), zoom = flight.view ? Math.abs(Math.log(flight.view(to).scale / flight.view(going ? flight.y : scrollY).scale)) : 0,
-    T = .9 + Math.max(1.3 * Math.max(0, Math.min(1, (far - 1) / 4)), Math.min(.25, zoom * .05));   // seconds; the dive on its own gets a little longer
+  const at = move ? flight.y : scrollY;
+  if (hop || Math.abs(section(to) - section(at)) > 1.4) return leap(e, to);
+  const going = !!move; for (const a of rising) a.cancel(); rising = wait(e); landed = false; survey();
+  if (!going) { pos = look(way.y, way.s, at); speed = push = 0; }
+  const goalS = look(way.y, way.s, to), T = Math.max(2.3, Math.min(2.8, 1.9 + .4 * Math.abs(goalS - pos)));   // seconds
   // u runs from 1 to 0. Starts with the speed it already has, and comes to rest with no speed, no acceleration and no jerk
-  const D = pos - goalS, W = -speed * T, Q = push * T * T, a = 15 * D - 5 * W + Q / 2, b = 6 * D - 2 * a - W, c = W + a - 5 * D, t0 = going ? tick : performance.now(); let y0 = going ? flight.y : scrollY, was = t0;
-  current(e.id, T * .8); flight.on = true; flight.y = y0; root.classList.add('flying'); if (!going) flight.begin();
+  const D = pos - goalS, W = -speed * T, Q = push * T * T, a = 15 * D - 5 * W + Q / 2, b = 6 * D - 2 * a - W, c = W + a - 5 * D; let t0 = going ? tick : 0, y0 = at, was = t0;
+  current(e.id, T * .8); flight.on = true; flight.y = y0; root.classList.add('flying'); if (!going) flight.begin(false);
   // the time of the frame, not of this moment: even steps, even when the frame before was busy
-  const step = (now: number) => {
-    now = Math.max(now, was); const u = Math.max(0, 1 - (now - t0) / 1000 / T), p = u ** 4 * (a + b * u + c * u * u);
+  move = (now) => {
+    if (!t0) t0 = was = now - 8; now = Math.max(now, was); const u = Math.max(0, 1 - (now - t0) / 1000 / T), p = u ** 4 * (a + b * u + c * u * u);
     pos = goalS + p; speed = -(u ** 3) * (4 * a + 5 * b * u + 6 * c * u * u) / T; push = u * u * (12 * a + 20 * b * u + 30 * c * u * u) / T / T;
     const y = u ? look(way.s, way.y, pos) : to, rate = Math.abs(y - y0) / Math.max(8, now - was) * 1000 / innerHeight; y0 = y; tick = was = now; flight.y = y;
-    scrollTo({ top: y, behavior: 'instant' }); flight.moved(); fade(1 - .5 * Math.min(1, rate / 3.2));
-    if (u < .24) land();
-    if (u) run = requestAnimationFrame(step); else stop();
+    scrollTo({ top: y, behavior: 'instant' }); flight.moved(); if (!hop) { fade(1 - .7 * ease(rate / 1.7)); if (u < .42) land(); }
+    return u > 0;
   };
-  run = requestAnimationFrame(step);
+  go();
 }
+
+// ---- farther away: the view eases back and dissolves, the page moves while a picture of it stands in, and the new place glides in underneath
+const JUMP = .22, GONE = .64, END = JUMP + 1.08;                  // seconds
+interface Piece { p: HTMLElement; base: number; scene: boolean }
+let hop: { e: HTMLElement; to: number; t: number; last: number; ebb: boolean; jumped: boolean; from: number; zoom: number; out: Piece[]; inn: Piece[]; ghosted: number } | null = null;
+const stage = document.querySelector<HTMLElement>('.stage'), ghost = document.createElement('div'), film = document.createElement('canvas'); ghost.className = 'ghost'; ghost.setAttribute('aria-hidden', 'true'); ghost.append(film);
+const wipe = (l: Piece[]) => { for (const { p } of l) { p.style.opacity = p.style.translate = p.style.scale = p.style.transformOrigin = ''; } };
+const onStage = () => !!stage && stage.getBoundingClientRect().bottom > 0 && main.getBoundingClientRect().top > 0;
+const gather = (l: HTMLElement[]) => l.filter(seen).map((p) => ({ p, base: +getComputedStyle(p).opacity || 1, scene: !main.contains(p) }));
+/** Comes up quickly at first, so the two pictures overlap and it never gets dark in between. */
+const appear = (s: number) => 1 - (1 - Math.max(0, Math.min(1, s / .42))) ** 2.2;
+const everything = () => stops.flatMap(pieces);
+
+function leap(e: HTMLElement, to: number) {
+  current(e.id, .6); for (const i of e.querySelectorAll('img')) void i.decode().catch(() => {});
+  if (hop && !hop.jumped) { Object.assign(hop, { e, to, ebb: false }); flight.on = true; if (!move) flight.y = scrollY; return; }
+  for (const a of rising) a.cancel(); rising = []; landed = false; const was = hop, from = was ? appear(was.t - JUMP) : 1;
+  if (was) wipe(was.out);
+  const out = was ? was.inn : gather(everything()); if (!move) flight.y = scrollY; flight.on = true; root.classList.add('flying'); if (!was && !move) flight.begin(true);
+  hop = { e, to, t: 0, last: 0, ebb: false, jumped: false, from, zoom: flight.zoom, out, inn: [], ghosted: 0 };
+  for (const { p } of out) { const r = p.getBoundingClientRect(); p.style.transformOrigin = `${(innerWidth / 2 - r.left).toFixed()}px ${(innerHeight / 2 - r.top).toFixed()}px`; }
+  go();
+}
+function hopStep(now: number) {
+  const h = hop!, dt = h.last ? Math.min(.034, Math.max(0, (now - h.last) / 1000)) : .008; h.last = now;
+  h.t += h.jumped ? dt * (h.ebb ? 3.2 : 1) : h.ebb ? -dt * 1.8 : dt;
+  if (!h.jumped && h.t <= 0) { finish(); return; }
+  if (!h.jumped && h.t >= JUMP) over(h);
+  const gone = h.from * (1 - ease((h.t - .02) / (GONE - .02))), back = ease(h.t / .8), quick = h.from * (1 - ease(h.t / JUMP));
+  for (const q of h.out) { q.p.style.opacity = ((q.scene ? quick : gone) * q.base).toFixed(3); q.p.style.scale = (1 - .05 * back).toFixed(4); }
+  if (!h.jumped) { flight.zoom = h.zoom * (1 - .1 * back); if (stage) stage.style.opacity = gone.toFixed(3); if (!move) flight.moved(); return; }
+  ghost.style.opacity = gone.toFixed(3); film.style.scale = ((1 - .1 * back) / h.ghosted).toFixed(4); if (gone <= .002 && ghost.isConnected) { ghost.remove(); wipe(h.out); h.out = []; }
+  const s = h.t - JUMP, x = Math.min(1, s / (END - JUMP)), g = (1 - x) ** 3, shown = appear(s); flight.zoom = 1 - .07 * g; if (stage) stage.style.opacity = shown.toFixed(3);
+  h.inn.forEach((q, i) => { const d = Math.min(i, 5) * .035, k = Math.min(1, Math.max(0, s - d) / (END - JUMP - .25)); q.p.style.opacity = (appear(s - d) * q.base).toFixed(3); q.p.style.translate = `0 ${(34 * (1 - k) ** 3).toFixed(2)}px`; });
+  flight.moved(); if (s > .5) root.classList.remove('flying');
+  if (x >= 1) finish();
+}
+/** The page moves. A picture of the scene stays in front of it, and text that was on screen keeps its place. */
+function over(h: NonNullable<typeof hop>) {
+  move = null; pos = speed = push = 0; fade(1); h.jumped = true; h.ghosted = 1 - .1 * ease(h.t / .8); const r = stage?.getBoundingClientRect();
+  if (r && onStage() && flight.snap(film)) { Object.assign(ghost.style, { top: `${r.top}px`, height: `${r.height}px`, clipPath: `inset(0 0 ${Math.max(0, r.bottom - main.getBoundingClientRect().top)}px 0)`, opacity: '1' }); ghost.querySelector('.shade')?.remove(); ghost.append(stage!.querySelector('.shade')!.cloneNode()); document.body.append(ghost); }
+  const old = h.out.filter((q) => !q.scene), was = old.map((q) => q.p.getBoundingClientRect().top); wipe(h.out.filter((q) => q.scene)); h.out = old;
+  flight.y = h.to; flight.zoom = .93; scrollTo({ top: h.to, behavior: 'instant' }); flight.leapt();
+  old.forEach((q, i) => { q.p.style.translate = `0 ${(was[i] - q.p.getBoundingClientRect().top).toFixed(1)}px`; });
+  h.inn = gather(pieces(h.e).concat(everything()).filter((p, i, l) => l.indexOf(p) === i && !old.some((q) => q.p === p)));
+}
+function finish() { const h = hop!; hop = null; wipe(h.out); wipe(h.inn); ghost.remove(); if (stage) stage.style.opacity = ''; flight.zoom = 1; if (!move) rest(); }
+
 /** Reduced motion: a short fade in place of the flight. */
 function cut(to: number) {
   const all = [document.querySelector('.world')!, main], out = all.map((e) => e.animate({ opacity: [1, 0] }, { duration: 110, fill: 'forwards' }));

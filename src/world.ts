@@ -67,7 +67,7 @@ export class World {
 
   async loadRest(base: string) {
     const gl = this.die.gl, idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 600 }) : setTimeout(r, 120)));
-    await idle(); this.stack = await CellStack.load(gl, `${base}data/cells.json`); this.wake();
+    await this.die.warm(idle); await idle(); this.stack = await CellStack.load(gl, `${base}data/cells.json`); this.wake();
     await idle(); this.clock = await ClockTree.load(gl, `${base}data/clock.bin`); this.wake();
   }
 
@@ -85,6 +85,12 @@ export class World {
   follow(rate = 16) { this.rate = rate; if (this.pace < .3) this.pace = .3; this.wake(); }
   /** Back on screen after a while: start from the right picture, not from the one that was left. */
   arrive() { const s = this.stack, c = this.cell; this.cam = { ...this.goal() }; this.die.dim = c.dieDim; this.openAt = c.open; if (s) { s.alpha = c.alpha; s.rise = c.rise; s.slab = c.slab; s.spread(c.open); } }
+  /** One picture, now. True if there is more to do. */
+  paint() {
+    const v = this.die, s = this.stack; v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();
+    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr, false, v.dim > .002); return more;
+  }
+  copy(to: HTMLCanvasElement) { this.paint(); const c = this.die.canvas; if (to.width !== c.width || to.height !== c.height) { to.width = c.width; to.height = c.height; } const g = to.getContext('2d', { alpha: false }); g?.drawImage(c, 0, 0); return !!g; }
   jump() { this.cam = { ...this.goal() }; this.wake(); }
 
   setLayer(id: LayerName, on: boolean) { const s = SWITCHES.find((q) => q.id === id)!; for (const l of [s.id, ...s.with]) this.want[l] = +on; this.wake(); }
