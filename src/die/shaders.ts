@@ -98,7 +98,7 @@ void main(){
 }`;
 
 /** 'below': the pulled-apart layers seen from underneath, so the lowest is the nearest. */
-export type Mode = 'far' | 'near' | 'both' | 'apart' | 'below';
+export type Mode = 'far' | 'near' | 'both' | 'apart' | 'below' | 'lens';
 
 // layer index, channel in the far masks (or null for cuts), colour group
 const FAR_AT: (string | null)[] = ['', 'A.g', 'A.b', null, 'B.r', null, 'B.g', null, 'B.b', null, 'B.a', null, 'C.r', 'A.a'];
@@ -112,7 +112,7 @@ const NEAR_AT = (i: number) => `N${i >> 2}.${'rgba'[i & 3]}`;
  * The code is written out layer by layer, one program per situation: loops over arrays are slow on small GPUs.
  */
 export function composeShader(mode: Mode): string {
-  const far = mode === 'far' || mode === 'both', near = mode === 'near' || mode === 'both', apart = mode === 'apart' || mode === 'below', order = Array.from({ length: 14 }, (_, i) => mode === 'below' ? 13 - i : i);
+  const far = mode === 'far' || mode === 'both', lens = mode === 'lens', near = mode === 'near' || mode === 'both' || lens, apart = mode === 'apart' || mode === 'below', order = Array.from({ length: 14 }, (_, i) => mode === 'below' ? 13 - i : i);
   const cov = (i: number, k: 0 | 1 | 2) => {
     const f = FAR_AT[i] ? `f${k}${FAR_AT[i]}` : '0.', n = `n${k}${NEAR_AT(i)}`;
     return i === 0 ? '0.' : mode === 'both' ? `mix(${f}, ${n}, uNear)` : near ? n : f;
@@ -126,7 +126,7 @@ export function composeShader(mode: Mode): string {
     const read = apart
       ? `vec3 w = uInv[${i}] * vec3(ndc, 1.); vec2 u = (w.xy / w.z + uCentre) / uSize; float in01 = inside(u); if (in01 > 0.) { light(u, ndc);
          float c = texture(uFar${FAR_AT[i]![0]}, u).${FAR_AT[i]![2]} * in01, e = texture(uFar${FAR_AT[i]![0]}, u + dir * uPxUnits / uSize * uLift).${FAR_AT[i]![2]} * in01, k = 0.;`
-      : `float c = ${cov(i, 0)}, e = ${cov(i, 1)}, k = ${i < 2 ? '0.' : cov(i, 2)};`;
+      : `float c = ${cov(i, 0)}, e = ${cov(i, 1)}, k = ${i < 2 ? '0.' : cov(i, 2)};${lens && i > 3 ? ` c *= smoothstep(-.004, .004, s.x * 2. - 1. - uStep[${i}]); e *= smoothstep(-.004, .004, sa.x * 2. - 1. - uStep[${i}]); k *= smoothstep(-.05, .05, sb.x * 2. - 1. - uStep[${i}]);` : ''}`;
     // where a layer neither covers, borders nor shades the pixel it changes nothing, so its light is not worked out
     return `if (uAlpha[${i}] > .001) { ${read} if (c + e + k > .002) {
       float al = uAlpha[${i}] * ${ring}, edge = c - e, fl = ${flare} * mix(1., .32, uLocal), a = mix(c, 1. - (1. - c) * (1. - c), uPart) * al, dim = ${dim};
@@ -142,7 +142,7 @@ uniform mat3 uInv[14];           // screen to layer plane, one per layer because
 uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uRich, uFocusOn, uGlow, uPart, uQuiet, uSpot, uBed;
 uniform vec3 uColor[14]; uniform float uAlpha[14];
 uniform vec3 uLight, uEye;
-uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound;
+uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound, uFade;${lens ? '\nuniform float uStep[14];     // across the lens each layer begins at its own place: a cutaway in steps, lowest layer on the left' : ''}
 out vec4 o;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float inside(vec2 u){ vec2 a = step(0., u) * step(u, vec2(1.)); return a.x * a.y; }
@@ -186,7 +186,7 @@ void main(){
   if (uRound > 0.) {
     float rim = clamp(1.6 - abs(away + 1.6), 0., 1.), up = .55 + .45 * normalize(at - uRes * .5 + 1e-4).y;
     rgb *= mix(.35, 1., smoothstep(0., 16., -away)); rgb = mix(rgb, vec3(.82, .84, .87) * up, rim);
-    o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away)));
+    o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away))) * uFade;
   } else o = vec4(rgb, ${apart ? '1. - thru' : 'cut'});     // what is left open shows the silicon
 }`;
 }

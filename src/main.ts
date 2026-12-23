@@ -25,7 +25,7 @@ function start() {
   // ------------------------------------------------------------------ state
   const size = { w: 1, h: 1 }, look: Look = { tilt: .56, turn: .42, gap: 0 }, LOOK = { ...look };
   type Mode = 'scroll' | 'flown' | 'explore';
-  let mode: Mode = 'scroll', user: Camera | null = null, here: Place | null = null, pad: ReturnType<typeof padAt> = null, flownAt = 0, scene = '';
+  let moused = false, mode: Mode = 'scroll', user: Camera | null = null, here: Place | null = null, pad: ReturnType<typeof padAt> = null, flownAt = 0, scene = '';
   let marks = { die: 1, dive: 2, cells: 3, end: 4 }, y = 0;
   const stackView = { turn: .56, from: 0, hand: false };
   const still = () => reduced.matches;
@@ -201,6 +201,19 @@ function start() {
   // ------------------------------------------------------------------ pins on the opening
   const pins = PLACES.filter((p) => p.id !== 'vpp').map((p) => { const b = document.createElement('button'); b.textContent = p.name; b.onclick = () => flyTo(p, p.id === 'core' ? { x: p.pin[0], y: p.pin[1] } : undefined); b.onpointerenter = () => { world.lens.on = 0; }; $('.pins').append(b); return { p, b }; });
   const lensName = $('.lens-name'); let lensCell = '', lensPicked = 0;
+  // ---- where the lens must not be: the whole menu strip, the name and its text, every button, label and note on the opening screen
+  const SHADOW = 24, bar = $('.bar'), kept = [...document.querySelectorAll<HTMLElement>('#top .who>*,#top .cap,#hint,.scale,.hold button,#help')], ink = document.createRange(); let taken: { l: number; t: number; r: number; b: number }[] = [], takenAt = -1;
+  function areas() {
+    const now = performance.now(); if (now === takenAt) return taken; takenAt = now; const s = stage.getBoundingClientRect(); taken = [{ l: -1e4, t: -1e4, r: 1e4, b: bar.getBoundingClientRect().bottom - s.top }];
+    for (const e of kept.concat(pins.filter(({ b }) => b.classList.contains('on')).map(({ b }) => b))) { if (e.id === 'hint' && !e.classList.contains('on') || e.id === 'reset' && !e.classList.contains('on')) continue; if (e.matches('.who>:not(button)')) ink.selectNodeContents(e); const q = (e.matches('.who>:not(button)') ? ink : e).getBoundingClientRect();     // text can be wider than its box
+      if (q.width && q.height) taken.push({ l: q.left - s.left, t: q.top - s.top, r: q.right - s.left, b: q.bottom - s.top }); }
+    return taken;
+  }
+  /** Distance to the nearest of them. */
+  const clearOf = (x: number, yy: number) => { let d = 1e9; for (const a of areas()) d = Math.min(d, Math.hypot(Math.max(a.l - x, 0, x - a.r), Math.max(a.t - yy, 0, yy - a.b))); return d; };
+  world.lensRoom = (x, yy) => clearOf(x, yy) - SHADOW;
+  world.lensWorth = (x, yy) => { const q = world.die.unproject(x, yy); return q.x >= 0 && q.y >= 0 && q.x <= 2001 && q.y <= 2001 && world.die.busyAt(q.x, q.y); };
+  world.lensDeep = (x, yy) => { const q = world.die.unproject(x, yy); return Math.min(q.x, q.y, 2001 - q.x, 2001 - q.y) < 392; };
 
   // ------------------------------------------------------------------ the cell stack
   const list = $('.names'), names = [...GROUPS.keys()].reverse().map((i) => {
@@ -255,7 +268,7 @@ function start() {
     if (scene === 'cells' && mode === 'scroll') { const i = world.stack ? world.stack.pick(world.cam, size.w, size.h, p.x, p.y) : -1; if (!touch) { glow(i); canvas.classList.toggle('over', i >= 0); } return; }
     if (!front()) { tip(null); world.focusOn = 0; world.lens.on = 0; canvas.classList.remove('over'); world.light = { ...LIGHT }; return; }
     lit(p.x, p.y);
-    if (playing()) { const rise = touch ? Math.min(world.lens.r * .95, p.y - 40) : 0; Object.assign(world.lens, { x: p.x, y: p.y - Math.max(0, rise), on: 1 }); lastTouch = performance.now(); world.wake(); return; }
+    if (playing()) { const rise = touch ? Math.min(world.lens.r * .95, p.y - 40) : 0; Object.assign(world.lens, { x: p.x, y: p.y - Math.max(0, rise), on: 1 }); if (!touch) { moused = true; canvas.classList.toggle('over', world.lensFits(p.x, p.y)); } lastTouch = performance.now(); world.wake(); return; }
     world.wake(); clearTimeout(picking); if (touch) return;
     const q = world.die.unproject(p.x, p.y), r = placeAt(q.x, q.y);
     if (world.clockOn || world.assembling || world.cam.gap > 2) { tip(null); return; }
@@ -264,7 +277,7 @@ function start() {
     tip(r ? (pad ? padText(pad) : [r.name, r.text.split('. ')[0].replace(/\.$/, '') + '.']) : null, p.x, p.y);
     if (mode === 'scroll' && r) { world.die.focus = { box: r.box, hole: r.hole, amount: world.die.focus?.amount ?? 0 }; world.focusOn = .55; } else world.focusOn = 0;
   };
-  const unhover = () => { hoverAt.on = false; clearTimeout(picking); tip(null); world.focusOn = 0; glow(-1); if (playing()) driftFrom = performance.now() + 1200; world.wake(); };
+  const unhover = (e?: PointerEvent) => { hoverAt.on = false; if (playing() && e?.pointerType === 'mouse') world.lens.on = 0; clearTimeout(picking); tip(null); world.focusOn = 0; glow(-1); if (playing()) driftFrom = performance.now() + 1200; world.wake(); };
   canvas.addEventListener('pointerleave', unhover);
   document.addEventListener('pointerleave', unhover);
   $('.scenes').addEventListener('pointerover', (e) => { if ((e.target as Element).closest('h1,h2,p,a,button,table') && e.pointerType === 'mouse') { world.lens.on = 0; tip(null); world.focusOn = 0; world.wake(); } });
@@ -308,6 +321,8 @@ function start() {
     const had = pts.delete(e.pointerId), p = at(e); spread = 0; if (!pts.size) { root.classList.remove('dragging'); canvas.classList.remove('sliding'); if (had) orbit.drop(down.moved && !slide && e.type !== 'pointercancel'); } if (e.pointerType !== 'mouse') { driftFrom = performance.now() + 1600; hoverAt.on = false; world.wake(); }
     if (!had || e.type === 'pointercancel' || down.moved || performance.now() - down.t > 600 || e.button > 0) return;
     if (scene === 'cells' && mode === 'scroll') { const i = world.stack ? world.stack.pick(world.cam, size.w, size.h, p.x, p.y) : -1; isolate(i < 0 || world.cell.only === i ? -1 : i); return; }
+    // where the lens is hidden, a click means the link or label next to it and never the chip
+    if (playing() && (e.pointerType === 'mouse' ? !world.lensFits(p.x, p.y) : clearOf(p.x, p.y) <= 0)) return;
     if (!front()) return; const q = world.die.unproject(p.x, p.y), r = placeAt(q.x, q.y); if (world.clockOn || world.cam.gap > 2) return;
     if (mode === 'scroll') { if (r) flyTo(r, q); }
     else if (user) { if (mode === 'explore' && performance.now() - lastTap < 350) zoom(2.4, p.x, p.y); else if (mode === 'flown' && r && (r !== here || r.id === 'ring' && padAt(q.x, q.y) && padAt(q.x, q.y) !== pad)) flyTo(r, q); else if (mode === 'flown' && r) { user = { ...user, x: q.x, y: q.y, scale: clamp(user.scale * 2.2, 0, 60) }; world.fly(5); } lastTap = performance.now(); }
@@ -345,7 +360,7 @@ function start() {
     if (!playing() || !world.die.ready) { if (world.lens.on && !playing()) world.lens.on = 0; if (scene !== 'open' && !hoverAt.on) world.light = { ...LIGHT }; return; }
     // nobody has touched it yet: the lens wanders by itself
     const now = performance.now(), idle = !hoverAt.on && now - Math.max(lastTouch, driftFrom - 1200) > 1500 && now > driftFrom;
-    if (idle && !still() && !orbit.off) {
+    if (idle && !moused && !still() && !orbit.off) {
       const t = (now - t0) / 1000, u = upright(size), cx = size.w * (u ? .52 : .7), cy = size.h * (u ? .6 : .55);
       Object.assign(world.lens, { x: cx + Math.sin(t * .31) * size.w * (u ? .24 : .15), y: cy + Math.sin(t * .47 + 1) * size.h * (u ? .1 : .2), on: world.lens.on || (now - liveAt > 900 ? 1 : 0) }); lit(world.lens.x, world.lens.y);
       if (now - liveAt < 45000 || touched.open) world.wake();
@@ -359,11 +374,14 @@ function start() {
     // pins: only where they do not run into the text
     const show = playing() && die.ready && y < size.h * .25 && front(); let who: DOMRect | null = null;
     for (const { p, b } of pins) { const q = die.project(...p.pin); who ??= $('.who').getBoundingClientRect(); const free = q.x > 8 && q.x < size.w - 130 && q.y > (narrow(size) ? 20 : 70) && q.y < size.h - 90 && !(q.x < who.right + 24 && q.y < who.bottom + 24); b.classList.toggle('on', show && free); if (show) pinned(b, q.x - 12, q.y - 19); }
-    const L = world.lensNow, named = playing() && L.on > .5; lensName.classList.toggle('on', named && !!lensCell);
+    const L = world.lensNow, named = playing() && L.on > .5 && L.t > 0 && world.lensFits(L.x, L.y) && world.lens.on > 0;
     if (named) {
-      pinned(lensName, clamp(L.x - lensName.offsetWidth / 2, 8, size.w - lensName.offsetWidth - 8), Math.min(L.y + world.lens.r + 12, size.h - (narrow(size) ? 176 : $('#hint').classList.contains('on') ? 132 : 60))); const now = performance.now();
-      if (now - lensPicked > 90) { lensPicked = now; const q = die.unproject(L.x, L.y), pad = padAt(q.x, q.y), r = placeAt(q.x, q.y); void die.pick(q.x, q.y).then((f) => { const t = (f.name && cellText(f.name)) ?? (pad && r?.id !== 'core' && r?.id !== 'fuse' ? padText(pad) : r ? [r.name, ''] as [string, string] : null), k = t ? t.join('|') : ''; if (k !== lensCell) { lensCell = k; lensName.innerHTML = '<b></b>'; lensName.firstElementChild!.textContent = t?.[0] ?? ''; lensName.append(t?.[1] ?? ''); } }); }
+      // its name stands below it, or above it, or nowhere
+      const w = lensName.offsetWidth, h = lensName.offsetHeight, x = clamp(L.x - w / 2, 8, size.w - w - 8), free = (at: number) => at > 8 && at + h < size.h - 8 && !areas().some((a) => x < a.r + 6 && x + w > a.l - 6 && at < a.b + 6 && at + h > a.t - 6), R = world.die.lens!.r, at = [L.y + R + 12, L.y - R - 12 - h].find(free);
+      lensName.classList.toggle('on', !!lensCell && at !== undefined); if (at !== undefined) pinned(lensName, x, at); const now = performance.now();
+      if (now - lensPicked > 90) { lensPicked = now; const q = die.unproject(L.x, L.y), pad = padAt(q.x, q.y), r = placeAt(q.x, q.y); void die.pick(q.x, q.y).then((f) => { const t = (f.name && cellText(f.name)) ?? (pad && r?.id !== 'core' && r?.id !== 'fuse' ? padText(pad) : r ? [r.name, ''] as [string, string] : null), k = t ? t.join('|') + (L.deep > .5) : ''; if (k !== lensCell) { lensCell = k; lensName.innerHTML = '<b></b>'; lensName.firstElementChild!.textContent = t?.[0] ?? ''; lensName.append(t?.[1] ?? ''); if (L.deep > .5 && t) { const s = document.createElement('small'); s.textContent = 'each step is one layer deeper'; lensName.append(s); } } }); }
     }
+    else lensName.classList.remove('on');
     // the ruler is true at the point the camera looks at
     if (c.scale) { let um = 1000; for (const q of [.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]) if (q * c.scale >= 62) { um = q; break; } const w = Math.round(um * c.scale), t = um >= 1000 ? `${um / 1000} mm` : `${um} µm`; if (ruler !== t + w) { ruler = t + w; rulerText.textContent = t; rule.style.width = `${w}px`; } }
     tell();

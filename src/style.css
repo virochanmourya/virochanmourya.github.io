@@ -77,7 +77,7 @@ h1{font-size:clamp(38px,6.1vw,104px);font-weight:560;font-stretch:128%;line-heig
 .pins button:hover,.pins button:focus-visible{text-decoration:underline;text-underline-offset:.3em}.pins button.on{opacity:1}.pins button:not(.on){pointer-events:none;visibility:hidden}
 .lens-name,.tip{position:absolute;left:0;top:0;pointer-events:none;font-size:15px;line-height:1.35;white-space:nowrap;opacity:0;transition:opacity .15s;background:#000d;padding:6px 10px;border-radius:2px}
 .lens-name b,.tip b{display:block;font-weight:600;color:#fff}.lens-name,.tip{color:#c4c7c9}.tip{white-space:normal;max-width:17em;z-index:4;background:#000}
-.lens-name.on,.tip.on{opacity:1}
+.lens-name.on,.tip.on{opacity:1}.lens-name small{display:block;font-size:13px;color:#9a9fa3}
 .hint{position:absolute;right:var(--edge);bottom:max(24px,calc(100lvh - 100svh + 20px));font-size:15px;background:#000c;padding:9px 14px;border-radius:2px;opacity:0;transition:opacity .4s;pointer-events:none}.hint.on{opacity:1}
 .say{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font:600 clamp(20px,2vw,30px)/1 var(--show);font-stretch:104%;opacity:0;transition:opacity .2s;pointer-events:none;text-shadow:0 0 12px #000,0 0 4px #000;text-align:center;white-space:nowrap}.say.on{opacity:1}.saying .hint{opacity:0}
 .say small{display:block;font:400 15px/1.4 var(--text);color:#c4c7c9;margin-top:9px;white-space:normal;max-width:min(30em,86vw)}

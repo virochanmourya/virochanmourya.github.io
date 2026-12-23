@@ -32,6 +32,9 @@ const lin = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 
 /** Contacts and vias are most of the shapes. Below this zoom (device pixels per um) they are smaller than two pixels. */
 const CUTS_FROM = 9;
+/** What the lens takes away over the core, and where each layer starts across it over the pads: every metal with the vias that stand on it. */
+const UNDER = new Set<LayerName>(['via2', 'm3', 'via3', 'm4', 'via4', 'm5', 'pad']);
+const STEP: Partial<Record<LayerName, number>> = { m1: -.64, via1: -.64, m2: -.32, via2: -.32, m3: 0, via3: 0, m4: .32, via4: .32, m5: .64, pad: .64 };
 const LOW = new Set<LayerName>(['nwell', 'comp', 'poly', 'contact', 'm1', 'via1']);
 
 const EXPOSE: [LayerName, number][] = [['comp', 3.6], ['poly', 3.4], ['m1', 1.8], ['m2', 1.3], ['m3', 1.2], ['m4', 1], ['m5', 1]];
@@ -53,8 +56,9 @@ export class DieViewer {
   quiet = 1;
   /** Keep one region bright. `hole` cuts a second box out of it, for the pad ring. Die coordinates in um. */
   focus: { box: Box; hole?: Box; amount: number } | null = null;
-  /** The loupe: centre and radius in CSS pixels, magnification, layers left out, and how far it is open (0 to 1). */
-  lens: { x: number; y: number; r: number; zoom: number; on: number; off: Set<LayerName> } | null = null;
+  /** The loupe: centre, radius now and at most in CSS pixels, how visible it is, and `deep`: 0 the core with its upper metals taken away, 1 the pads as a cutaway in steps. */
+  lens: { x: number; y: number; r: number; size: number; on: number; deep: number } | null = null;
+  private worth: { n: number; at: Uint8Array } | null = null;
   /** Drawn over the die with the same matrix (the clock tree). */
   over: ((v: View, w: number, h: number, dpr: number) => void) | null = null;
   info: DieInfo | null = null;
@@ -366,7 +370,7 @@ export class DieViewer {
       if (pick) al[i] = q > .001 ? mix(al[i], Math.max(al[i], .85), q) : i > first ? al[i] * (1 - .5 * pick) : al[i];
     });
     gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform1fv(L('uAlpha'), al);
-    gl.uniform2f(L('uAt'), at[0], at[1]); gl.uniform1f(L('uRound'), round);
+    gl.uniform2f(L('uAt'), at[0], at[1]); gl.uniform1f(L('uRound'), round); gl.uniform1f(L('uFade'), this.lens?.on ?? 1); if (mode === 'lens') gl.uniform1fv(L('uStep'), this.steps);
     gl.uniform2f(L('uRes'), at[2], at[3]); gl.uniform2f(L('uCentre'), cx, cy); gl.uniform1f(L('uSize'), size);
     // the light is placed in the picture the perspective belongs to, so a cropped view is lit like the whole one
     const H = cam.vh * this.dpr / 2; gl.uniform4f(L('uFrame'), at[2] / 2 / H, at[3] / 2 / H, -cam.ox * this.dpr / H, cam.oy * this.dpr / H);
@@ -389,17 +393,29 @@ export class DieViewer {
 
   /** The loupe: the same spot magnified, seen from the same side, with the upper metals taken away. */
   private loupe() {
-    const l = this.lens!, gl = this.gl, r = l.r * l.on; if (r < 4) return;
-    const full = Math.ceil(l.r * 2 * this.css.dpr / 32) * 32, dpr = this.dpr, p = this.unproject(l.x, l.y);
+    const l = this.lens!, gl = this.gl, r = l.r; if (r < 4 || l.on <= 0) return;
+    const full = Math.ceil(l.size * 2 * this.css.dpr / 32) * 32, dpr = this.dpr, p = this.unproject(l.x, l.y);
     if (this.glass[0]?.w !== full) this.glass = this.remake(this.glass, full, full);
-    const c: Camera = { ...this.camera, x: p.x, y: p.y, scale: this.camera.scale * l.zoom, ox: 0, oy: 0, vh: l.r * 2, tone: 1 };
-    const v = view(c, full, full, this.css.dpr, 200), shown = (n: LayerName) => (l.off.has(n) ? 0 : 1);
+    const c: Camera = { ...this.camera, x: p.x, y: p.y, scale: this.camera.scale * 6 * Math.max(1, 19 / (this.camera.scale * 6)) ** l.deep, ox: 0, oy: 0, vh: l.size * 2, tone: 1 };
+    const v = view(c, full, full, this.css.dpr, 200), starts = LAYERS.map((n) => mix(UNDER.has(n) ? 1.3 : -1.3, STEP[n] ?? -1.3, l.deep)), shown = (n: LayerName) => (starts[LAYERS.indexOf(n)] < 1.1 ? 1 : 0);
     this.polygons(c, v, this.glass, shown);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // drawn at the resolution of the canvas, which may be reduced while things move
     const side = full * dpr / this.css.dpr;
-    this.stack(c, v, 'near', 1, this.glass, shown, [l.x * dpr - side / 2, (this.css.h - l.y) * dpr - side / 2, side, side], r * dpr);
+    this.steps = starts; this.stack(c, v, 'lens', 1, this.glass, shown, [l.x * dpr - side / 2, (this.css.h - l.y) * dpr - side / 2, side, side], r * dpr);
     gl.disable(gl.BLEND);
+  }
+
+  private steps: number[] = [];
+
+  /** Whether there is anything to see under a point: how much metal and silicon lies there, from a tiny copy of the whole die (128 x 128). */
+  busyAt(x: number, y: number) {
+    if (!this.worth) {
+      if (!this.ready) return true; const gl = this.gl, n = 128, fbo = gl.createFramebuffer(), at = new Uint8Array(n * n), px = new Uint8Array(n * n * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      for (const t of [0, 1]) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.far[t].tex, Math.log2(this.far[t].w / n)); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) continue; gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let i = 0; i < at.length; i++) at[i] = Math.max(at[i], ...(t ? [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]] : [px[i * 4 + 1], px[i * 4 + 2]])); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fbo); this.worth = { n, at };
+    }
+    const { n, at } = this.worth, um = this.info!.size / 200, i = Math.floor(x / um * n), j = Math.floor(y / um * n); for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (i + a >= 0 && j + b >= 0 && i + a < n && j + b < n && at[(j + b) * n + i + a] > 70) return true; return false;
   }
 
   /** Draws one frame. Returns true if another is needed (work left or a fade running). */

@@ -14,7 +14,6 @@ export const SWITCHES: { id: LayerName; name: string; with: LayerName[] }[] = [
   { id: 'm4', name: 'Metal 4', with: ['via3'] }, { id: 'm5', name: 'Metal 5', with: ['via4'] }, { id: 'pad', name: 'Pad openings', with: [] },
 ];
 export const LIGHT = { x: -.12, y: .62, z: .95 };
-const UNDER: LayerName[] = ['m3', 'via2', 'via3', 'm4', 'via4', 'm5', 'pad'];
 
 export class World {
   readonly die: DieViewer;
@@ -30,7 +29,15 @@ export class World {
   /** Pointer light, die coordinates -1 to 1. */
   light = { ...LIGHT };
   lens = { x: 0, y: 0, on: 0, r: 150 };
-  private lensAt = { x: 0, y: 0, on: 0 };
+  private lensAt = { x: 0, y: 0, on: 0, t: 0, r: 0, deep: 0 };
+  /** How large the lens may be at a place, in CSS pixels, its shadow already taken off. The page keeps it away from text and links. */
+  lensRoom: (x: number, y: number) => number = () => Infinity;
+  /** Whether there is anything to see there: not beside the die, and not where it is bare. */
+  lensWorth: (x: number, y: number) => boolean = () => true;
+  /** Whether the lens stands over the pads there. */
+  lensDeep: (x: number, y: number) => boolean = () => false;
+  /** Whether there is enough room for a lens worth looking through. */
+  lensFits(x: number, y: number) { return this.lensRoom(x, y) >= this.lens.r * .42 && this.lensWorth(x, y); }
   /** The pad ring is the subject: show its layers in full colour. */
   ring = false;
   /** The layer whose name is pointed at: it lights up a little, and what lies on top of it gives way. */
@@ -62,7 +69,7 @@ export class World {
     // a graphics unit inside the processor: start from what one of them draws in 14 ms, instead of finding out by stuttering
     const gl = this.die.gl, ext = gl.getExtension('WEBGL_debug_renderer_info'); this.small = /intel|uhd|iris|mali|adreno|powervr|radeon\(tm\) graphics/i.test(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     this.die.onneeds = () => this.wake(); this.die.glow = 1.5; this.die.spot = .55;
-    this.die.lens = { ...this.lens, zoom: 6, off: new Set(UNDER) };
+    this.die.lens = { x: 0, y: 0, r: 0, size: this.lens.r, on: 0, deep: 0 };
     this.die.over = (v, w, h, dpr) => this.clock?.draw(v, this.cam.x, this.cam.y, w, h, dpr);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
   }
@@ -133,8 +140,15 @@ export class World {
     { const s = this.lit && SWITCHES.find((q) => q.id === this.lit); LAYERS.forEach((l, i) => { const on = s && (l === s.id || s.with.includes(l)); v.lit[i] = near(v.lit[i], on ? 1 : 0, kk(10), .004); }); }
     // light and lens: the lens has a little more weight than the light
     v.light.x = near(v.light.x, this.light.x, kk(9), .002); v.light.y = near(v.light.y, this.light.y, kk(9), .002); v.light.z = near(v.light.z, this.light.z, kk(6), .002);
-    const L = this.lensAt; if (L.on < .02 && this.lens.on > 0) { L.x = this.lens.x; L.y = this.lens.y; }
-    L.x = near(L.x, this.lens.x, kk(15), .1); L.y = near(L.y, this.lens.y, kk(15), .1); L.on = near(L.on, this.lens.on, kk(9), .004); Object.assign(v.lens!, L, { r: this.lens.r });
+    // It never reaches into the space it must leave free: there it gets smaller at once, and where too little is left it is gone in 150 ms.
+    const L = this.lensAt, want = this.lens.on > 0 && this.lensFits(this.lens.x, this.lens.y);
+    if (want && L.t <= 0) { L.x = this.lens.x; L.y = this.lens.y; L.r = this.lens.r; L.deep = +this.lensDeep(L.x, L.y); }
+    if (want) { L.x = near(L.x, this.lens.x, kk(15), .1); L.y = near(L.y, this.lens.y, kk(15), .1); L.deep = near(L.deep, +this.lensDeep(L.x, L.y), kk(7), .004); }
+    if (L.t > 0 || want) {
+      const room = this.lensRoom(L.x, L.y), up = want && this.lensFits(L.x, L.y); L.t = still ? +up : clamp(L.t + (up ? dt / .26 : -dt / .15)); if (L.t !== +up) moving = true;
+      const r = Math.min(this.lens.r, room); L.r = r < L.r ? r : near(L.r, r, kk(9), .2); L.on = L.t * L.t * (3 - 2 * L.t);
+    }
+    Object.assign(v.lens!, { x: L.x, y: L.y, on: L.on, deep: L.deep, r: Math.max(0, L.r) * (.55 + .45 * L.on), size: this.lens.r });
     // clock: the edge runs through once, then again after a rest
     const ck = this.clock; let dim = this.cell.dieDim;
     if (ck) {
