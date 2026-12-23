@@ -23,10 +23,9 @@ export function opening(s: Size): Camera {
 function free(s: Size, left: number, right: number, top: number, bottom: number) {
   return { ox: (left - right) / 2, oy: (top - bottom) / 2, hw: (s.w - left - right) / 2, hh: (s.h - top - bottom) / 2 };
 }
-const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 184, 292) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(440, s.w * .32), short(s) ? 262 : huge(s) ? 330 : 268, full ? short(s) ? 56 : 76 : short(s) ? 46 : 56, short(s) ? 10 : 40);
-
-/** Top and bottom of the band the whole chip stays inside, CSS pixels from the top of the screen. */
-export const dieBand = (s: Size): [number, number] => { const a = dieArea(s, false), mid = s.h / 2 + a.oy; return [mid - a.hh, mid + a.hh]; };
+/** On a phone the sign-off results come up over the lower part. This is how high they stand, and the chip makes room. */
+export const sheet = { h: 0 };
+const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 184, full ? 292 : Math.max(292, sheet.h + 10)) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(440, s.w * .32), short(s) ? 262 : huge(s) ? 330 : 268, full ? short(s) ? 56 : 76 : short(s) ? 46 : 56, short(s) ? 10 : 40);
 
 export interface Look { tilt: number; turn: number; gap: number }
 export function whole(s: Size, look: Look, full = false): Camera {

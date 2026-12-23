@@ -3,7 +3,7 @@ import { CellStack, GROUPS } from './cells/stack';
 import { COLORS, type Box } from './die/viewer';
 import type { LayerName } from './die/format';
 import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
-import { cells, cellsBall, dieBand, narrow, opening, region, STILLS, upright, whole, wholeBall, type Look } from './poses';
+import { cells, cellsBall, narrow, opening, region, sheet, STILLS, upright, whole, wholeBall, type Look } from './poses';
 import { turned } from './orbit';
 import { board } from './board';
 import { bars } from './bars';
@@ -103,27 +103,38 @@ function start() {
   };
   /** Which controls are up. */
   function chrome() {
-    const exploring = mode === 'explore', panel = exploring || mode === 'scroll' && scene === 'die' && !numbersUp;
+    const exploring = mode === 'explore', panel = exploring || mode === 'scroll' && scene === 'die';
     $('#panel').hidden = !panel; $('.topbar').hidden = !exploring; $('.stack-ui').hidden = !(scene === 'cells' && world.stack && mode !== 'explore');
-    root.classList.toggle('exploring', exploring); root.classList.toggle('flown', mode === 'flown'); $('.place').hidden = mode !== 'flown' && !(exploring && here);
+    if (mode !== 'scroll' || scene !== 'die') results(false); root.classList.toggle('exploring', exploring); root.classList.toggle('flown', mode === 'flown'); $('.place').hidden = mode !== 'flown' && !(exploring && here);
     if (exploring) $('.place').hidden = true;
     const names = panel + '' + mode + scene; if (names !== shown) { shown = names; syncPanel(); }
   }
-  let numbersUp = false;
-  /** On a phone the sign-off table passes over the chip. The chip steps back into the dark for it, and comes forward once it has passed. */
-  const clear = (n: DOMRect) => { if (!narrow(size)) return 1; const [top, bottom] = dieBand(size); return mix(.2, 1, Math.max(ramp(n.top, bottom - 40, bottom + 90), 1 - ramp(n.bottom, top - 100, top + 20))); };
+  // ---- on a phone the sign-off results are a sheet over the controls, and the chip moves up above it. Elsewhere the table stands beside the chip
+  const numbers = $('.numbers'), signoff = $('#signoff'); let openedAt = 0;
+  function results(on: boolean) {
+    if (on && !narrow(size) || on === root.classList.contains('signing')) return; root.classList.toggle('signing', on); signoff.setAttribute('aria-expanded', String(on)); numbers.style.translate = ''; sheet.h = on ? numbers.offsetHeight : 0; openedAt = scrollY;
+    if (on) { clockOff(); world.stopAssembly(); help(false); hush(); if (keys) $('.shut').focus({ preventScroll: true }); } else if (keys && numbers.contains(document.activeElement)) signoff.focus({ preventScroll: true });
+    world.fly(5); go();
+  }
+  signoff.onclick = () => results(true); $('.shut').onclick = () => results(false);
+  { // the sheet follows a finger down, and closes when it is let go far enough
+    let from = 0, by = 0, on = false; const end = () => { if (!on) return; on = false; numbers.classList.remove('held'); if (by > 60) results(false); else numbers.style.translate = ''; };
+    numbers.addEventListener('touchstart', (e) => { if (!root.classList.contains('signing')) return; from = e.touches[0].clientY; by = 0; on = true; }, { passive: true });
+    numbers.addEventListener('touchmove', (e) => { if (!on) return; if (e.cancelable) e.preventDefault(); by = Math.max(0, e.touches[0].clientY - from); numbers.classList.add('held'); numbers.style.translate = `0 ${by}px`; }, { passive: false });
+    numbers.addEventListener('touchend', end); numbers.addEventListener('touchcancel', end);
+  }
   let calm = 0; const moves = () => { clearTimeout(calm); root.classList.add('moving'); calm = window.setTimeout(() => root.classList.remove('moving'), 260); };
   const scrolled = () => {
     moves();
     y = flight.on ? flight.y : scrollY;
-    const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; root.classList.toggle('tabled', up); if (up) hint(''); chrome(); }
+    if (root.classList.contains('signing') && (Math.abs(y - openedAt) > 40 || !narrow(size))) results(false);
     setScene();
     // scrolling on takes you out of wherever you had flown to
     if (mode !== 'scroll' && Math.abs(y - flownAt) > (mode === 'explore' ? 90 : 50)) leave(true);
     if (mode === 'scroll') { world.rate = Math.max(world.rate, 10); if (Math.abs(y - orbit.from) > 40) orbit.release(); }
     const c = through(), k = world.cell;
     k.alpha = y >= marks.cells - 2 ? 1 : still() && y > marks.dive ? 1 : 0; k.rise = still() ? 1 : ramp(c, .004, .1); k.slab = still() ? 1 : ramp(c, .1, .18);
-    k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : clear(n)) : y < marks.cells ? clear(n) : mix(mix(1, .16, ramp(c, 0, .07)), 0, ramp(c, .07, .13));
+    k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : 1) : y < marks.cells ? 1 : mix(mix(1, .16, ramp(c, 0, .07)), 0, ramp(c, .07, .13));
     // scrolling opens the stack, on top of whatever a hand has done to it
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal
@@ -320,7 +331,7 @@ function start() {
     const p = at(e); pts.set(e.pointerId, p); if (pts.size === 1) down = { ...p, t: performance.now(), moved: false }; else down.moved = true; spread = 0;
     if (e.pointerType === 'mouse' || mode === 'explore' || pts.size > 1) canvas.setPointerCapture(e.pointerId);
     if (pts.size === 1) { slide = e.pointerType === 'mouse' && (e.shiftKey || e.button === 2); way = ''; orbit.grab(world.cam.tilt); canvas.classList.toggle('sliding', slide); }
-    two = { spread: 0, move: 0 }; help(false);
+    two = { spread: 0, move: 0 }; help(false); if (root.classList.contains('signing')) { results(false); down.moved = true; }
     if (pts.size === 2) { way = ''; orbit.grab(world.cam.tilt); pair(); }
     if (pts.size === 1 && e.pointerType !== 'mouse') hover(p, true);
   });
@@ -368,8 +379,8 @@ function start() {
   addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.hold')) help(false); });
   function toldTurn() { told = true; clearTimeout(tellTimer); if ($('#hint').textContent === 'Drag to rotate') hint(''); }
   /** Said once, at the first model that stands still. */
-  function tellTurn() { clearTimeout(tellTimer); if (told || mode !== 'scroll' || scene !== 'die' && scene !== 'cells') return; tellTimer = window.setTimeout(() => { if (told || flight.on || numbersUp || mode !== 'scroll' || !(scene === 'die' || scene === 'cells' && world.stack && world.stack.rise > .9)) return tellTurn(); told = true; hint('Drag to rotate', 4500); }, 900); }
-  window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (!helpBox.hidden) { help(false); helpButton.focus(); return; } if (mode !== 'scroll') leave(); else if (world.cell.only >= 0) isolate(-1); });
+  function tellTurn() { clearTimeout(tellTimer); if (told || mode !== 'scroll' || scene !== 'die' && scene !== 'cells') return; tellTimer = window.setTimeout(() => { if (told || flight.on || root.classList.contains('signing') || mode !== 'scroll' || !(scene === 'die' || scene === 'cells' && world.stack && world.stack.rise > .9)) return tellTurn(); told = true; hint('Drag to rotate', 4500); }, 900); }
+  window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (!helpBox.hidden) { help(false); helpButton.focus(); return; } if (root.classList.contains('signing')) { results(false); return; } if (mode !== 'scroll') leave(); else if (world.cell.only >= 0) isolate(-1); });
 
   // ------------------------------------------------------------------ every frame
   const t0 = performance.now();

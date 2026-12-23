@@ -51,7 +51,8 @@
           <p>Every shape is from the signed-off GDSII file: 13.7 million of them. <span class="live">Drag to turn it. Pick a part to fly in.</span></p>
         </div>
         <figure class="still"><img src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."></figure>
-        <div class="numbers">
+        <div class="numbers" id="numbers">
+          <button type="button" class="shut live" aria-label="Close the sign-off results"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
           <table>
             <caption>Sign-off, run full16</caption>
             <tbody>
@@ -115,6 +116,7 @@
       <div class="acts">
         <button id="build">Assemble<span class="more"> the chip</span></button>
         <button id="clock" aria-pressed="false">Clock tree</button>
+        <button id="signoff" aria-expanded="false" aria-controls="numbers" aria-label="Sign-off results">Sign-off<span class="res"> results</span></button>
         <button id="explore" class="line" data-explore>Zoom<span class="more"> and pan</span></button>
       </div>
     </div>
