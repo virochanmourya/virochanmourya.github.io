@@ -5,6 +5,7 @@ import type { LayerName } from './die/format';
 import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
 import { cells, cellsBall, dieBand, narrow, opening, region, STILLS, upright, whole, wholeBall, type Look } from './poses';
 import { turned } from './orbit';
+import { gloss } from './gloss';
 import { flight } from './nav';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
@@ -157,7 +158,8 @@ function start() {
   // ------------------------------------------------------------------ layers, tilt, pull apart
   const tilt = $<HTMLInputElement>('#tilt'), gap = $<HTMLInputElement>('#gap'), layerButtons = new Map<LayerName, HTMLButtonElement>();
   for (const s of [...SWITCHES].reverse()) {
-    const b = document.createElement('button'); b.style.setProperty('--c', COLORS[s.id]); b.innerHTML = `<i aria-hidden="true"></i>${s.name}`;
+    const b = document.createElement('button'); b.style.setProperty('--c', COLORS[s.id]); b.innerHTML = `<i aria-hidden="true"></i><span>${s.name}</span>`; gloss(b.lastElementChild as HTMLElement, b, COLORS[s.id]);
+    const lit = (on: boolean) => () => { if (on && !world.hasLayer(s.id)) return; world.lit = on ? s.id : null; world.wake(); }; b.onpointerenter = (e) => { if (e.pointerType !== 'touch') lit(true)(); }; b.onpointerleave = lit(false); b.onfocus = () => { if (b.matches(':focus-visible')) lit(true)(); }; b.onblur = lit(false);
     b.onclick = () => { world.stopAssembly(); world.setLayer(s.id, !world.hasLayer(s.id)); syncPanel(); }; layerButtons.set(s.id, b); $('.layers').append(b);
   }
   function syncPanel() { for (const [id, b] of layerButtons) b.setAttribute('aria-pressed', String(world.hasLayer(id))); tilt.value = String(look.tilt); gap.value = String(look.gap); $('#clock').setAttribute('aria-pressed', String(world.clockOn)); }
@@ -200,8 +202,8 @@ function start() {
 
   // ------------------------------------------------------------------ the cell stack
   const list = $('.names'), names = [...GROUPS.keys()].reverse().map((i) => {
-    const g = GROUPS[i], li = document.createElement('li'), b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i>${g.name}<small>${g.what}</small>`; b.style.setProperty('--c', COLORS[g.id]); b.setAttribute('aria-pressed', 'false');
-    b.onclick = () => isolate(world.cell.only === i ? -1 : i); b.onpointerenter = () => { glow(i); }; b.onpointerleave = () => { glow(-1); }; li.append(b); list.append(li); return { i, li, b };
+    const g = GROUPS[i], li = document.createElement('li'), b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i><span>${g.name}</span><small>${g.what}</small>`; gloss(b.children[1] as HTMLElement, b, COLORS[g.id]); b.style.setProperty('--c', COLORS[g.id]); b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => isolate(world.cell.only === i ? -1 : i); b.onpointerenter = () => { glow(i); }; b.onpointerleave = () => { glow(-1); }; b.onfocus = () => { if (b.matches(':focus-visible')) glow(i); }; b.onblur = () => { glow(-1); }; li.append(b); list.append(li); return { i, li, b };
   });
   const grip = $('.grip'), note = $('.layer-note'), now = $('.now'), LAST = -2; let named = -1;
   /** The large line: the layer that is coming free, top to bottom, or the one that was picked. */

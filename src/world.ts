@@ -33,6 +33,8 @@ export class World {
   private lensAt = { x: 0, y: 0, on: 0 };
   /** The pad ring is the subject: show its layers in full colour. */
   ring = false;
+  /** The layer whose name is pointed at: it lights up a little, and what lies on top of it gives way. */
+  lit: LayerName | null = null;
   clockOn = false; private clockTime = 0;
   /** The cell stack: what the page asks for. */
   cell = { alpha: 0, rise: 0, slab: 0, open: 0, only: -1, dieDim: 1 };
@@ -128,6 +130,7 @@ export class World {
     // layers
     if (this.anim) { this.anim.t += dt; moving = true; if (!this.anim.step(this.anim.t)) this.anim = null; }
     for (const l of LAYERS) v.show[l] = near(v.show[l], this.want[l], kk(12), .004);
+    { const s = this.lit && SWITCHES.find((q) => q.id === this.lit); LAYERS.forEach((l, i) => { const on = s && (l === s.id || s.with.includes(l)); v.lit[i] = near(v.lit[i], on ? 1 : 0, kk(10), .004); }); }
     // light and lens: the lens has a little more weight than the light
     v.light.x = near(v.light.x, this.light.x, kk(9), .002); v.light.y = near(v.light.y, this.light.y, kk(9), .002); v.light.z = near(v.light.z, this.light.z, kk(6), .002);
     const L = this.lensAt; if (L.on < .02 && this.lens.on > 0) { L.x = this.lens.x; L.y = this.lens.y; }
@@ -147,6 +150,7 @@ export class World {
       s.alpha = near(s.alpha, c.alpha, kk(14), .003); s.rise = near(s.rise, c.rise, kk(12), .002); s.slab = near(s.slab, c.slab, kk(12), .003);
       this.openAt = near(this.openAt, c.open, kk(11), .0008); s.spread(this.openAt);
       GROUPS.forEach((_, i) => { this.fades[i] = near(this.fades[i], c.only < 0 || c.only === i ? 1 : .07, kk(10), .004); }); s.fade.set(this.fades);
+      GROUPS.forEach((_, i) => { s.lit[i] = near(s.lit[i], s.hover === i ? 1 : 0, kk(10), .004); });
     }
     // frames late for a while: go without soft shadows while moving. The resolution never drops.
     if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.lean[this.kind] = true; } }

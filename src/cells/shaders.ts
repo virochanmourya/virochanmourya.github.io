@@ -17,7 +17,7 @@ centroid in vec3 vP; centroid in vec3 vN; out vec4 o;
 uniform samplerCube uEnv; uniform sampler2D uUp1, uUp2, uUp3, uDn1, uDn2, uSelf;
 uniform vec3 uUpZ, uEye, uF0, uUpC1, uUpC2, uUpC3, uDnC1, uDnC2, uKey;
 uniform vec2 uDnZ, uSpan; uniform vec4 uMat;       // roughness, sheen, grain, mirror
-uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uFill; uniform vec3 uCamUp, uCamRight;      // uFill: this is the silicon base, not metal
+uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uFill, uLitUp; uniform vec3 uCamUp, uCamRight;      // uFill: this is the silicon base, not metal
 ${SILICON_GLSL}
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -67,6 +67,7 @@ void main(){
     o = vec4((c + (hash(gl_FragCoord.xy) - .5) / 255.) * uFade, uFade); return;
   }
   c += uF0 * uBack * max(-N.z, 0.) * (.5 + .5 * max(dot(N, L), 0.));            // undersides get a soft light of their own
+  c = c * (1. + .55 * uLitUp) + uF0 * .16 * uLitUp * nook;
   float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
   c = mix(c, vec3(dot(c, vec3(.33))), clamp((m - 1.6) * .22, 0., .55));       // the brightest glints lose their colour, as on a photograph
   c = pow(max(c, 0.), vec3(1. / 2.2)) + (hash(gl_FragCoord.xy) - .5) / 255.;

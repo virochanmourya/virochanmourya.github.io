@@ -61,6 +61,8 @@ export class DieViewer {
   ready = false;
   stats = { tiles: 0, rects: 0, near: 0, masksMs: 0, packedBytes: 0 };
   onready: () => void = () => {};
+  /** How much each layer is picked out, 0 to 1. */
+  readonly lit = new Float32Array(N);
   onneeds: () => void = () => {};
   onerror: (m: string) => void = () => {};
 
@@ -356,11 +358,12 @@ export class DieViewer {
     gl.activeTexture(gl.TEXTURE0);
     const invs = new Float32Array(9 * N), col = new Float32Array(3 * N), al = new Float32Array(N);
     // straps and wires fill the frame differently at each zoom, so opacity follows the zoom
-    const k = clamp(Math.log2(tone / 1.2) / 3.2);
+    const k = clamp(Math.log2(tone / 1.2) / 3.2), pick = round ? 0 : Math.max(...this.lit), first = this.lit.findIndex((q) => q > .001);
     LAYERS.forEach((l, i) => {
-      onPlane(v.m, this.z(i, cam), invs, i * 9); col.set(lin(COLORS[l]), i * 3);
+      onPlane(v.m, this.z(i, cam), invs, i * 9); const q = round ? 0 : this.lit[i], g = 1 + .55 * q - .3 * pick * (1 - q); col.set(lin(COLORS[l]).map((x) => x * g), i * 3);
       const cut = CUTS.has(l) ? clamp((pxPerUm - CUTS_FROM) / 6) : 1;
       al[i] = shown(l) * (l === 'nwell' ? .3 : ALPHA_FAR[l] + (ALPHA_NEAR[l] - ALPHA_FAR[l]) * k) * cut;
+      if (pick) al[i] = q > .001 ? mix(al[i], Math.max(al[i], .85), q) : i > first ? al[i] * (1 - .5 * pick) : al[i];
     });
     gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform1fv(L('uAlpha'), al);
     gl.uniform2f(L('uAt'), at[0], at[1]); gl.uniform1f(L('uRound'), round);

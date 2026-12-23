@@ -19,6 +19,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .bar a{pointer-events:auto;padding:14px 0;text-decoration:none;color:#d6d9da;white-space:nowrap;text-shadow:0 0 6px #000,0 0 2px #000}.bar a{position:relative;transition:color .15s}.bar a:hover,.bar a:focus-visible,.bar [aria-current]{color:#fff}/* the ring sits on the glass */.bar a:focus-visible{outline-color:#0000}.ring .hand{outline:2px solid var(--ink);outline-offset:1px}:is(.flown,.at-dive) .bar{background:#000c}.at-work .bar{left:0;background:#000;border-bottom:1px solid #1c1f22}
 /* on the way to a section only the page and the model move, the controls wait */
 .flying :is(.panel,.hold,.stack-ui,.hint,.say,.scale,.pins,.place,.now){opacity:0!important;transition:opacity .16s!important;pointer-events:none!important}.flying .scenes,.flying main>*{will-change:opacity}.panel{transition:opacity .35s}.bar{transition:background .3s,border-color .3s}
+/* text links: light inside the letters and the underline, nothing around them. --gx is where it stands, --on how strong */
+.gloss{--tint:#fff;--base:color-mix(in srgb,currentColor calc(100% - var(--on,0)*34%),#5d6266);--g1:radial-gradient(26px 60px at var(--gx,50%) 40%,rgb(255 255 255/calc(var(--on,0)*.95)),#fff0);--g2:radial-gradient(84px 90px at var(--gx,50%) 50%,color-mix(in srgb,var(--tint) calc(var(--on,0)*100%),#0000) 12%,#0000);--g3:linear-gradient(var(--base),var(--base))}
+.gloss.lit{-webkit-text-fill-color:#0000;-webkit-background-clip:text;background-clip:text;text-decoration-color:#0000;
+  background-image:var(--g1),var(--g2),var(--g3);
+  filter:drop-shadow(0 0 7px color-mix(in srgb,var(--tint) calc(var(--on,0)*38%),#0000))}
+/* Firefox leaves the underline out of the shape of the text: there it is a line of its own, lit the same way */
+@supports(-moz-appearance:none){a.gloss.lit{background:var(--g1) 0 calc(50% + .66em)/100% 1px no-repeat content-box,var(--g2) 0 calc(50% + .66em)/100% 1px no-repeat content-box,var(--g3) 0 calc(50% + .66em)/100% 1px no-repeat content-box,var(--g1) text,var(--g2) text,var(--g3) text}}
 /* glass behind the section links: the page shows through it, blurred, with light on the upper edge and a shine under the pointer */
 .glass{position:absolute;left:0;top:0;border-radius:17px;pointer-events:none;opacity:0;will-change:transform;
   background:radial-gradient(46px 30px at var(--x,50%) 0,#ffffff52,#fff0),linear-gradient(#ffffff24,#ffffff0d 55%,#ffffff17);
@@ -195,4 +202,4 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .flat .intro{position:static;background:none;padding:0;margin:0}.flat .still{display:block;grid-column:2;grid-row:1/3}.flat .still img{width:100%;height:auto;display:block}.flat .numbers{margin:0;padding:0}
 @media(max-width:899px){.flat .bar{position:static}.flat .col{display:block;width:auto}.flat .still{margin:24px 0}}
 /* ---- reduced motion: fixed views with a fade between them */
-@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}.is-live .stage canvas,.fading .stage canvas{transition:opacity .16s linear!important}.dive{height:40vh}#cells{height:170vh}#die .col{margin-bottom:40vh}html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){.gloss.lit{background:none;-webkit-text-fill-color:currentColor;color:#fff!important;filter:none;text-decoration-color:#fff}*{transition-duration:.01s!important}.is-live .stage canvas,.fading .stage canvas{transition:opacity .16s linear!important}.dive{height:40vh}#cells{height:170vh}#die .col{margin-bottom:40vh}html{scroll-behavior:auto}}

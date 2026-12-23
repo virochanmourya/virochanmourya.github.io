@@ -50,6 +50,8 @@ export class CellStack {
   /** Thickness of the silicon under it: hidden while the die is still around it. */
   slab = 1;
   hover = -1;
+  /** How far each layer is lit up, 0 to 1. */
+  readonly lit = new Float32Array(GROUPS.length);
   /** 1: wires throw shadows on the layers below. 0: without them, and with fewer samples at the edges. */
   rich = 1;
   readonly counts: number[] = [];
@@ -238,7 +240,7 @@ export class CellStack {
       const g = this.groups[i], f = this.fade[i]; if (f < .01) continue;
       gl.useProgram(p); gl.uniform1f(L('uRise'), this.rise); gl.uniform1f(L('uUp'), this.lift(i)); gl.uniform1f(L('uFade'), f);
       if (g.cuts) { set(METAL.plug); around(i, i - 1, -1); gl.uniform2f(L('uSpan'), this.level(i, 0) - 1, this.level(i, 0)); draw(g.cuts); }
-      set(METAL[GROUPS[i].id]); around(i + 1, i - 1, i); gl.uniform2f(L('uSpan'), this.level(i, 0), this.level(i)); draw(g.metal);
+      gl.uniform1f(L('uLitUp'), this.lit[i]); set(METAL[GROUPS[i].id]); around(i + 1, i - 1, i); gl.uniform2f(L('uSpan'), this.level(i, 0), this.level(i)); draw(g.metal); gl.uniform1f(L('uLitUp'), 0);
     }
     if (clearly !== below) base();
     for (let i = 0; i < n; i++) {
