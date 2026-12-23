@@ -183,7 +183,7 @@ addEventListener('popstate', (e: PopStateEvent) => {
 // ---- back to top: up after the first screen, and out of the way while something to press lies under it
 const up = document.querySelector<HTMLElement>('.up')!; let looked = 0;
 function clear() {
-  looked = 0; const r = up.getBoundingClientRect(), hit = [...main.querySelectorAll<Element>('a,button,[role=button],.chart,.model canvas')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right + 6 && q.right > r.left - 6 && q.top < r.bottom + 6 && q.bottom > r.top - 6; });
+  looked = 0; const r = up.getBoundingClientRect(), hit = [...document.querySelectorAll<Element>('main :is(a,button,[role=button],.chart,.model canvas),.names button,.panel :is(button,input),.hold,.scale')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right + 6 && q.right > r.left - 6 && q.top < r.bottom + 6 && q.bottom > r.top - 6 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); });
   up.classList.toggle('yield', hit);
 }
 function place() {
