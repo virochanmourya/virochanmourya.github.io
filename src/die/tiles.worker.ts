@@ -1,4 +1,5 @@
 // Unpacks die.bin (see scripts/die_pack.py) and expands it into 128 um tiles of plain rectangles.
+import { gunzip, unpack, type Column } from './columns';
 import { CUTS, GRID, LAYERS, TILE, type FromWorker, type LayerName, type ToWorker } from './format';
 
 interface Header {
@@ -6,12 +7,12 @@ interface Header {
   layers: string[];
   cut: Record<string, number>;
   masters: string[];
-  columns: [name: string, count: number, delta: 0 | 1, bytes: number][];
+  columns: Column[];
 }
 
 const L = LAYERS.length;
 let head: Header;
-const cols = new Map<string, Int32Array>();
+let cols = new Map<string, Int32Array>();
 const EMPTY = new Int32Array(0);
 const get = (n: string) => cols.get(n) ?? EMPTY;
 
@@ -22,23 +23,6 @@ let placeOf: Int32Array[] = []; // placements touching each tile
 let wireOf: Int32Array[][] = [];
 
 const post = (m: FromWorker, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
-
-function unpack(buf: Uint8Array) {
-  const n = new DataView(buf.buffer, buf.byteOffset).getUint32(0, true);
-  head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + n)));
-  let p = 4 + n;
-  for (const [name, count, delta] of head.columns) {
-    const out = new Int32Array(count);
-    let prev = 0;
-    for (let i = 0; i < count; i++) {
-      let z = 0, shift = 0, b: number;
-      do { b = buf[p++]; z |= (b & 127) << shift; shift += 7; } while (b & 128);
-      const v = z & 1 ? -((z >>> 1) + 1) : z >>> 1;
-      out[i] = prev = delta ? prev + v : v;
-    }
-    cols.set(name, out);
-  }
-}
 
 /** Placement transform: KLayout codes r0 r90 r180 r270 m0 m45 m90 m135. */
 function rot(code: number): [number, number, number, number] {
@@ -169,10 +153,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   try {
     if (m.type === 'load') {
-      const res = await fetch(m.url);
-      if (!res.ok || !res.body) throw new Error(`${m.url}: ${res.status}`);
-      const stream = res.body.pipeThrough(new DecompressionStream('gzip') as unknown as TransformStream<Uint8Array, Uint8Array>);
-      unpack(new Uint8Array(await new Response(stream).arrayBuffer()));
+      ({ head, cols } = unpack<Header>(await gunzip(m.url)));
       index();
       const n = get('slant.layer').length;
       // slanted shapes belong to a few masters: place each copy

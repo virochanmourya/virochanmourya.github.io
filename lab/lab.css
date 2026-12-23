@@ -1,16 +1,1 @@
-@import '@fontsource-variable/public-sans/wght.css';
-:root{--ink:#e9eae6;--quiet:#9a9da0;--line:#2a2d30;--panel:#0e1012;color-scheme:dark}
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.45 'Public Sans Variable',system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}canvas:active{cursor:grabbing}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}canvas:focus-visible{outline-offset:-3px}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
-.side,.spots{background:#000c;padding:14px;margin:-14px}.side{position:fixed;left:24px;bottom:24px;display:grid;gap:18px;width:190px}
-.layers{display:grid}.layers button{display:flex;align-items:center;gap:10px;padding:5px 0;transition:color .15s}
-.layers i{width:22px;height:10px;background:var(--c);transition:opacity .15s}.layers button[aria-pressed=false]{color:var(--quiet)}.layers button[aria-pressed=false] i{opacity:.18}
-.go{border:1px solid var(--line);background:var(--panel);padding:9px 14px;border-radius:3px}.go:hover{border-color:var(--quiet)}
-.spots{position:fixed;left:24px;right:24px;top:20px;display:flex;flex-wrap:wrap;gap:6px 20px}.spots button{color:var(--quiet);padding:6px 0}.spots button:hover{color:var(--ink)}
-.bar{position:fixed;right:24px;bottom:24px;text-align:right}.bar i{display:block;height:6px;border:1px solid var(--ink);border-top:0;margin:4px 0 0 auto}
-.name{position:fixed;left:0;top:0;pointer-events:none;background:var(--panel);border:1px solid var(--line);padding:5px 9px;border-radius:3px;opacity:0;transition:opacity .15s;white-space:nowrap}
-.say{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);font-size:22px;opacity:0;transition:opacity .25s}
-@media(max-width:640px){.side,.spots{background:#000c;padding:14px;margin:-14px}.side{left:16px;bottom:16px;width:auto;right:16px}.layers{grid-template-columns:repeat(4,1fr);gap:2px 10px;font-size:13px}.layers button{flex-direction:column;align-items:flex-start;gap:5px;min-height:44px;justify-content:center}.layers i{width:100%;height:6px}.bar{right:16px;bottom:172px}.spots{left:16px;right:16px;font-size:14px}.say{bottom:200px}}
-.bare>:not(canvas){display:none}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}

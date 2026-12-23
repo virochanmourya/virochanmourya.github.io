@@ -1,0 +1,45 @@
+// Where the camera stands in each scene, for any screen size.
+import { camera, clamp, fit, type Camera } from './camera';
+import { CellStack } from './cells/stack';
+import type { Box } from './die/viewer';
+
+export interface Size { w: number; h: number }
+/** Text above, controls below. A phone on its side has text left and controls right, like a desktop. Same limits as in style.css. */
+export const narrow = (s: Size) => s.w < 900 && s.h > 560 || s.w < s.h * .9;
+const short = (s: Size) => s.h <= 560, huge = (s: Size) => s.w >= 2200;
+export const upright = (s: Size) => s.w / s.h < .8;
+
+/** The opening is a photograph with a fixed frame, cropped like `object-fit: cover`. The live die is cropped the same way. */
+export const STILLS = {
+  wide: { W: 1920, H: 1080, px: .62, py: .5, cam: { x: 760, y: 930, scale: .95, tilt: .9, turn: -.7 } },
+  tall: { W: 430, H: 932, px: .5, py: .5, cam: { x: 960, y: 1105, scale: .41, tilt: .82, turn: -.64 } },
+};
+export function opening(s: Size): Camera {
+  const f = upright(s) ? STILLS.tall : STILLS.wide, k = Math.max(s.w / f.W, s.h / f.H);
+  return camera({ ...f.cam, scale: f.cam.scale * k, tone: 1 / k, vh: f.H * k, ox: (s.w - f.W * k) * (f.px - .5), oy: (s.h - f.H * k) * (f.py - .5) });
+}
+
+/** The part of the screen that text and controls leave free. */
+function free(s: Size, left: number, right: number, top: number, bottom: number) {
+  return { ox: (left - right) / 2, oy: (top - bottom) / 2, hw: (s.w - left - right) / 2, hh: (s.h - top - bottom) / 2 };
+}
+const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 150, 284) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(420, s.w * .3), short(s) ? 232 : huge(s) ? 330 : 268, full ? 76 : short(s) ? 10 : 40, short(s) ? 10 : 40);
+
+export interface Look { tilt: number; turn: number; gap: number }
+export function whole(s: Size, look: Look, full = false): Camera {
+  const a = dieArea(s, full), c = camera({ ...look, vh: s.h, ox: a.ox, oy: a.oy });
+  return { ...c, scale: fit(c, { x: 1000.5, y: 1000.5, z0: -2.6 * look.gap, z1: 2.7 * look.gap }, a.hw, a.hh) };
+}
+
+/** Straight at a region. `beside`: the text on the left stays, so the region sits right of it. */
+export function region(s: Size, [x0, y0, x1, y1]: Box, beside: boolean, look: Partial<Camera> = {}): Camera {
+  const a = beside ? (narrow(s) ? free(s, 12, 12, s.h * .36, s.h * .26) : free(s, Math.min(560, s.w * .4), 40, 40, 40)) : dieArea(s, true);
+  const c = camera({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, tilt: .3, turn: 0, vh: s.h, ox: a.ox, oy: a.oy, ...look });
+  return { ...c, scale: look.scale ?? Math.min(90, fit(c, { x: (x1 - x0) / 2, y: (y1 - y0) / 2, z0: 0, z1: 0 }, a.hw, a.hh)) };
+}
+
+export function cells(s: Size, centre: [number, number], rise: number, open: number, turn: number, tilt: number): Camera {
+  const a = narrow(s) ? free(s, 16, 16, 164, 158) : short(s) ? free(s, s.w * .33, 130, 36, 8) : free(s, huge(s) ? 540 : Math.min(400, s.w * .28), huge(s) ? 340 : 250, 48, 48), top = CellStack.height(open) * rise;
+  const c = camera({ x: centre[0], y: centre[1], z: top * .47, tilt, turn, vh: s.h, ox: a.ox, oy: a.oy });
+  return { ...c, scale: fit(c, { x: 10.3, y: 10.3, z0: -1.6 * clamp(rise), z1: top }, a.hw, a.hh) };
+}

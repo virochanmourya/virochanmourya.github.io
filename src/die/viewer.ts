@@ -1,12 +1,6 @@
 import { FULL_VS, RECT_FS, RECT_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
+import { apply, camera, clamp, mix, onPlane, view, type Camera, type View } from '../camera';
 import { CUTS, GRID, LAYERS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
-
-export interface Camera {
-  x: number; y: number;        // look-at point, um
-  scale: number;               // CSS pixels per um at the look-at point
-  tilt: number; turn: number;  // radians
-  gap: number;                 // height between neighbouring layers, um
-}
 
 /** Colours follow docs/assets/src/render_chip.py. Pads are pale aluminium: orange is kept for faults. */
 export const COLORS: Record<LayerName, string> = {
@@ -22,20 +16,22 @@ export const ALPHA_NEAR: Record<LayerName, number> = {
 /** Physical order, for heights: a cut sits between its two metals. */
 const HEIGHT = [0, 0, .5, .8, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.3];
 
+export type Box = [number, number, number, number];
 type Mask = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
 type GpuTile = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; first: Uint32Array; used: number };
 
 const N = LAYERS.length;
-const FOV = 26 * Math.PI / 180;
 // where each layer lives in the far masks: texture 0..2, channel 0..3
 const FAR: Partial<Record<LayerName, [number, number]>> = {
   nwell: [0, 0], comp: [0, 1], poly: [0, 2], pad: [0, 3], m1: [1, 0], m2: [1, 1], m3: [1, 2], m4: [1, 3], m5: [2, 0],
 };
 const lin = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
+const EXPOSE: [LayerName, number][] = [['comp', 3.6], ['poly', 3.4], ['m1', 1.8], ['m2', 1.3], ['m3', 1.2], ['m4', 1], ['m5', 1]];
+
 export class DieViewer {
   readonly gl: WebGL2RenderingContext;
-  camera: Camera = { x: 1000.5, y: 1000.5, scale: .4, tilt: 0, turn: 0, gap: 0 };
+  camera: Camera = camera({});
   /** 0..1 per layer: switches and the assemble control write here. */
   show = Object.fromEntries(LAYERS.map((l) => [l, l === 'nwell' ? 0 : 1])) as Record<LayerName, number>;
   /** extra height per layer in um, for the assemble move */
@@ -44,7 +40,16 @@ export class DieViewer {
   glow = 1.35;
   /** 0: even light. Higher: a tight pool of light, dark around it. */
   spot = 0;
-  focus: { box: [number, number, number, number]; amount: number } | null = null;
+  /** 1: normal, 0: dark. The clock tree and the cell stack stand out against a dimmed die. */
+  dim = 1;
+  /** 1: the pad ring stays in the background, 0: it is drawn like the core. */
+  quiet = 1;
+  /** Keep one region bright. `hole` cuts a second box out of it, for the pad ring. Die coordinates in um. */
+  focus: { box: Box; hole?: Box; amount: number } | null = null;
+  /** The loupe: centre and radius in CSS pixels, magnification, layers left out, and how far it is open (0 to 1). */
+  lens: { x: number; y: number; r: number; zoom: number; on: number; off: Set<LayerName> } | null = null;
+  /** Drawn over the die with the same matrix (the clock tree). */
+  over: ((v: View, w: number, h: number, dpr: number) => void) | null = null;
   info: DieInfo | null = null;
   ready = false;
   stats = { tiles: 0, rects: 0, near: 0, masksMs: 0, packedBytes: 0 };
@@ -57,6 +62,7 @@ export class DieViewer {
   private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private far: Mask[] = [];
   private near: Mask[] = [];
+  private glass: Mask[] = [];
   private solid = new Map<number, GpuTile>();
   private cuts = new Map<number, GpuTile>();
   private asked = new Set<number>();
@@ -231,46 +237,19 @@ export class DieViewer {
     return this.queue.length > 0;
   }
 
-  /** Camera to clip space, relative to the look-at point, in die units (5 nm). */
-  private viewProj(w: number, h: number) {
-    const c = this.camera, unit = c.scale * this.dpr / 200;            // device pixels per unit
-    const d = h / 2 / Math.tan(FOV / 2) / unit;                        // eye distance in units
-    const f = 1 / Math.tan(FOV / 2), ca = Math.cos(c.turn), sa = Math.sin(c.turn), ct = Math.cos(c.tilt), st = Math.sin(c.tilt);
-    // view = translate(0,0,-d) * rotX(-tilt) * rotZ(turn)
-    const r = [[ca, -sa, 0], [ct * sa, ct * ca, st], [-st * sa, -st * ca, ct]];
-    const near = d * .02, farZ = d * 8, A = (farZ + near) / (near - farZ), B = 2 * farZ * near / (near - farZ);
-    const m = new Float32Array(16);
-    for (let j = 0; j < 3; j++) {
-      m[j * 4] = f * h / w * r[0][j]; m[j * 4 + 1] = f * r[1][j]; m[j * 4 + 2] = A * r[2][j]; m[j * 4 + 3] = -r[2][j];
-    }
-    m[14] = -A * d + B; m[15] = d;
-    const eye = [r[2][0] * d, r[2][1] * d, r[2][2] * d];
-    return { m, eye, unit };
-  }
-
-  private inverse(m: Float32Array, z: number, out: Float32Array, at: number) {
-    // rows x, y, w of clip = M * (x, y, 1) on the plane at height z
-    const a = m[0], b = m[4], c = m[8] * z + m[12], d = m[1], e = m[5], f = m[9] * z + m[13], g = m[3], h = m[7], i = m[11] * z + m[15];
-    const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, k = 1 / (a * A + b * B + c * C);
-    out.set([A * k, B * k, C * k, (c * h - b * i) * k, (a * i - c * g) * k, (b * g - a * h) * k, (b * f - c * e) * k, (c * d - a * f) * k, (a * e - b * d) * k], at);
-  }
-
-  private z(li: number) { const c = this.camera; return ((HEIGHT[li] - 2.6) * c.gap + this.drop[LAYERS[li]]) * 200; }
+  private z(li: number, c = this.camera) { return ((HEIGHT[li] - 2.6) * c.gap + this.drop[LAYERS[li]] - c.z) * 200; }
 
   /** CSS pixel to die position in um, on the metal 1 plane. */
   unproject(px: number, py: number) {
-    const r = this.canvas, w = r.width, h = r.height, inv = new Float32Array(9);
-    this.inverse(this.viewProj(w, h).m, this.z(4), inv, 0);
-    const x = px * this.dpr / w * 2 - 1, y = 1 - py * this.dpr / h * 2, k = inv[2] * x + inv[5] * y + inv[8];
-    return { x: this.camera.x + (inv[0] * x + inv[3] * y + inv[6]) / k / 200, y: this.camera.y + (inv[1] * x + inv[4] * y + inv[7]) / k / 200 };
+    const { w, h, dpr } = this.css, c = this.camera, [x, y] = apply(onPlane(view(c, w * dpr, h * dpr, dpr, 200).m, this.z(4)), px / w * 2 - 1, 1 - py / h * 2);
+    return { x: c.x + x / 200, y: c.y + y / 200 };
   }
 
   /** Die position in um (and layer height) to CSS pixels. */
   project(x: number, y: number, layer: LayerName = 'm1') {
-    const w = this.canvas.width, h = this.canvas.height, m = this.viewProj(w, h).m;
-    const X = (x - this.camera.x) * 200, Y = (y - this.camera.y) * 200, Z = this.z(LAYERS.indexOf(layer));
+    const { w, h, dpr } = this.css, c = this.camera, m = view(c, w * dpr, h * dpr, dpr, 200).m, X = (x - c.x) * 200, Y = (y - c.y) * 200, Z = this.z(LAYERS.indexOf(layer));
     const k = m[3] * X + m[7] * Y + m[11] * Z + m[15];
-    return { x: ((m[0] * X + m[4] * Y + m[8] * Z + m[12]) / k + 1) / 2 * w / this.dpr, y: (1 - (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / k) / 2 * h / this.dpr };
+    return { x: ((m[0] * X + m[4] * Y + m[8] * Z + m[12]) / k + 1) / 2 * w, y: (1 - (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / k) / 2 * h };
   }
 
   resize(cssW = this.css.w, cssH = this.css.h, full = this.css.dpr) {
@@ -279,8 +258,95 @@ export class DieViewer {
     const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
     if (w === this.canvas.width && h === this.canvas.height && this.near.length) return;
     this.canvas.width = w; this.canvas.height = h;
-    for (const m of this.near) { this.gl.deleteTexture(m.tex); this.gl.deleteFramebuffer(m.fbo); }
-    this.near = [0, 1, 2, 3].map(() => this.target(w, h, this.gl.RGBA8, true));
+    this.near = this.remake(this.near, w, h);
+  }
+
+  private remake(old: Mask[], w: number, h: number) {
+    for (const m of old) { this.gl.deleteTexture(m.tex); this.gl.deleteFramebuffer(m.fbo); }
+    return [0, 1, 2, 3].map(() => this.target(w, h, this.gl.RGBA8, true));
+  }
+
+  /** Draws the polygons in view into one mask per layer. */
+  private polygons(cam: Camera, v: View, targets: Mask[], shown: (l: LayerName) => number) {
+    const gl = this.gl, cx = cam.x * 200, cy = cam.y * 200, pxPerUm = v.unit * 200, inv = new Float32Array(9);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const li of [0, N - 1]) {
+      onPlane(v.m, this.z(li, cam), inv);
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const [x, y] = apply(inv, a, b); x0 = Math.min(x0, x + cx); x1 = Math.max(x1, x + cx); y0 = Math.min(y0, y + cy); y1 = Math.max(y1, y + cy);
+      }
+    }
+    const c = (q: number) => clamp(Math.floor(q / TILE), 0, GRID - 1), tiles: [GpuTile, number][] = [], cuts: [GpuTile, number][] = [], wantCuts = pxPerUm > 5;
+    for (let ty = c(y0); ty <= c(y1); ty++) for (let tx = c(x0); tx <= c(x1); tx++) {
+      const id = ty * GRID + tx, s = this.solid.get(id);
+      if (s) tiles.push([s, id]);
+      if (wantCuts) {
+        const k = this.cuts.get(id);
+        if (k) { k.used = this.frame; cuts.push([k, id]); }
+        else if (!this.asked.has(id)) { this.asked.add(id); this.send({ type: 'tile', tile: id, cuts: true }); }
+      }
+    }
+    for (const t of targets) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    const on = (li: number, cut: boolean): [number, number] | null => CUTS.has(LAYERS[li]) === cut && shown(LAYERS[li]) > 0 ? [li >> 2, li & 3] : null, grow = () => 1 / v.unit;
+    this.stats.rects += this.maskPass((li) => on(li, false), targets, () => v.m, grow, (li) => this.z(li, cam), tiles, true, cx, cy);
+    if (cuts.length) this.stats.rects += this.maskPass((li) => on(li, true), targets, () => v.m, grow, (li) => this.z(li, cam), cuts, false, cx, cy);
+    for (const t of targets) { gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.generateMipmap(gl.TEXTURE_2D); }
+    this.stats.tiles += tiles.length;
+    if (this.cuts.size > 24) for (const [id, t] of this.cuts) if (t.used < this.frame - 240) { gl.deleteBuffer(t.buf); gl.deleteVertexArray(t.vao); this.cuts.delete(id); }
+  }
+
+  /** Stacks the layers and lights them. `at`: lower left corner and size on the canvas, device pixels. `round`: radius of the lens, or 0. */
+  private stack(cam: Camera, v: View, mode: Mode, near: number, nearMasks: Mask[], shown: (l: LayerName) => number, at: [number, number, number, number], round: number) {
+    const gl = this.gl, size = this.info!.size, cx = cam.x * 200, cy = cam.y * 200, pxPerUm = v.unit * 200, tone = cam.scale * cam.tone;
+    gl.viewport(...at);
+    if (!this.compose.has(mode)) this.compose.set(mode, this.program(FULL_VS, composeShader(mode)));
+    const p = this.compose.get(mode)!; gl.useProgram(p); gl.bindVertexArray(this.empty);
+    const L = (n: string) => this.loc(p, n);
+    [...this.far, ...nearMasks].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(L(['uFarA', 'uFarB', 'uFarC', 'uNear0', 'uNear1', 'uNear2', 'uNear3'][i]), i); });
+    gl.activeTexture(gl.TEXTURE0);
+    const invs = new Float32Array(9 * N), col = new Float32Array(3 * N), al = new Float32Array(N);
+    // straps and wires fill the frame differently at each zoom, so opacity follows the zoom
+    const k = clamp(Math.log2(tone / 1.2) / 3.2);
+    LAYERS.forEach((l, i) => {
+      onPlane(v.m, this.z(i, cam), invs, i * 9); col.set(lin(COLORS[l]), i * 3);
+      const cut = CUTS.has(l) ? clamp((pxPerUm - 5) / 5) : 1;
+      al[i] = shown(l) * (l === 'nwell' ? .3 : ALPHA_FAR[l] + (ALPHA_NEAR[l] - ALPHA_FAR[l]) * k) * cut;
+    });
+    gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform1fv(L('uAlpha'), al);
+    gl.uniform2f(L('uAt'), at[0], at[1]); gl.uniform1f(L('uRound'), round);
+    gl.uniform2f(L('uRes'), at[2], at[3]); gl.uniform2f(L('uCentre'), cx, cy); gl.uniform1f(L('uSize'), size);
+    // the light is placed in the picture the perspective belongs to, so a cropped view is lit like the whole one
+    const H = cam.vh * this.dpr / 2; gl.uniform4f(L('uFrame'), at[2] / 2 / H, at[3] / 2 / H, -cam.ox * this.dpr / H, cam.oy * this.dpr / H);
+    gl.uniform1f(L('uNear'), near); gl.uniform1f(L('uPxUnits'), 1 / v.unit);
+    // edge and shade widths grow with the zoom, as if every wire had a fixed thickness
+    gl.uniform1f(L('uLift'), clamp(pxPerUm * .055, 1, 5)); gl.uniform1f(L('uCast'), clamp(pxPerUm * .3, 2, 26));
+    const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.dim * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSpot'), round ? 0 : this.spot);
+    gl.uniform1f(L('uPart'), Math.min(1, cam.gap / 120));
+    gl.uniform1f(L('uQuiet'), round ? 0 : Math.min(this.quiet, 1 - .5 * clamp(Math.log2(tone / .9) / 1.4)));
+    gl.uniform3f(L('uLight'), this.light.x, this.light.y, this.light.z);
+    gl.uniform3f(L('uEye'), ((cx + v.eye[0]) / size * 2 - 1) * (1 - local), ((cy + v.eye[1]) / size * 2 - 1) * (1 - local), 2.6);
+    gl.uniform4f(L('uCore'), .205, .205, .795, .795);
+    const f = round ? null : this.focus, hole = f?.hole ?? [0, 0, 0, 0]; gl.uniform1f(L('uFocusOn'), f ? f.amount : 0);
+    if (f) { gl.uniform4f(L('uFocus'), ...f.box.map((q) => q * 200 / size) as [number, number, number, number]); gl.uniform4f(L('uHole'), ...hole.map((q) => q * 200 / size) as [number, number, number, number]); }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** The lower layers cover little of the chip, so from far away they look dark by themselves. Expose for the highest layer that is on. */
+  private exposure() { let g = 1; for (const [l, k] of EXPOSE) g = mix(g, k, this.show[l]); return g; }
+
+  /** The loupe: the same spot magnified, seen from the same side, with the upper metals taken away. */
+  private loupe() {
+    const l = this.lens!, gl = this.gl, r = l.r * l.on; if (r < 4) return;
+    const full = Math.ceil(l.r * 2 * this.css.dpr / 32) * 32, dpr = this.dpr, p = this.unproject(l.x, l.y);
+    if (this.glass[0]?.w !== full) this.glass = this.remake(this.glass, full, full);
+    const c: Camera = { ...this.camera, x: p.x, y: p.y, scale: this.camera.scale * l.zoom, ox: 0, oy: 0, vh: l.r * 2, tone: 1 };
+    const v = view(c, full, full, this.css.dpr, 200), shown = (n: LayerName) => (l.off.has(n) ? 0 : 1);
+    this.polygons(c, v, this.glass, shown);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // drawn at the resolution of the canvas, which may be reduced while things move
+    const side = full * dpr / this.css.dpr;
+    this.stack(c, v, 'near', 1, this.glass, shown, [l.x * dpr - side / 2, (this.css.h - l.y) * dpr - side / 2, side, side], r * dpr);
+    gl.disable(gl.BLEND);
   }
 
   /** Draws one frame. Returns true if another is needed (work left or a fade running). */
@@ -289,77 +355,19 @@ export class DieViewer {
     this.frame++;
     let more = this.info ? this.build(this.ready ? 4 : 10) : false;
     if (!this.ready) return more || this.masksLeft > 0 && this.queue.length > 0;
-    const size = this.info!.size, { m, eye, unit } = this.viewProj(W, H);
-    const cx = cam.x * 200, cy = cam.y * 200, pxPerUm = unit * 200;
-
+    this.stats.rects = 0; this.stats.tiles = 0; this.stats.near = 0;
+    if (this.dim <= .002) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return more; }
+    const size = this.info!.size, v = view(cam, W, H, this.dpr, 200), pxPerUm = v.unit * 200, shown = (l: LayerName) => this.show[l];
     // polygons take over from the masks where a mask pixel would be larger than a screen pixel
-    const maskPx = this.far[1].w / (size / 200);
+    const maskPx = this.far[1].w / (size / 200), apart = cam.gap !== 0 || LAYERS.some((l) => this.drop[l] !== 0);
     const from = Math.max(maskPx * 1.25, 2.4) * (1 + cam.tilt * .6);     // earlier than this the frame would hold over a million rectangles
-    let near = Math.max(0, Math.min(1, (pxPerUm / from - 1) / .5));
-    if (cam.gap || LAYERS.some((l) => this.drop[l])) near = 0;
-    this.stats.rects = 0; this.stats.tiles = 0;
-    if (near > 0) {
-      const inv = new Float32Array(9); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      for (const li of [0, N - 1]) {
-        this.inverse(m, this.z(li), inv, 0);
-        for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          const k = inv[2] * a + inv[5] * b + inv[8], x = (inv[0] * a + inv[3] * b + inv[6]) / k + cx, y = (inv[1] * a + inv[4] * b + inv[7]) / k + cy;
-          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-        }
-      }
-      const c = (v: number) => Math.max(0, Math.min(GRID - 1, Math.floor(v / TILE)));
-      const tiles: [GpuTile, number][] = [], cuts: [GpuTile, number][] = [];
-      const wantCuts = pxPerUm > 5;
-      for (let ty = c(y0); ty <= c(y1); ty++) for (let tx = c(x0); tx <= c(x1); tx++) {
-        const id = ty * GRID + tx, s = this.solid.get(id);
-        if (s) tiles.push([s, id]);
-        if (wantCuts) {
-          const k = this.cuts.get(id);
-          if (k) { k.used = this.frame; cuts.push([k, id]); }
-          else if (!this.asked.has(id)) { this.asked.add(id); this.send({ type: 'tile', tile: id, cuts: true }); }
-        }
-      }
-      for (const t of this.near) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.clear(gl.COLOR_BUFFER_BIT); }
-      const on = (li: number, cut: boolean): [number, number] | null => CUTS.has(LAYERS[li]) === cut && this.show[LAYERS[li]] > 0 ? [li >> 2, li & 3] : null;
-      const grow = () => 1 / unit;
-      this.stats.rects += this.maskPass((li) => on(li, false), this.near, () => m, grow, (li) => this.z(li), tiles, true, cx, cy);
-      if (cuts.length) this.stats.rects += this.maskPass((li) => on(li, true), this.near, () => m, grow, (li) => this.z(li), cuts, false, cx, cy);
-      for (const t of this.near) { gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.generateMipmap(gl.TEXTURE_2D); }
-      this.stats.tiles = tiles.length;
-      if (this.cuts.size > 24) for (const [id, t] of this.cuts) if (t.used < this.frame - 240) { gl.deleteBuffer(t.buf); gl.deleteVertexArray(t.vao); this.cuts.delete(id); }
-    }
+    const near = apart ? 0 : clamp((pxPerUm / from - 1) / .5);
+    if (near > 0) this.polygons(cam, v, this.near, shown);
     this.stats.near = near;
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
-    const apart = cam.gap !== 0 || LAYERS.some((l) => this.drop[l] !== 0);
-    const mode: Mode = near >= 1 ? 'near' : near > 0 ? 'both' : apart ? 'apart' : 'far';
-    if (!this.compose.has(mode)) this.compose.set(mode, this.program(FULL_VS, composeShader(mode)));
-    const p = this.compose.get(mode)!; gl.useProgram(p); gl.bindVertexArray(this.empty);
-    const L = (n: string) => this.loc(p, n);
-    [...this.far, ...this.near].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(L(['uFarA', 'uFarB', 'uFarC', 'uNear0', 'uNear1', 'uNear2', 'uNear3'][i]), i); });
-    gl.activeTexture(gl.TEXTURE0);
-    const invs = new Float32Array(9 * N), col = new Float32Array(3 * N), al = new Float32Array(N);
-    // straps and wires fill the frame differently at each zoom, so opacity follows the zoom
-    const k = Math.max(0, Math.min(1, Math.log2(cam.scale / 1.2) / 3.2));
-    LAYERS.forEach((l, i) => {
-      this.inverse(m, this.z(i), invs, i * 9); col.set(lin(COLORS[l]), i * 3);
-      const cut = CUTS.has(l) ? Math.max(0, Math.min(1, (pxPerUm - 5) / 5)) : 1;
-      al[i] = this.show[l] * (l === 'nwell' ? .3 : ALPHA_FAR[l] + (ALPHA_NEAR[l] - ALPHA_FAR[l]) * k) * cut;
-    });
-    gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform1fv(L('uAlpha'), al);
-    gl.uniform2f(L('uRes'), W, H); gl.uniform2f(L('uCentre'), cx, cy); gl.uniform1f(L('uSize'), size);
-    gl.uniform1f(L('uNear'), near); gl.uniform1f(L('uPxUnits'), 1 / unit);
-    // edge and shade widths grow with the zoom, as if every wire had a fixed thickness
-    gl.uniform1f(L('uLift'), Math.max(1, Math.min(5, pxPerUm * .055))); gl.uniform1f(L('uCast'), Math.max(2, Math.min(26, pxPerUm * .3)));
-    const local = Math.max(0, Math.min(1, Math.log2(cam.scale) / 3)); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow); gl.uniform1f(L('uSpot'), this.spot);
-    gl.uniform1f(L('uPart'), Math.min(1, cam.gap / 120));
-    gl.uniform1f(L('uQuiet'), 1 - .5 * Math.max(0, Math.min(1, Math.log2(cam.scale / .9) / 1.4)));
-    gl.uniform3f(L('uLight'), this.light.x, this.light.y, this.light.z);
-    gl.uniform3f(L('uEye'), ((cx + eye[0]) / size * 2 - 1) * (1 - local), ((cy + eye[1]) / size * 2 - 1) * (1 - local), 2.6);
-    gl.uniform4f(L('uCore'), .205, .205, .795, .795);
-    const f = this.focus; gl.uniform1f(L('uFocusOn'), f ? f.amount : 0);
-    if (f) gl.uniform4f(L('uFocus'), f.box[0] * 200 / size, f.box[1] * 200 / size, f.box[2] * 200 / size, f.box[3] * 200 / size);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.stack(cam, v, near >= 1 ? 'near' : near > 0 ? 'both' : apart ? 'apart' : 'far', near, this.near, shown, [0, 0, W, H], 0);
+    this.over?.(v, W, H, this.dpr);
+    if (this.lens && this.lens.on > 0 && !apart) this.loupe();
     more ||= this.queue.length > 0;
     return more;
   }

@@ -81,7 +81,7 @@ export function composeShader(mode: Mode): string {
       float al = uAlpha[${i}] * ${ring}, edge = c - e, fl = ${flare} * mix(1., .32, uLocal), a = mix(c, 1. - (1. - c) * (1. - c), uPart) * al, dim = ${dim};
       rgb *= 1. - al * (.6 * max(-edge, 0.) + .5 * k * (1. - c));
       vec3 col = uColor[${i}] * (${body} * (.3 + .95 * fall) + 1.25 * fl * fall) + vec3(1., .96, .9) * fl * fall * .12;
-      ${i < 13 ? 'col = mix(mix(vec3(dot(col, vec3(.3, .55, .15))) * vec3(1.02, .98, .9), col, .5), col, inCore);' : ''}
+      ${i < 13 ? 'col = mix(mix(vec3(dot(col, vec3(.3, .55, .15))) * vec3(.86, .97, 1.12), col, .22), col, inCore);' : ''}
       rgb = mix(rgb, col * dim, a) + mix(uColor[${i}], vec3(1.), .25) * max(edge, 0.) * al * dim * fall * (.28 + 1.1 * fl); }${apart ? ' }' : ''}`;
   };
   return `#version 300 es
@@ -91,14 +91,14 @@ uniform mat3 uInv[14];           // screen to layer plane, one per layer because
 uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uFocusOn, uGlow, uPart, uQuiet, uSpot;
 uniform vec3 uColor[14]; uniform float uAlpha[14];
 uniform vec3 uLight, uEye;
-uniform vec4 uCore, uFocus;
+uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound;
 out vec4 o;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float inside(vec2 u){ vec2 a = step(0., u) * step(u, vec2(1.)); return a.x * a.y; }
 vec2 dir; float fall, flareH, flareV, gloss, inCore;
 /** Light at one point of one layer. A wire is a tiny ridge: it flares where the half vector is square to it, so the two routing directions light up apart. */
 void light(vec2 q, vec2 ndc){
-  vec3 P = vec3(mix(q * 2. - 1., ndc * vec2(uRes.x / uRes.y, 1.) * .85, uLocal), 0.);
+  vec3 P = vec3(mix(q * 2. - 1., (ndc * uFrame.xy + uFrame.zw) * .85, uLocal), 0.);
   vec3 Lv = uLight - P; float d2 = dot(Lv, Lv); Lv /= sqrt(d2);
   vec3 H = normalize(Lv + normalize(uEye - P)); vec2 h = H.xy / H.z; h *= h;
   dir = normalize(Lv.xy + 1e-5); fall = 1. / (.55 + d2 * .42); fall *= pow((.55 + uLight.z * uLight.z * .42) * fall, uSpot);
@@ -108,7 +108,9 @@ void light(vec2 q, vec2 ndc){
   inCore = max(1. - uQuiet, smoothstep(-.006, .006, min(min(q.x - uCore.x, uCore.z - q.x), min(q.y - uCore.y, uCore.w - q.y))));
 }
 void main(){
-  vec2 s = gl_FragCoord.xy / uRes, ndc = s * 2. - 1.;
+  vec2 at = gl_FragCoord.xy - uAt, s = at / uRes, ndc = s * 2. - 1.;
+  float away = length(at - uRes * .5) - uRound, alpha = 1.;                // the loupe: a disc with a thin metal rim and a soft shadow around it
+  if (uRound > 0.) { if (away > 22.) discard; alpha = clamp(.5 - away, 0., 1.); }
   vec3 g = uInv[4] * vec3(ndc, 1.);
   vec2 q0 = (g.xy / g.z + uCentre) / uSize;               // 0..1 on the die
   vec3 rgb = vec3(0.);
@@ -123,11 +125,16 @@ void main(){
   ${[0, 1, 2, 3].map((t) => `vec4 n0N${t} = texture(uNear${t}, s), n1N${t} = texture(uNear${t}, sa), n2N${t} = textureLod(uNear${t}, sb, lod);`).join('\n  ')}` : ''}
   ${Array.from({ length: 14 }, (_, i) => layer(i)).join('\n  ')}
   if (uFocusOn > 0.) {
-    vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw); float outside = smoothstep(-.0015, .0015, max(d.x, d.y));
-    rgb *= mix(1., .25, outside * uFocusOn);
+    vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw), h = max(uHole.xy - q0, q0 - uHole.zw); float e = max(d.x, d.y); if (uHole.z > 0.) e = max(e, -max(h.x, h.y));
+    rgb *= mix(1.12, .3, smoothstep(-.0015, .0015, e)) * uFocusOn + 1. - uFocusOn;
   }
   rgb *= uGlow * cut;
   float m = max(rgb.r, max(rgb.g, rgb.b)); rgb *= m > .75 ? (.75 + (1. - exp(-(m - .75) * 2.2)) * .25) / m : 1.;   // roll off highlights, keep the hue
-  o = vec4(rgb + (hash(gl_FragCoord.xy) - .5) / 255., 1.);
+  rgb += (hash(gl_FragCoord.xy) - .5) / 255.;
+  if (uRound > 0.) {
+    float rim = clamp(1.6 - abs(away + 1.6), 0., 1.), up = .55 + .45 * normalize(at - uRes * .5 + 1e-4).y;
+    rgb *= mix(.35, 1., smoothstep(0., 16., -away)); rgb = mix(rgb, vec3(.82, .84, .87) * up, rim);
+    o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away)));
+  } else o = vec4(rgb, 1.);
 }`;
 }

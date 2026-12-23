@@ -1,0 +1,151 @@
+// Everything that is drawn, and the one loop that draws it. Nothing runs while nothing moves.
+import { blend, camera, clamp, close, type Camera } from './camera';
+import { CellStack, GROUPS } from './cells/stack';
+import { ClockTree } from './die/clock';
+import { LAYERS, type LayerName } from './die/format';
+import { DieViewer } from './die/viewer';
+
+export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** The switches people see. Cuts follow the metals they join. */
+export const SWITCHES: { id: LayerName; name: string; with: LayerName[] }[] = [
+  { id: 'comp', name: 'Diffusion', with: [] }, { id: 'poly', name: 'Poly', with: [] },
+  { id: 'm1', name: 'Metal 1', with: ['contact'] }, { id: 'm2', name: 'Metal 2', with: ['via1'] }, { id: 'm3', name: 'Metal 3', with: ['via2'] },
+  { id: 'm4', name: 'Metal 4', with: ['via3'] }, { id: 'm5', name: 'Metal 5', with: ['via4'] }, { id: 'pad', name: 'Pad openings', with: [] },
+];
+export const LIGHT = { x: -.12, y: .62, z: .95 };
+const UNDER: LayerName[] = ['m3', 'via2', 'via3', 'm4', 'via4', 'm5', 'pad'];
+
+export class World {
+  readonly die: DieViewer;
+  stack: CellStack | null = null;
+  clock: ClockTree | null = null;
+  cam: Camera = camera({});
+  /** Where the camera should be now. The page decides. */
+  goal: () => Camera = () => this.cam;
+  /** How eagerly the camera follows: low for flights, high while a hand is on it. */
+  rate = 10;
+  private pace = 1;
+  readonly want = Object.fromEntries(LAYERS.map((l) => [l, l === 'nwell' ? 0 : 1])) as Record<LayerName, number>;
+  /** Pointer light, die coordinates -1 to 1. */
+  light = { ...LIGHT };
+  lens = { x: 0, y: 0, on: 0, r: 150 };
+  private lensAt = { x: 0, y: 0, on: 0 };
+  /** The pad ring is the subject: show its layers in full colour. */
+  ring = false;
+  clockOn = false; private clockTime = 0;
+  /** The cell stack: what the page asks for. */
+  cell = { alpha: 0, rise: 0, slab: 0, open: 0, only: -1, dieDim: 1 };
+  private openAt = 0;
+  private fades = new Float32Array(GROUPS.length).fill(1);
+  focusOn = 0; private anim: { t: number; step: (t: number) => boolean } | null = null;
+  onframe: (dt: number) => void = () => {};
+  onclock: (ns: number | null) => void = () => {};
+  running = false;
+  /** Frame times while moving, ms. For the measurements. */
+  readonly times: number[] = [];
+  private last = 0; private late = 0; private size = { w: 1, h: 1, dpr: 1 };
+  /** Resolution while moving, for each kind of picture: they differ a lot in cost. At rest it is always full. */
+  readonly scale = { far: 1, apart: 1, near: 1, both: 1, cells: 1 };
+  private readonly small: boolean;
+  private hidden = false; private kind: keyof World['scale'] = 'far';
+
+  constructor(canvas: HTMLCanvasElement, base: string, small: boolean) {
+    this.die = new DieViewer(canvas, `${base}data/die.bin`, small ? 2048 : 4096);
+    // a graphics unit inside the processor: start from what one of them draws in 14 ms, instead of finding out by stuttering
+    const gl = this.die.gl, ext = gl.getExtension('WEBGL_debug_renderer_info'); this.small = /intel|uhd|iris|mali|adreno|powervr|radeon\(tm\) graphics/i.test(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+    this.die.onneeds = () => this.wake(); this.die.glow = 1.5; this.die.spot = .55;
+    this.die.lens = { ...this.lens, zoom: 6, off: new Set(UNDER) };
+    this.die.over = (v, w, h, dpr) => this.clock?.draw(v, this.cam.x, this.cam.y, w, h, dpr);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
+  }
+
+  async loadRest(base: string) {
+    const gl = this.die.gl, idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 600 }) : setTimeout(r, 120)));
+    await idle(); this.stack = await CellStack.load(gl, `${base}data/cells.json`); this.wake();
+    await idle(); this.clock = await ClockTree.load(gl, `${base}data/clock.bin`); this.wake();
+  }
+
+  resize(w: number, h: number) {
+    this.size = { w, h, dpr: Math.min(devicePixelRatio || 1, 2) };
+    const px = w * h * this.size.dpr ** 2; if (this.small) for (const [k, m] of [['far', 1.6e6], ['apart', 1.3e6], ['near', 1e6], ['both', .68e6], ['cells', 1.5e6]] as const) this.scale[k] = clamp(Math.sqrt(m / px), .5, 1);
+    this.die.resize(w, h, this.size.dpr); this.lens.r = Math.round(clamp(Math.min(w, h) * .17, 84, 168)); this.wake(); }
+  wake() { if (!this.running && !this.hidden) { this.running = true; this.last = performance.now(); requestAnimationFrame(this.tick); } }
+  /** Off screen: stop drawing. */
+  sleep(on: boolean) { this.hidden = on; if (!on) this.wake(); }
+
+  /** Start a flight: it gathers speed first, like something heavy. */
+  fly(rate = 3.6) { this.rate = rate; this.pace = 0; this.wake(); }
+  /** A hand or the scroll wheel is on it: follow closely. */
+  follow(rate = 16) { this.rate = rate; if (this.pace < .3) this.pace = .3; this.wake(); }
+  jump() { this.cam = { ...this.goal() }; this.wake(); }
+
+  setLayer(id: LayerName, on: boolean) { const s = SWITCHES.find((q) => q.id === id)!; for (const l of [s.id, ...s.with]) this.want[l] = +on; this.wake(); }
+  hasLayer(id: LayerName) { return this.want[id] > 0; }
+
+  get assembling() { return !!this.anim; }
+  stopAssembly() { if (!this.anim) return; this.anim = null; for (const l of LAYERS) { this.die.drop[l] = 0; this.want[l] = l === 'nwell' ? 0 : 1; } this.wake(); }
+
+  /** Build the chip upwards. Each layer comes down onto the ones below it and lands with a little weight. */
+  assemble(named: (id: LayerName | null) => void) {
+    const each = .58, lead = .5, order = SWITCHES, v = this.die; let last = -1;
+    for (const l of LAYERS) { this.want[l] = 0; if (reduced.matches) v.show[l] = 0; }
+    this.anim = { t: 0, step: (t) => {
+      let busy = false;
+      order.forEach((s, i) => {
+        const k = clamp((t - lead - i * each) / (each * 1.7)), e = 1 - (1 - k) ** 3, land = k > .72 ? Math.sin((k - .72) / .28 * Math.PI) * .012 : 0;
+        for (const l of [s.id, ...s.with]) { v.drop[l] = reduced.matches || k >= 1 ? 0 : (1 - e - land) * 620; if (k > 0) this.want[l] = 1; if (k <= 0) v.show[l] = Math.max(0, v.show[l] - .06); else v.show[l] = Math.max(v.show[l], clamp(k * 2.6)); }
+        if (k > 0 && k < 1 && i > last) { last = i; named(s.id); } if (k < 1) busy = true;
+      });
+      if (!busy) named(null); return busy;
+    } };
+    this.wake();
+  }
+
+  playClock(on: boolean) { this.clockOn = on; if (on && this.clock) this.clockTime = reduced.matches ? this.clock.to : this.clock.from - 200; this.wake(); }
+
+  private tick = (now: number) => {
+    if (document.hidden || this.hidden) { this.running = false; return; }
+    const raw = now - this.last, dt = Math.min(.05, Math.max(0, raw / 1000)), v = this.die, still = reduced.matches; this.last = now;
+    let moving = false; const near = (a: number, b: number, k: number, eps: number) => { if (Math.abs(b - a) < eps) return b; moving = true; return a + (b - a) * k; }, kk = (r: number) => (still ? 1 : 1 - Math.exp(-dt * r));
+    this.onframe(dt);
+    // camera
+    const goal = this.goal(); this.pace = Math.min(1, this.pace + dt * 2.4);
+    if (close(this.cam, goal)) this.cam = { ...goal }; else { this.cam = blend(this.cam, goal, kk(this.rate * this.pace)); moving = true; }
+    // layers
+    if (this.anim) { this.anim.t += dt; moving = true; if (!this.anim.step(this.anim.t)) this.anim = null; }
+    for (const l of LAYERS) v.show[l] = near(v.show[l], this.want[l], kk(12), .004);
+    // light and lens: the lens has a little more weight than the light
+    v.light.x = near(v.light.x, this.light.x, kk(9), .002); v.light.y = near(v.light.y, this.light.y, kk(9), .002); v.light.z = near(v.light.z, this.light.z, kk(6), .002);
+    const L = this.lensAt; if (L.on < .02 && this.lens.on > 0) { L.x = this.lens.x; L.y = this.lens.y; }
+    L.x = near(L.x, this.lens.x, kk(15), .1); L.y = near(L.y, this.lens.y, kk(15), .1); L.on = near(L.on, this.lens.on, kk(9), .004); Object.assign(v.lens!, L, { r: this.lens.r });
+    // clock: the edge runs through once, then again after a rest
+    const ck = this.clock; let dim = this.cell.dieDim;
+    if (ck) {
+      ck.on = near(ck.on, +this.clockOn, kk(7), .004);
+      if (this.clockOn && !still) { this.clockTime += dt * 620; if (this.clockTime > ck.to + 500) this.clockTime = ck.from - 200; moving = true; }
+      ck.now = still ? ck.to : this.clockTime; dim *= 1 - .74 * ck.on; if (ck.on > 0) this.onclock(this.clockOn ? clamp(ck.now, 0, ck.head.last_ps) / 1000 : null);
+    }
+    v.dim = near(v.dim, dim, kk(12), .003); v.quiet = near(v.quiet, this.ring ? .12 : 1, kk(4), .004);
+    if (v.focus) { v.focus.amount = near(v.focus.amount, this.focusOn, kk(10), .004); if (!v.focus.amount && !this.focusOn) v.focus = null; }
+    // cells
+    const s = this.stack, c = this.cell;
+    if (s) {
+      s.alpha = near(s.alpha, c.alpha, kk(14), .003); s.rise = near(s.rise, c.rise, kk(12), .002); s.slab = near(s.slab, c.slab, kk(12), .003);
+      this.openAt = near(this.openAt, c.open, kk(11), .0008); s.spread(this.openAt);
+      GROUPS.forEach((_, i) => { this.fades[i] = near(this.fades[i], c.only < 0 || c.only === i ? 1 : .07, kk(10), .004); }); s.fade.set(this.fades);
+    }
+    // frames late for a while: draw at a lower resolution while moving, then one sharp frame at rest
+    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.scale[this.kind] = Math.max(.5, this.scale[this.kind] * .86); } }
+    this.kind = s && s.alpha > 0 ? (v.dim > .002 ? 'both' : 'cells') : v.stats.near > 0 ? 'near' : this.cam.gap > 0 ? 'apart' : 'far';
+    const q = moving ? this.scale[this.kind] : 1; if (q !== v.quality) { v.quality = q; v.resize(); }
+    v.camera = this.cam; const more = v.render();
+    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr * v.quality, !moving && !more && this.size.dpr < 1.5, this.kind === 'both');
+    this.drawn?.();
+    if (moving || more) requestAnimationFrame(this.tick); else this.running = false;
+  };
+  /** After each frame: move the labels that are pinned to the model. */
+  drawn: (() => void) | null = null;
+  get openNow() { return this.openAt; }
+  get lensNow() { return this.lensAt; }
+}

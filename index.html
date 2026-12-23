@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en" class="flat">
+<head>
+<meta charset="utf-8">
+<script>document.documentElement.classList.remove('flat')</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virochana N Mourya, physical design</title>
+<meta name="description" content="Portfolio of Virochana N Mourya: a chip taken from RTL to a signed-off GDSII, drawn live from its real layout, and a RISC-V processor running on an FPGA.">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://virochanmourya.github.io/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Virochana N Mourya, physical design">
+<meta property="og:description" content="Look under the metal of a chip taken from RTL to a signed-off GDSII.">
+<meta property="og:url" content="https://virochanmourya.github.io/">
+<meta property="og:image" content="https://virochanmourya.github.io/img/share.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The layout of my chip seen at an angle, with my name beside it">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" as="image" type="image/avif" href="/img/open-wide.avif" imagesrcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" imagesizes="100vw" media="(min-aspect-ratio: 4/5)" fetchpriority="high">
+<link rel="preload" as="image" type="image/avif" href="/img/open-tall.avif" media="(max-aspect-ratio: 4/5)" fetchpriority="high">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<a class="skip" href="#work">Skip to projects</a>
+<div class="world">
+  <div class="scenes">
+
+    <header id="top" class="open">
+      <div class="who">
+        <h1>Virochana N&nbsp;Mourya</h1>
+        <p class="role">Physical design, RTL to GDSII</p>
+        <p class="want">Seeking a PD internship, Bangalore</p>
+        <nav aria-label="Main links">
+          <a class="pad" href="#contact" data-resume>Resume</a>
+          <a href="https://github.com/virochanmourya">GitHub</a>
+          <a href="https://www.linkedin.com/in/virochanmourya">LinkedIn</a>
+          <a href="#work">Skip to projects</a>
+        </nav>
+        <button class="line live" data-explore>Explore the chip</button>
+      </div>
+      <p class="cap">My chip, 2.001 × 2.001 mm on GF180MCU. Signed off, not fabricated.</p>
+    </header>
+
+    <section id="die" aria-labelledby="die-h">
+      <div class="col">
+        <div class="intro">
+          <h2 id="die-h">The whole chip</h2>
+          <p>Every shape is from the signed-off GDSII file: 13.7 million of them. <span class="live">Drag to turn it. Pick a part to fly in.</span></p>
+        </div>
+        <figure class="still"><img src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."></figure>
+        <div class="numbers">
+          <table>
+            <caption>Sign-off, run full16</caption>
+            <tbody>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/asic/gf180_chip/signoff/full16/metrics.json">Standard cells</a></th><td>34,875</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta">Timing at 20 MHz</a></th><td>met in 9 of 9 corners</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta">Worst setup, hold slack</a></th><td>+5.181 ns, +0.149 ns</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports">DRC, LVS, antenna</a></th><td>0, clean, 0 <a class="aside" href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/SILICON.md#accepted-waivers">with waivers</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta">Power, typical corner</a></th><td>27.85 mW</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/asic/gf180_chip/signoff/full16/reports/irdrop.rpt">Worst IR drop</a></th><td>0.20 mV VDD, 0.33 mV VSS</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="dive" aria-hidden="true"></div>
+    </section>
+
+    <section id="cells" aria-labelledby="cells-h">
+      <div class="col">
+        <div class="intro">
+          <h2 id="cells-h">Down to the cells</h2>
+          <p>20 × 20 µm of the core, with its real outlines. <span class="live">Turn it, pull it apart, tap a layer.</span></p>
+          <p class="small">Layer heights are schematic, and the insulator between them is left out.</p>
+        </div>
+        <figure class="still"><img src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."></figure>
+      </div>
+    </section>
+  </div>
+
+  <div class="stage">
+    <picture class="first">
+      <source media="(max-aspect-ratio: 4/5)" srcset="/img/open-tall.avif" type="image/avif">
+      <source media="(max-aspect-ratio: 4/5)" srcset="/img/open-tall.webp" type="image/webp">
+      <source srcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" sizes="100vw" type="image/avif">
+      <img src="/img/open-wide.webp" alt="The layout of my chip seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high">
+    </picture>
+    <canvas id="view" tabindex="0" role="application" aria-label="Live view of the chip"></canvas>
+    <div class="shade" aria-hidden="true"></div>
+
+    <div class="pins live" role="group" aria-label="Fly to a part of the chip"></div>
+    <p class="lens-name" aria-hidden="true"></p>
+    <p class="tip" role="status"></p>
+    <p class="hint live" id="hint"></p>
+    <p class="say" aria-live="polite"></p>
+
+    <aside class="place" aria-live="polite" hidden><h2></h2><p></p><div class="row"></div></aside>
+
+    <div class="panel live" id="panel" role="group" aria-label="Chip controls" hidden>
+      <div class="layers" role="group" aria-label="Layers, top to bottom"></div>
+      <label class="slide"><span>Tilt</span><input id="tilt" type="range" min="0" max="1.25" step="0.01"></label>
+      <label class="slide"><span>Pull apart</span><input id="gap" type="range" min="0" max="300" step="1"></label>
+      <div class="acts">
+        <button id="build">Assemble the chip</button>
+        <button id="clock" aria-pressed="false">Clock tree</button>
+        <button id="explore" class="line" data-explore>Zoom and pan</button>
+      </div>
+    </div>
+
+    <div class="topbar" hidden>
+      <span class="name">Virochana N Mourya</span>
+      <nav aria-label="Main links, compact"><a href="#contact" data-resume>Resume</a><a href="https://github.com/virochanmourya">GitHub</a><a href="https://www.linkedin.com/in/virochanmourya">LinkedIn</a></nav>
+      <div class="zoom" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
+      <button class="pad" id="done">Done</button>
+    </div>
+
+    <div class="stack-ui live" hidden>
+      <ol class="names" reversed></ol>
+      <button class="grip" role="slider" aria-label="Pull the layers apart" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><i aria-hidden="true"></i><span>Pull</span></button>
+      <p class="layer-note" role="status"></p>
+    </div>
+
+    <div class="scale live" aria-hidden="true"><span></span><i></i></div>
+  </div>
+</div>
+
+<main id="work">
+  <section class="project" aria-labelledby="grid-h">
+    <h2 id="grid-h">Grid fault isolator ASIC</h2>
+    <div class="cols">
+      <div>
+        <p>When a wire faults on a street's power line, the protection at the transformer cuts the whole line, and a crew looks for the fault pole by pole. I built a node for each pole instead. The nodes talk by radio, and 36 ms after detecting a fault they have decided which pole opens. Only the two poles beside the fault cut the power, so the line stays on up to the fault.</p>
+        <p>The node is written in SystemVerilog. It ran on two FPGA boards with my metering PCB, at 12 V AC on a bench. Then I took the same logic from RTL to a signed-off GDSII on GF180MCU with LibreLane. The chip is signed off, not fabricated.</p>
+        <p>In a two-hour radio test, 0 of 28,200 protection frames were lost each way, with the antennas about 60 cm apart.</p>
+        <p class="links"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic">Code and reports on GitHub</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/demo/">Grid simulator</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/pcb3d/">The board in 3D</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/chip3d/">Concept package in 3D</a></p>
+        <p class="small">Began as a final-year group project. The RTL, FPGA bring-up, physical design, PCB and documentation are my work. Thanks to Vineeth H M for his help with the hardware.</p>
+      </div>
+      <article class="story" aria-labelledby="story-h">
+        <h3 id="story-h">The estimate that was ten times too low</h3>
+        <p>At 25 MHz the layout still missed setup by up to 2.36 ns at the slow corner after every repair, on the metering DSP paths. Protection works in milliseconds, so I moved the clock to 20 MHz and verified everything again.</p>
+        <p>All nine corners then met timing, but 374 pins broke the slew limit after routing, 353 of them in the core. The flow had estimated wire capacitance from the tech LEF, which only has an area term. Extraction gave about twice as much on Metal 2 to 4, and about ten times as much on Metal 5. Repair had left weak drivers in place because it could not see the load.</p>
+        <p>I fitted the capacitance of each layer to the extracted data of 8,673 routed nets and fed it back into the flow, together with stronger output pads.</p>
+        <table class="bars">
+          <caption>Pins over the slew limit, worst corner</caption>
+          <tbody>
+            <tr><th scope="row">Before <small>run full8</small></th><td><i style="--v:374"></i>374</td></tr>
+            <tr><th scope="row">After <small>run full12</small></th><td><i style="--v:11"></i>11</td></tr>
+            <tr><th scope="row">Signed off <small>run full16</small></th><td><i style="--v:9"></i>9, all under documented waivers</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </div>
+  </section>
+
+  <section class="project" id="coreaccel" aria-labelledby="core-h">
+    <h2 id="core-h">CoreAccel-V</h2>
+    <div class="cols">
+      <div>
+        <p>A small RISC-V system on a chip in SystemVerilog, separate from the grid project. It has a 5-stage RV32IM core with Zicsr, and a multiply-accumulate unit of my own that adds <code>rs1 × TCM[rs2]</code> into a 72-bit saturating accumulator. The second operand streams from the memory's second port, so the pipeline does not have to load it first.</p>
+        <p>Around the core are an AXI4 and APB4 bus, a two-channel DMA controller, an interrupt controller, UART, SPI, I2C, GPIO, timers, and a boot loader that takes programs over UART.</p>
+        <p>It runs on an FPGA today. The next step is to take a single core to GDS on GF180MCU.</p>
+        <p class="links"><a href="https://github.com/virochanmourya/CoreAccel-V">Code and results on GitHub</a></p>
+      </div>
+      <table>
+        <tbody>
+          <tr><th scope="row">Clock</th><td>100 MHz on Artix-7 (Basys 3)</td></tr>
+          <tr><th scope="row">Worst slack, default build</th><td>+0.275 ns</td></tr>
+          <tr><th scope="row">Worst slack, boot ROM build</th><td>+0.142 ns</td></tr>
+          <tr><th scope="row">Tests</th><td>78, all passing</td></tr>
+          <tr><th scope="row">Also run on the board</th><td>50 directed tests</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="project end" id="contact" aria-labelledby="contact-h">
+    <h2 id="contact-h">Contact</h2>
+    <p class="mail"><a href="mailto:virochanmourya@gmail.com">virochanmourya@gmail.com</a></p>
+    <p class="links"><a href="https://www.linkedin.com/in/virochanmourya">LinkedIn</a><a href="https://github.com/virochanmourya">GitHub</a></p>
+    <p class="small" id="resume-note">For my resume, send me an email.</p>
+    <p class="small tools">I work with SystemVerilog, LibreLane, OpenROAD, Yosys, KLayout, Magic, Netgen, Vivado, KiCad and Python.</p>
+  </section>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

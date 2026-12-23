@@ -1,0 +1,330 @@
+import { blend, clamp, mix, ramp, smooth, type Camera } from './camera';
+import { CellStack, GROUPS } from './cells/stack';
+import { COLORS, type Box } from './die/viewer';
+import type { LayerName } from './die/format';
+import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
+import { cells, narrow, opening, region, STILLS, upright, whole, type Look } from './poses';
+import { LIGHT, reduced, SWITCHES, World } from './world';
+
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
+const flat = () => { root.classList.add('flat'); root.classList.remove('is-live'); };
+for (const a of document.querySelectorAll('[data-resume]')) a.setAttribute('title', 'Ask for it by email');
+
+function start() {
+  let world: World;
+  // a software renderer would crawl: photographs are the better page there
+  try { const probe = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); if (!probe) return flat(); probe.getExtension('WEBGL_lose_context')?.loseContext(); world = new World(canvas, base, Math.min(screen.width, innerWidth) < 700); } catch { return flat(); }
+  canvas.addEventListener('webglcontextlost', () => { world.sleep(true); flat(); });
+  world.die.onerror = () => { world.sleep(true); flat(); };
+
+  // ------------------------------------------------------------------ state
+  const size = { w: 1, h: 1 }, look: Look = { tilt: .56, turn: .42, gap: 0 }, LOOK = { ...look };
+  type Mode = 'scroll' | 'flown' | 'explore';
+  let mode: Mode = 'scroll', user: Camera | null = null, here: Place | null = null, flownAt = 0, scene = '';
+  let marks = { die: 1, dive: 2, cells: 3, end: 4 }, y = 0;
+  const stackView = { open: 0, turn: .56, tilt: 0, from: 0, hand: false };
+  const still = () => reduced.matches;
+  /** Whether the last thing used was the keyboard: only then does focus move along. */
+  let keys = false; addEventListener('keydown', () => { keys = true; }, true); addEventListener('pointerdown', () => { keys = false; }, true);
+
+  const measure = () => {
+    const top = (e: Element) => e.getBoundingClientRect().top + scrollY, c = $('#cells');
+    size.w = stage.clientWidth; size.h = stage.clientHeight; world.resize(size.w, size.h);
+    marks = { die: top($('#die')), dive: top($('.dive')) - innerHeight * .35, cells: top(c), end: top(c) + c.offsetHeight - innerHeight };
+    scrolled(); world.jump();
+  };
+
+  // ------------------------------------------------------------------ the scroll camera
+  /** 0 to 1 through the cell scene. */
+  const through = () => clamp((y - marks.cells) / Math.max(1, marks.end - marks.cells));
+  const centre = (): [number, number] => world.stack?.centre ?? [696.3, 994.2];
+  /** While a hand pulls, the camera steps back only a little, so the handle stays under the hand. It settles after letting go. */
+  let held: number | null = null;
+  const cellCam = (c: number, open = world.openNow) => {
+    const rise = still() ? 1 : ramp(c, 0, .1);
+    return cells(size, centre(), rise, held === null ? open : mix(held, open, .4), stackView.turn + (still() ? 0 : c * .5), clamp(1 + .16 * smooth(held ?? open) + stackView.tilt, .25, 1.38));
+  };
+  const gripY = (cam: Camera, top: number) => { let high = 1e9; for (const a of [-10.2, 10.2]) for (const b of [-10.2, 10.2]) high = Math.min(high, world.stack!.project(cam, size.w, size.h, a, b, top).y); return high - 46; };
+  const scrollCam = (): Camera => {
+    if (y >= marks.cells) return cellCam(through());
+    if (y >= marks.dive) { const t = (y - marks.dive) / (marks.cells - marks.dive); return still() ? cellCam(0) : blend(whole(size, { ...look, gap: look.gap * (1 - ramp(t, 0, .2)) }), cellCam(0), mix(t, smooth(t), .75)); }
+    if (y >= marks.die || still() && y > marks.die * .5) return whole(size, look);
+    return still() ? opening(size) : blend(opening(size), whole(size, look), smooth(y / marks.die));
+  };
+  world.goal = () => (user ?? scrollCam());
+
+  let shown = '';
+  const setScene = () => {
+    const s = y < marks.die * .5 ? 'open' : y < marks.dive + (marks.cells - marks.dive) * (still() ? .5 : .28) ? 'die' : y < marks.cells - innerHeight * .06 ? 'dive' : 'cells';
+    if (s === scene) return; const was = scene; scene = s;
+    for (const k of ['open', 'die', 'dive', 'cells']) root.classList.toggle(`at-${k}`, k === s);
+    canvas.setAttribute('aria-label', { open: 'My chip, live. Arrow keys move the lens, Enter flies in.', die: 'The whole chip. Arrow keys turn it.', dive: 'Flying down into the core.', cells: 'Twenty by twenty micrometres of the core. Left and right turn it, up and down pull it apart.' }[s]!);
+    if (s !== 'die' && s !== 'dive') { clockOff(); }
+    if (was && still()) { stage.classList.add('fading'); setTimeout(() => { world.jump(); stage.classList.remove('fading'); }, 170); }
+    isolate(-1); tip(null); hintFor(s); chrome();
+  };
+  /** Which controls are up. */
+  function chrome() {
+    const exploring = mode === 'explore', panel = exploring || mode === 'scroll' && scene === 'die' && !numbersUp;
+    $('#panel').hidden = !panel; $('.topbar').hidden = !exploring; $('.stack-ui').hidden = !(scene === 'cells' && world.stack && mode !== 'explore');
+    root.classList.toggle('exploring', exploring); root.classList.toggle('flown', mode === 'flown'); $('.place').hidden = mode !== 'flown' && !(exploring && here);
+    if (exploring) $('.place').hidden = true;
+    const names = panel + '' + mode + scene; if (names !== shown) { shown = names; syncPanel(); }
+  }
+  let numbersUp = false;
+  const scrolled = () => {
+    y = scrollY;
+    const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; chrome(); }
+    setScene();
+    // scrolling on takes you out of wherever you had flown to
+    if (mode !== 'scroll' && Math.abs(y - flownAt) > (mode === 'explore' ? 90 : 50)) leave(true);
+    if (mode === 'scroll') { world.rate = Math.max(world.rate, 10); }
+    const c = through(), k = world.cell;
+    k.alpha = y >= marks.cells - 2 ? 1 : still() && y > marks.dive ? 1 : 0; k.rise = still() ? 1 : ramp(c, .004, .1); k.slab = still() ? 1 : ramp(c, .1, .18);
+    k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : 1) : y < marks.cells ? 1 : mix(mix(1, .16, ramp(c, 0, .08)), 0, ramp(c, .1, .17));
+    // scrolling opens the stack, on top of whatever a hand has done to it
+    const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
+    // text sits on a dark side while it passes over the metal
+    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); sh.setProperty('--on', narrow(size) ? '1' : over.toFixed(3)); sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
+    const b = stage.getBoundingClientRect(); world.sleep(b.bottom < 0); world.wake();
+  };
+  addEventListener('scroll', scrolled, { passive: true });
+
+  // ------------------------------------------------------------------ flying in and out
+  const flyTo = (p: Place, at?: { x: number; y: number }) => {
+    const beside = scene === 'open' && mode !== 'explore'; here = p; let cam: Camera, title = p.name, text = p.text;
+    world.stopAssembly(); clockOff();
+    if (p.id === 'core' && at) cam = region(size, p.box, beside, { x: at.x, y: at.y, scale: narrow(size) ? 5 : 7.5, tilt: .72, turn: .5 });
+    else if (p.id === 'ring') {
+      const q = (at && padAt(at.x, at.y)) ?? padAt(781, 1800)!, cx = (q[2] + q[4]) / 2, cy = (q[3] + q[5]) / 2, r = 190; cam = region(size, [cx - r, cy - r, cx + r, cy + r], beside, { tilt: .5, turn: cy < 420 ? .25 : -.3 });
+      const [name, what] = padText(q); text = `This one is ${name === 'Break cell' ? 'a break cell' : `${name} (${what.replace('Pad: ', '')})`}. ${p.text}`;
+    } else cam = region(size, p.box, beside, { tilt: p.tilt ?? .5, turn: p.id === 'fuse' ? .12 : .3 });
+    for (const s of SWITCHES) world.setLayer(s.id, !(p.off ?? []).includes(s.id));
+    if (mode !== 'explore') { mode = 'flown'; flownAt = scrollY; }
+    // the light comes along, until the pointer takes it over
+    hoverAt.on = false; world.light = cam.scale < 3 ? { x: cam.x / 1000.5 - 1 - .05, y: cam.y / 1000.5 - 1 + .08, z: p.off ? 1 : .7 } : { x: -.15, y: .2, z: .85 }; world.ring = !!p.off;
+    user = cam; world.fly(); go(); look.gap = mode === 'explore' ? 0 : look.gap; if (mode === 'explore') { look.tilt = cam.tilt; look.turn = cam.turn; }
+    $('.place h2').textContent = title; $('.place p').textContent = text; const row = $('.place .row'); row.replaceChildren();
+    const button = (t: string, f: () => void, c = '') => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.onclick = f; row.append(b); return b; };
+    button('Back', () => leave(), 'pad');
+    button('Look around here', () => explore(true));
+    if (p.off) {
+      const lids = document.createElement('div'); lids.className = 'lids'; lids.setAttribute('role', 'group'); lids.setAttribute('aria-label', 'Metals over the pads'); row.append(lids);
+      for (const id of p.off) { const b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i>${SWITCHES.find((s) => s.id === id)!.name}`; b.style.setProperty('--c', COLORS[id]); b.setAttribute('aria-pressed', 'false'); b.onclick = () => { world.setLayer(id, !world.hasLayer(id)); b.setAttribute('aria-pressed', String(world.hasLayer(id))); syncPanel(); }; lids.append(b); }
+    }
+    hush(); tip(null); chrome();
+  };
+  const go = () => { if (still()) { stage.classList.add('fading'); setTimeout(() => { world.jump(); stage.classList.remove('fading'); }, 170); } };
+  const leave = (scrolling = false) => {
+    if (mode === 'scroll') return; const was = mode; mode = 'scroll'; user = null; here = null; world.ring = false; world.stopAssembly(); for (const s of SWITCHES) world.setLayer(s.id, true);
+    Object.assign(look, LOOK); if (was === 'explore' && history.state?.explore) history.back();
+    world.fly(scrolling ? 7 : 3.8); go(); tip(null); chrome(); scrolled(); if (!scrolling && keys) canvas.focus({ preventScroll: true });
+  };
+  const explore = (stay = false) => {
+    if (mode === 'explore') return; world.stopAssembly();
+    if (stay && user) { look.tilt = user.tilt; look.turn = user.turn; look.gap = 0; } else { if (mode !== 'scroll' || scene !== 'die') Object.assign(look, LOOK); user = whole(size, look, true); for (const s of SWITCHES) world.setLayer(s.id, true); }
+    mode = 'explore'; flownAt = scrollY; world.fly(); go(); history.pushState({ explore: true }, ''); hush(); chrome(); if (keys) $('#done').focus({ preventScroll: true });
+    hint(matchMedia('(pointer:coarse)').matches ? 'Pinch to zoom, drag to move' : 'Scroll to zoom, drag to move', 4200);
+  };
+  addEventListener('popstate', () => { if (mode === 'explore') leave(); });
+  for (const b of document.querySelectorAll<HTMLElement>('[data-explore]')) b.onclick = () => explore();
+  $('#done').onclick = () => leave();
+
+  // ------------------------------------------------------------------ layers, tilt, pull apart
+  const tilt = $<HTMLInputElement>('#tilt'), gap = $<HTMLInputElement>('#gap'), layerButtons = new Map<LayerName, HTMLButtonElement>();
+  for (const s of [...SWITCHES].reverse()) {
+    const b = document.createElement('button'); b.style.setProperty('--c', COLORS[s.id]); b.innerHTML = `<i aria-hidden="true"></i>${s.name}`;
+    b.onclick = () => { world.stopAssembly(); world.setLayer(s.id, !world.hasLayer(s.id)); syncPanel(); }; layerButtons.set(s.id, b); $('.layers').append(b);
+  }
+  function syncPanel() { for (const [id, b] of layerButtons) b.setAttribute('aria-pressed', String(world.hasLayer(id))); tilt.value = String(look.tilt); gap.value = String(look.gap); $('#clock').setAttribute('aria-pressed', String(world.clockOn)); }
+  const relook = () => {
+    if (mode === 'explore' && user) {
+      const was = user.gap; user = { ...user, tilt: look.tilt, turn: look.turn, gap: look.gap };
+      if (was !== look.gap && user.scale < whole(size, { ...look, gap: 0 }, true).scale * 1.6) { const w = whole(size, look, true); user = { ...w }; }
+    }
+    world.follow(13);
+  };
+  tilt.oninput = () => { look.tilt = +tilt.value; relook(); };
+  gap.oninput = () => { look.gap = +gap.value; if (look.gap > 8 && look.tilt < .7) { look.tilt = 1.02; tilt.value = '1.02'; } if (look.gap) clockOff(); relook(); };
+  const say = (t: string, small = '') => { const e = $('.say'); if (t) e.innerHTML = `${t}${small ? `<small>${small}</small>` : ''}`; e.classList.toggle('on', !!t); };
+  $('#build').onclick = () => {
+    clockOff(); look.gap = 0; look.tilt = Math.max(look.tilt, 1.0); syncPanel(); relook(); if (mode === 'explore') user = whole(size, look, true); world.fly(4.5);
+    world.assemble((id) => { say(id ? SWITCHES.find((s) => s.id === id)!.name : ''); if (!id) { look.tilt = LOOK.tilt; relook(); if (mode === 'explore') user = whole(size, look, true); world.fly(2.6); } syncPanel(); });
+  };
+  function clockOff() { if (world.clockOn) { world.playClock(false); say(''); syncPanel(); } }
+  $('#clock').onclick = () => {
+    if (!world.clock) return; const on = !world.clockOn; world.stopAssembly(); look.gap = 0; relook(); world.playClock(on); syncPanel(); if (!on) say('');
+  };
+  let nsText = ''; const h = () => world.clock!.head;
+  world.onclock = (ns) => { if (ns === null) return; const t = `${ns.toFixed(1)} ns<small>The clock edge, 1.6 billion times slower. ${h().buffers} buffers, 3,420 flip-flops, arrival times from the sign-off extraction, typical corner.</small>`; if (t !== nsText) { nsText = t; const e = $('.say'); e.innerHTML = t; e.classList.add('on'); } };
+
+  // ------------------------------------------------------------------ small words
+  let hintTimer = 0, touched = { open: false, die: false, cells: false } as Record<string, boolean>;
+  const coarse = () => matchMedia('(pointer:coarse)').matches;
+  function hint(t: string, ms = 0) { const e = $('#hint'); clearTimeout(hintTimer); if (t) e.textContent = t; e.classList.toggle('on', !!t); if (t && ms) hintTimer = window.setTimeout(() => e.classList.remove('on'), ms); }
+  const hush = () => { touched[scene] = true; hint(''); };
+  function hintFor(s: string) { if (s === 'open' && !touched.open && world.die.ready) hint(coarse() ? 'Drag to see under the metal. Tap to fly in.' : 'Move to see under the metal. Click to fly in.'); else hint(''); }
+  const tipBox = $('.tip');
+  function tip(t: [string, string] | null, x = 0, yy = 0) {
+    tipBox.classList.toggle('on', !!t); if (!t) return; tipBox.innerHTML = `<b></b>`; tipBox.firstElementChild!.textContent = t[0]; tipBox.append(t[1]);
+    const w = tipBox.offsetWidth, hh = tipBox.offsetHeight; tipBox.style.transform = `translate(${Math.round(x + 18 + w > size.w - 8 ? x - w - 14 : x + 18)}px,${Math.round(clamp(yy + 16, 8, size.h - hh - 8))}px)`;
+  }
+
+  // ------------------------------------------------------------------ pins on the opening
+  const pins = PLACES.filter((p) => p.id !== 'vpp').map((p) => { const b = document.createElement('button'); b.textContent = p.name; b.onclick = () => flyTo(p, p.id === 'core' ? { x: p.pin[0], y: p.pin[1] } : undefined); b.onpointerenter = () => { world.lens.on = 0; }; $('.pins').append(b); return { p, b }; });
+  const lensName = $('.lens-name'); let lensCell = '', lensPicked = 0;
+
+  // ------------------------------------------------------------------ the cell stack
+  const list = $('.names'), names = [...GROUPS.keys()].reverse().map((i) => {
+    const g = GROUPS[i], li = document.createElement('li'), b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i>${g.name}<small>${g.what}</small>`; b.style.setProperty('--c', COLORS[g.id]); b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => isolate(world.cell.only === i ? -1 : i); b.onpointerenter = () => { glow(i); }; b.onpointerleave = () => { glow(-1); }; li.append(b); list.append(li); return { i, li, b };
+  });
+  const grip = $('.grip'), note = $('.layer-note');
+  const glow = (i: number) => { if (world.stack && world.stack.hover !== i) { world.stack.hover = i; for (const n of names) n.li.classList.toggle('hot', n.i === i); world.wake(); } };
+  function isolate(i: number) {
+    world.cell.only = i; for (const n of names) { n.b.setAttribute('aria-pressed', String(n.i === i)); n.li.classList.toggle('off', i >= 0 && n.i !== i); }
+    if (i >= 0 && world.stack) { note.innerHTML = `${GROUPS[i].name}: ${GROUPS[i].what}.`; if (world.cell.open < .3 && i > 0) pull(.55); } note.classList.toggle('on', i >= 0); world.wake();
+  }
+  const gripValue = () => { const v = Math.round(world.cell.open * 100); grip.setAttribute('aria-valuenow', String(v)); grip.setAttribute('aria-valuetext', v < 2 ? 'closed' : `${v} percent apart`); };
+  const pull = (v: number) => { world.cell.open = clamp(v); stackView.hand = true; gripValue(); world.follow(14); touched.cells = true; };
+  {
+    let off = 0;
+    const drop = () => { if (held !== null) { held = null; world.fly(4.5); } };
+    grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); held = world.openNow; off = e.clientY - gripY(cellCam(through()), CellStack.height(held)); });
+    grip.addEventListener('pointermove', (e) => { if (held === null || !grip.hasPointerCapture(e.pointerId)) return;
+      // how far apart puts the handle exactly here
+      let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const o = (lo + hi) / 2; if (gripY(cellCam(through(), o), CellStack.height(o)) > e.clientY - off) lo = o; else hi = o; } pull((lo + hi) / 2);
+    });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) grip.addEventListener(n, drop);
+    grip.addEventListener('keydown', (e) => { const d = ({ ArrowUp: .08, ArrowRight: .08, ArrowDown: -.08, ArrowLeft: -.08, Home: -1, End: 1 } as Record<string, number>)[e.key]; if (d) { e.preventDefault(); pull(world.cell.open + d); } });
+    grip.onclick = (e) => { if (e.detail === 0) pull(world.cell.open > .5 ? 0 : 1); };
+  }
+
+  // ------------------------------------------------------------------ pointer, touch, wheel, keys
+  const at = (e: { clientX: number; clientY: number }) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const pts = new Map<number, { x: number; y: number }>(); let down = { x: 0, y: 0, t: 0, moved: false }, spread = 0, bearing = 0, driftFrom = 0, lastTouch = -1e9, picking = 0, hoverAt = { x: 0, y: 0, on: false };
+  const lit = (x: number, yy: number) => { const p = world.die.unproject(x, yy); if (world.cam.scale < 3) world.light = { x: clamp(p.x / 1000.5 - 1, -1.6, 1.6), y: clamp(p.y / 1000.5 - 1, -1.6, 1.6), z: scene === 'open' ? .62 : .9 }; else { const H = world.cam.vh / 2; world.light = { x: (x - size.w / 2 - world.cam.ox) / H * .85, y: -(yy - size.h / 2 - world.cam.oy) / H * .85, z: .85 }; } };
+  const playing = () => mode === 'scroll' && scene === 'open';
+
+  const move = (dx: number, dy: number) => {
+    if (!user) return; const c = world.cam, k = c.scale / user.scale, v = world.die, a = v.unproject(size.w / 2, size.h / 2), b = v.unproject(size.w / 2 - dx, size.h / 2 - dy);
+    user = { ...user, x: clamp(user.x + (b.x - a.x) * k, 0, 2001), y: clamp(user.y + (b.y - a.y) * k, 0, 2001) }; world.follow(18);
+  };
+  const zoom = (f: number, px: number, py: number) => {
+    if (!user) return; const min = whole(size, { ...look, gap: 0 }, true).scale * .8, s = clamp(user.scale * f, min, 90), p = world.die.unproject(px, py), c = world.cam, q = c.scale / user.scale; f = s / user.scale;
+    user = { ...user, scale: s, x: clamp(user.x + (p.x - c.x) * q * (1 - 1 / f), 0, 2001), y: clamp(user.y + (p.y - c.y) * q * (1 - 1 / f), 0, 2001) }; if (s > 3 && user.gap) { user.gap = look.gap = 0; syncPanel(); } world.follow(14); tip(null); clearTimeout(picking); if (hoverAt.on) picking = window.setTimeout(() => { if (hoverAt.on) hover(hoverAt, false); }, 420);
+  };
+  const turn = (dx: number, dy: number) => { look.turn += dx * .0062; look.tilt = clamp(look.tilt - dy * .005, 0, 1.25); tilt.value = String(look.tilt); if (user) user = { ...user, tilt: look.tilt, turn: look.turn }; world.follow(16); };
+
+  const hover = (p: { x: number; y: number }, touch: boolean) => {
+    if (scene === 'cells' && mode === 'scroll') { const i = world.stack ? world.stack.pick(world.cam, size.w, size.h, p.x, p.y) : -1; if (!touch) { glow(i); canvas.classList.toggle('over', i >= 0); } return; }
+    lit(p.x, p.y);
+    if (playing()) { const rise = touch ? Math.min(world.lens.r * .95, p.y - 40) : 0; Object.assign(world.lens, { x: p.x, y: p.y - Math.max(0, rise), on: 1 }); lastTouch = performance.now(); world.wake(); return; }
+    world.wake(); clearTimeout(picking); if (touch) return;
+    const q = world.die.unproject(p.x, p.y), r = placeAt(q.x, q.y);
+    if (world.clockOn || world.assembling || world.cam.gap > 2) { tip(null); return; }
+    if (world.cam.scale > 5) { tip(null); picking = window.setTimeout(async () => { const f = await world.die.pick(q.x, q.y), t = f.name ? cellText(f.name) : null, pad = padAt(q.x, q.y); const say = t ?? (pad && (r?.id === 'ring' || r?.id === 'vpp') ? padText(pad) : r?.id === 'fuse' ? ['eFuse ID bank', '24 fuses'] as [string, string] : null); if (hoverAt.on) tip(say, p.x, p.y); }, 70); return; }
+    const pad = r && (r.id === 'ring' || r.id === 'vpp') ? padAt(q.x, q.y) : null;
+    tip(r ? (pad ? padText(pad) : [r.name, r.text.split('. ')[0].replace(/\.$/, '') + '.']) : null, p.x, p.y);
+    if (mode === 'scroll' && r) { world.die.focus = { box: r.box, hole: r.hole, amount: world.die.focus?.amount ?? 0 }; world.focusOn = .55; } else world.focusOn = 0;
+  };
+  const unhover = () => { hoverAt.on = false; clearTimeout(picking); tip(null); world.focusOn = 0; glow(-1); if (playing()) driftFrom = performance.now() + 1200; world.wake(); };
+  canvas.addEventListener('pointerleave', unhover);
+  document.addEventListener('pointerleave', unhover);
+  $('.scenes').addEventListener('pointerover', (e) => { if ((e.target as Element).closest('h1,h2,p,a,button,table') && e.pointerType === 'mouse') { world.lens.on = 0; tip(null); world.focusOn = 0; world.wake(); } });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const p = at(e); pts.set(e.pointerId, p); if (pts.size === 1) down = { ...p, t: performance.now(), moved: false }; else down.moved = true; spread = 0;
+    if (e.pointerType === 'mouse' || mode === 'explore' || pts.size > 1) canvas.setPointerCapture(e.pointerId);
+    if (pts.size === 1 && e.pointerType !== 'mouse') hover(p, true);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const q = at(e), p = pts.get(e.pointerId); hoverAt = { ...q, on: true };
+    if (!p) { if (e.pointerType === 'mouse') hover(q, false); return; }
+    const dx = q.x - p.x, dy = q.y - p.y; pts.set(e.pointerId, q); if (Math.hypot(q.x - down.x, q.y - down.y) > (e.pointerType === 'mouse' ? 4 : 9)) down.moved = true; if (!down.moved) return;
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (scene === 'cells' && mode === 'scroll') { if (spread) pull(world.cell.open + (d - spread) / (size.h * .3)); }
+      else { if (mode !== 'explore' && spread && Math.abs(d - spread) > 1) explore(mode === 'flown'); if (spread && mode === 'explore') { zoom(d / spread, m.x, m.y); move(dx / 2, dy / 2); let t = ang - bearing; if (t > Math.PI) t -= 2 * Math.PI; if (t < -Math.PI) t += 2 * Math.PI; if (Math.abs(t) < .3) turn(-t / .0062, 0); } }
+      spread = d; bearing = ang; return;
+    }
+    root.classList.add('dragging'); tip(null); world.focusOn = 0; hush();
+    if (scene === 'cells' && mode === 'scroll') { stackView.turn += dx * .0075; if (e.pointerType === 'mouse') stackView.tilt = clamp(stackView.tilt - dy * .005, -.75, .3); world.follow(16); }
+    else if (playing()) hover(q, e.pointerType !== 'mouse');
+    else if (mode === 'scroll') turn(dx, e.pointerType === 'mouse' ? dy : 0);
+    else if (e.shiftKey || e.buttons === 2) turn(dx, dy); else { move(dx, dy); lit(q.x, q.y); }
+  });
+  const up = (e: PointerEvent) => {
+    const had = pts.delete(e.pointerId), p = at(e); spread = 0; if (!pts.size) root.classList.remove('dragging'); if (e.pointerType !== 'mouse') { driftFrom = performance.now() + 1600; hoverAt.on = false; world.wake(); }
+    if (!had || e.type === 'pointercancel' || down.moved || performance.now() - down.t > 600 || e.button > 0) return;
+    if (scene === 'cells' && mode === 'scroll') { const i = world.stack ? world.stack.pick(world.cam, size.w, size.h, p.x, p.y) : -1; isolate(i < 0 || world.cell.only === i ? -1 : i); return; }
+    const q = world.die.unproject(p.x, p.y), r = placeAt(q.x, q.y); if (world.clockOn || world.cam.gap > 2) return;
+    if (mode === 'scroll') { if (r) flyTo(r, q); }
+    else if (user) { if (mode === 'explore' && performance.now() - lastTap < 350) zoom(2.4, p.x, p.y); else if (mode === 'flown' && r) { user = { ...user, x: q.x, y: q.y, scale: clamp(user.scale * 2.2, 0, 60) }; world.fly(5); } lastTap = performance.now(); }
+  };
+  let lastTap = 0;
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => { if (mode === 'explore') e.preventDefault(); });
+  canvas.addEventListener('wheel', (e) => { if (mode !== 'explore') return; e.preventDefault(); const p = at(e); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0018) * (e.deltaMode ? 24 : 1)), p.x, p.y); }, { passive: false });
+  $('#in').onclick = () => zoom(1.9, size.w / 2 + world.cam.ox, size.h / 2 + world.cam.oy); $('#out').onclick = () => zoom(1 / 1.9, size.w / 2 + world.cam.ox, size.h / 2 + world.cam.oy);
+  canvas.addEventListener('keydown', (e) => {
+    const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]; let used = true;
+    if (scene === 'cells' && mode === 'scroll') { if (d) { if (d[0]) { stackView.turn += d[0] * .16; world.follow(12); } else pull(world.cell.open - d[1] * .1); } else used = false; }
+    else if (playing()) { if (d) { const L = world.lens; hover({ x: clamp((L.on ? L.x : size.w * .66) + d[0] * 44, 0, size.w), y: clamp((L.on ? L.y : size.h * .5) + d[1] * 44, 0, size.h) }, false); } else if (e.key === 'Enter') { const q = world.die.unproject(world.lens.x, world.lens.y), r = placeAt(q.x, q.y); if (r) flyTo(r, q); else flyTo(PLACES[0], { x: PLACES[0].pin[0], y: PLACES[0].pin[1] }); } else used = false; }
+    else if (mode === 'scroll') { if (d) turn(d[0] * 28, d[1] * 24); else used = false; }
+    else if (d) move(-d[0] * size.w * .14, -d[1] * size.h * .14); else if (e.key === '+' || e.key === '=') $('#in').click(); else if (e.key === '-') $('#out').click(); else used = false;
+    if (used) { e.preventDefault(); hush(); }
+  });
+  window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (mode !== 'scroll') leave(); else if (world.cell.only >= 0) isolate(-1); });
+
+  // ------------------------------------------------------------------ every frame
+  const t0 = performance.now();
+  world.onframe = () => {
+    if (!playing() || !world.die.ready) { if (world.lens.on && !playing()) world.lens.on = 0; if (scene !== 'open' && !hoverAt.on) world.light = { ...LIGHT }; return; }
+    // nobody has touched it yet: the lens wanders by itself
+    const now = performance.now(), idle = !hoverAt.on && now - Math.max(lastTouch, driftFrom - 1200) > 1500 && now > driftFrom;
+    if (idle && !still()) {
+      const t = (now - t0) / 1000, u = upright(size), cx = size.w * (u ? .52 : .7), cy = size.h * (u ? .6 : .55);
+      Object.assign(world.lens, { x: cx + Math.sin(t * .31) * size.w * (u ? .24 : .15), y: cy + Math.sin(t * .47 + 1) * size.h * (u ? .1 : .2), on: world.lens.on || (now - liveAt > 900 ? 1 : 0) }); lit(world.lens.x, world.lens.y);
+      if (now - liveAt < 45000 || touched.open) world.wake();
+    }
+  };
+  let liveAt = Infinity;
+  const pinned = (b: HTMLElement, x: number, yy: number) => { b.style.transform = `translate(${x.toFixed(1)}px,${yy.toFixed(1)}px)`; };
+  const rule = $('.scale i'), rulerText = $('.scale span'); let ruler = '';
+  world.drawn = () => {
+    const c = world.cam, die = world.die, s = world.stack;
+    // pins: only where they do not run into the text
+    const show = playing() && die.ready && y < size.h * .25; let who: DOMRect | null = null;
+    for (const { p, b } of pins) { const q = die.project(...p.pin); who ??= $('.who').getBoundingClientRect(); const free = q.x > 8 && q.x < size.w - 130 && q.y > 20 && q.y < size.h - 90 && !(q.x < who.right + 24 && q.y < who.bottom + 24); b.classList.toggle('on', show && free); if (show) pinned(b, q.x - 12, q.y - 19); }
+    const L = world.lensNow, named = playing() && L.on > .5; lensName.classList.toggle('on', named && !!lensCell);
+    if (named) {
+      pinned(lensName, clamp(L.x - lensName.offsetWidth / 2, 8, size.w - lensName.offsetWidth - 8), Math.min(L.y + world.lens.r + 12, size.h - (narrow(size) ? 176 : $('#hint').classList.contains('on') ? 132 : 60))); const now = performance.now();
+      if (now - lensPicked > 90) { lensPicked = now; const q = die.unproject(L.x, L.y), pad = padAt(q.x, q.y), r = placeAt(q.x, q.y); void die.pick(q.x, q.y).then((f) => { const t = (f.name && cellText(f.name)) ?? (pad && r?.id !== 'core' && r?.id !== 'fuse' ? padText(pad) : r ? [r.name, ''] as [string, string] : null), k = t ? t.join('|') : ''; if (k !== lensCell) { lensCell = k; lensName.innerHTML = '<b></b>'; lensName.firstElementChild!.textContent = t?.[0] ?? ''; lensName.append(t?.[1] ?? ''); } }); }
+    }
+    // the ruler is true at the point the camera looks at
+    if (c.scale) { let um = 1000; for (const q of [.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]) if (q * c.scale >= 62) { um = q; break; } const w = Math.round(um * c.scale), t = um >= 1000 ? `${um / 1000} mm` : `${um} µm`; if (ruler !== t + w) { ruler = t + w; rulerText.textContent = t; rule.style.width = `${w}px`; } }
+    if (scene === 'cells' && s && mode === 'scroll') {
+      const n = narrow(size), grown = s.rise > .9 && s.alpha > .9; $('.stack-ui').classList.toggle('off', !grown);
+      const g = s.project(c, size.w, size.h, 0, 0, s.top()); pinned(grip, g.x, Math.max(n ? 128 : 12, gripY(c, s.top()))); grip.classList.toggle('on', grown && world.cell.only < 0);
+      if (!n) {
+        // names sit right of the model, each level with the middle of its layer, never closer than their own size
+        const rows = names.map(({ i, li }) => { const z = (s.level(i, 0) + s.level(i)) / 2; let x = -1e9; for (const a of [-10.2, 10.2]) for (const b of [-10.2, 10.2]) x = Math.max(x, s.project(c, size.w, size.h, a, b, z).x); return { li, x, y: s.project(c, size.w, size.h, 0, 0, z).y }; }), step = size.h <= 560 ? 34 : size.w >= 2200 ? 58 : 50, wish = rows.map((r) => r.y); const right = Math.max(...rows.map((r) => r.x)) + 14, x = Math.min(right, size.w - (size.h <= 560 ? 124 : size.w >= 2200 ? 320 : 252));
+        for (let k = 1; k < rows.length; k++) rows[k].y = Math.max(rows[k].y, rows[k - 1].y + step); const sag = rows.reduce((s, r, k) => s + r.y - wish[k], 0) / rows.length; for (const r of rows) r.y -= sag; const over = rows[rows.length - 1].y - (size.h - 90); if (over > 0) { rows[rows.length - 1].y -= over; for (let k = rows.length - 2; k >= 0; k--) rows[k].y = Math.min(rows[k].y, rows[k + 1].y - step); }
+        for (const r of rows) pinned(r.li, x, r.y - 19);
+      }
+    }
+  };
+
+  // ------------------------------------------------------------------ go live
+  world.die.onready = () => {
+    // same view as the photograph under it, so the change does not show
+    world.jump(); requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.add('is-live'); liveAt = performance.now(); hintFor(scene); chrome(); world.wake(); }));
+    void world.loadRest(base).then(() => { chrome(); scrolled(); });
+  };
+  Object.assign(world.light, LIGHT); Object.assign(world.die.light, LIGHT);
+  new ResizeObserver(measure).observe(stage); reduced.addEventListener('change', measure); syncPanel(); measure();
+  if (import.meta.env.DEV) Object.assign(window, { world, page: { flyTo, explore, leave, place, isolate, pull, look, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });
+}
+start();
+export type { Box };
