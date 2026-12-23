@@ -20,7 +20,7 @@ function start() {
   // ------------------------------------------------------------------ state
   const size = { w: 1, h: 1 }, look: Look = { tilt: .56, turn: .42, gap: 0 }, LOOK = { ...look };
   type Mode = 'scroll' | 'flown' | 'explore';
-  let mode: Mode = 'scroll', user: Camera | null = null, here: Place | null = null, flownAt = 0, scene = '';
+  let mode: Mode = 'scroll', user: Camera | null = null, here: Place | null = null, pad: ReturnType<typeof padAt> = null, flownAt = 0, scene = '';
   let marks = { die: 1, dive: 2, cells: 3, end: 4 }, y = 0;
   const stackView = { open: 0, turn: .56, tilt: 0, from: 0, hand: false };
   const still = () => reduced.matches;
@@ -94,11 +94,11 @@ function start() {
 
   // ------------------------------------------------------------------ flying in and out
   const flyTo = (p: Place, at?: { x: number; y: number }) => {
-    const beside = scene === 'open' && mode !== 'explore'; here = p; let cam: Camera, title = p.name, text = p.text;
+    const beside = mode !== 'explore' && (scene === 'open' || !narrow(size)); here = p; let cam: Camera, title = p.name, text = p.text;
     world.stopAssembly(); clockOff();
     if (p.id === 'core' && at) cam = region(size, p.box, beside, { x: at.x, y: at.y, scale: narrow(size) ? 5 : 7.5, tilt: .72, turn: .5 });
     else if (p.id === 'ring') {
-      const q = (at && padAt(at.x, at.y)) ?? padAt(781, 1800)!, cx = (q[2] + q[4]) / 2, cy = (q[3] + q[5]) / 2, r = 190; cam = region(size, [cx - r, cy - r, cx + r, cy + r], beside, { tilt: .5, turn: cy < 420 ? .25 : -.3 });
+      const q = pad = (at && padAt(at.x, at.y)) ?? padAt(781, 1800)!, cx = (q[2] + q[4]) / 2, cy = (q[3] + q[5]) / 2, r = 190; cam = region(size, [cx - r, cy - r, cx + r, cy + r], beside, { tilt: .5, turn: cy < 420 ? .25 : -.3 });
       const [name, what] = padText(q); text = `This one is ${name === 'Break cell' ? 'a break cell' : `${name} (${what.replace('Pad: ', '')})`}. ${p.text}`;
     } else cam = region(size, p.box, beside, { tilt: p.tilt ?? .5, turn: p.id === 'fuse' ? .12 : .3 });
     for (const s of SWITCHES) world.setLayer(s.id, !(p.off ?? []).includes(s.id));
@@ -148,7 +148,7 @@ function start() {
   };
   tilt.oninput = () => { look.tilt = +tilt.value; relook(); };
   gap.oninput = () => { look.gap = +gap.value; if (look.gap > 8 && look.tilt < .7) { look.tilt = 1.02; tilt.value = '1.02'; } if (look.gap) clockOff(); relook(); };
-  const say = (t: string, small = '') => { const e = $('.say'); if (t) e.innerHTML = `${t}${small ? `<small>${small}</small>` : ''}`; e.classList.toggle('on', !!t); };
+  const say = (t: string, small = '') => { const e = $('.say'); if (t) e.innerHTML = `${t}${small ? `<small>${small}</small>` : ''}`; e.classList.toggle('on', !!t); root.classList.toggle('saying', !!t); };
   $('#build').onclick = () => {
     clockOff(); look.gap = 0; look.tilt = Math.max(look.tilt, 1.0); syncPanel(); relook(); if (mode === 'explore') user = whole(size, look, true); world.fly(4.5);
     world.assemble((id) => { say(id ? SWITCHES.find((s) => s.id === id)!.name : ''); if (!id) { look.tilt = LOOK.tilt; relook(); if (mode === 'explore') user = whole(size, look, true); world.fly(2.6); } syncPanel(); });
@@ -158,7 +158,7 @@ function start() {
     if (!world.clock) return; const on = !world.clockOn; world.stopAssembly(); look.gap = 0; relook(); world.playClock(on); syncPanel(); if (!on) say('');
   };
   let nsText = ''; const h = () => world.clock!.head;
-  world.onclock = (ns) => { if (ns === null) return; const t = `${ns.toFixed(1)} ns<small>The clock edge, 1.6 billion times slower. ${h().buffers} buffers, 3,420 flip-flops, arrival times from the sign-off extraction, typical corner.</small>`; if (t !== nsText) { nsText = t; const e = $('.say'); e.innerHTML = t; e.classList.add('on'); } };
+  world.onclock = (ns) => { if (ns === null) return; const t = `${ns.toFixed(1)} ns<small>The clock edge, 1.6 billion times slower. ${h().buffers} buffers, 3,420 flip-flops, arrival times from the sign-off extraction, typical corner.</small>`; if (t !== nsText) { nsText = t; const e = $('.say'); e.innerHTML = t; e.classList.add('on'); root.classList.add('saying'); } };
 
   // ------------------------------------------------------------------ small words
   let hintTimer = 0, touched = { open: false, die: false, cells: false } as Record<string, boolean>;
@@ -262,7 +262,7 @@ function start() {
     if (scene === 'cells' && mode === 'scroll') { const i = world.stack ? world.stack.pick(world.cam, size.w, size.h, p.x, p.y) : -1; isolate(i < 0 || world.cell.only === i ? -1 : i); return; }
     const q = world.die.unproject(p.x, p.y), r = placeAt(q.x, q.y); if (world.clockOn || world.cam.gap > 2) return;
     if (mode === 'scroll') { if (r) flyTo(r, q); }
-    else if (user) { if (mode === 'explore' && performance.now() - lastTap < 350) zoom(2.4, p.x, p.y); else if (mode === 'flown' && r) { user = { ...user, x: q.x, y: q.y, scale: clamp(user.scale * 2.2, 0, 60) }; world.fly(5); } lastTap = performance.now(); }
+    else if (user) { if (mode === 'explore' && performance.now() - lastTap < 350) zoom(2.4, p.x, p.y); else if (mode === 'flown' && r && (r !== here || r.id === 'ring' && padAt(q.x, q.y) && padAt(q.x, q.y) !== pad)) flyTo(r, q); else if (mode === 'flown' && r) { user = { ...user, x: q.x, y: q.y, scale: clamp(user.scale * 2.2, 0, 60) }; world.fly(5); } lastTap = performance.now(); }
   };
   let lastTap = 0;
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => { if (mode === 'explore') e.preventDefault(); });

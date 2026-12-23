@@ -44,6 +44,8 @@ h1{font-size:clamp(38px,6.1vw,104px);font-weight:560;font-stretch:128%;line-heig
 .who .line{margin-top:16px}
 .cap{position:absolute;left:var(--edge);bottom:24px;font-size:14px;line-height:1.45;color:#c4c7c9;max-width:21em;text-wrap:balance}
 .at-open .cap{transition:opacity .2s}.flown .cap,.exploring .scenes{opacity:0;visibility:hidden}
+/* while a part is open, its description is the only text of the scene */
+.flown .scenes section,.flown:not(.at-open) .open{opacity:0;visibility:hidden}
 
 /* ---- things pinned to the model */
 .pins button{position:absolute;left:0;top:0;padding:9px 12px 9px 24px;font-size:15px;line-height:1.2;white-space:nowrap;color:#fff;opacity:0;transition:opacity .25s}
@@ -51,14 +53,14 @@ h1{font-size:clamp(38px,6.1vw,104px);font-weight:560;font-stretch:128%;line-heig
 .pins button::before{content:'';position:absolute;left:7px;top:50%;width:9px;height:9px;margin-top:-5px;background:var(--alu);box-shadow:0 0 0 3px #000a}
 .pins button:hover,.pins button:focus-visible{text-decoration:underline;text-underline-offset:.3em}.pins button.on{opacity:1}.pins button:not(.on){pointer-events:none;visibility:hidden}
 .lens-name,.tip{position:absolute;left:0;top:0;pointer-events:none;font-size:14px;line-height:1.35;white-space:nowrap;opacity:0;transition:opacity .15s;background:#000d;padding:6px 10px;border-radius:2px}
-.lens-name b,.tip b{display:block;font-weight:600;color:#fff}.lens-name,.tip{color:#c4c7c9}.tip{white-space:normal;max-width:17em}
+.lens-name b,.tip b{display:block;font-weight:600;color:#fff}.lens-name,.tip{color:#c4c7c9}.tip{white-space:normal;max-width:17em;z-index:4;background:#000}
 .lens-name.on,.tip.on{opacity:1}
 .hint{position:absolute;right:var(--edge);bottom:max(24px,calc(100lvh - 100svh + 20px));font-size:15px;background:#000c;padding:9px 14px;border-radius:2px;opacity:0;transition:opacity .4s;pointer-events:none}.hint.on{opacity:1}
-.say{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font:600 clamp(20px,2vw,30px)/1 var(--show);font-stretch:104%;opacity:0;transition:opacity .2s;pointer-events:none;text-shadow:0 0 12px #000,0 0 4px #000;text-align:center;white-space:nowrap}.say.on{opacity:1}
+.say{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font:600 clamp(20px,2vw,30px)/1 var(--show);font-stretch:104%;opacity:0;transition:opacity .2s;pointer-events:none;text-shadow:0 0 12px #000,0 0 4px #000;text-align:center;white-space:nowrap}.say.on{opacity:1}.saying .hint{opacity:0}
 .say small{display:block;font:400 15px/1.4 var(--text);color:#c4c7c9;margin-top:9px;white-space:normal;max-width:min(30em,86vw)}
 
 /* ---- where you have flown to */
-.place{position:absolute;left:var(--edge);bottom:max(28px,calc(100lvh - 100svh + 20px));z-index:3;max-width:min(25em,calc(100vw - 40px))}
+.place{position:absolute;left:var(--edge);bottom:max(28px,calc(100lvh - 100svh + 20px));z-index:3;width:calc(min(21em,29vw) + 36px);margin:0 0 -14px -18px;padding:14px 18px;background:#000c;border-radius:2px}
 .place h2{font-size:clamp(22px,2vw,30px)}.place p{margin-top:8px;color:#cfd2d3;font-size:16px;line-height:1.5}
 .place .row{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:16px;align-items:center}.place .row>button:not(.pad,.line){padding:11px 0;text-decoration:underline;text-decoration-color:#7b7f83;text-underline-offset:.28em}
 
@@ -122,7 +124,10 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .names{inset:auto 0 0 0;pointer-events:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px;padding:10px 20px max(14px,calc(100lvh - 100svh + 12px));background:#000c;touch-action:pan-y;direction:ltr}
   .names li{position:static;transform:none!important}.names button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;padding:9px 0 0;min-height:46px;width:100%;font-size:13px;line-height:1.35}.names button::before,.names button small{display:none}.names i{display:block;flex:none;width:100%;height:8px;background:var(--c)}
   .layer-note{top:auto;bottom:calc(100lvh - 100svh + 126px);left:20px;right:158px;font-size:14px;line-height:1.35;transition:opacity .2s}.layer-note.on{opacity:1}
-  .shade{background:linear-gradient(#0000 80%,rgb(0 0 0/calc(var(--foot)*.7)) 94%),linear-gradient(#000e 0,#000b var(--deep),#0000 var(--clear))}.flown .shade{background:linear-gradient(#000e 0,#000b 36%,#0000 52%,#0000 60%,#000d 78%)}
+  .place{width:auto;left:20px;right:20px;margin:0 -12px -10px;padding:12px;max-width:29em}.flown:not(.at-open) .scale{bottom:calc(100lvh - 100svh + 310px)}
+  /* the controls fill the lower part, so the words of the clock and the assembly take the place of the heading */
+  .say{top:22px;bottom:auto;width:calc(100vw - 40px)}.exploring .say{top:78px}.saying .intro{opacity:0;visibility:hidden}
+  .shade{background:linear-gradient(#0000 80%,rgb(0 0 0/calc(var(--foot)*.7)) 94%),linear-gradient(#000e 0,#000b var(--deep),#0000 var(--clear))}.flown .shade{background:linear-gradient(#000e 0,#000b 36%,#0000 52%,#0000 60%,#000d 78%)}.flown:not(.at-open) .shade{background:linear-gradient(#0000 56%,#000d 80%)}
   .bars td{white-space:normal}.cols{grid-template-columns:1fr}.story{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:28px}
   .hint{right:20px;left:20px;text-align:center;width:max-content;max-width:calc(100vw - 40px);margin:auto;bottom:calc(100lvh - 100svh + 74px)}
 }
@@ -135,7 +140,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .col{width:35vw;gap:10px;padding-block:8px}.intro p{font-size:13.5px;line-height:1.4;margin-top:5px}.intro .small{font-size:12.5px}.numbers table{font-size:12.5px}.numbers caption{padding-bottom:3px;font-size:12px}.numbers :is(th,td){padding:3px 0}.numbers th{padding-right:8px}
   .panel{width:222px;gap:6px;font-size:13px;padding:8px 14px;margin-right:-10px}.layers{grid-template-columns:auto auto;gap:0 14px}.layers button{padding:4px 0;gap:8px;white-space:nowrap;min-height:28px}.layers i{width:16px}.slide{gap:0}.acts{gap:0}.acts button:not(.line){padding:6px 0}.acts .line{margin-top:2px;padding:7px 10px}
   .names button{padding-block:5px;min-height:30px}.names button small{display:none}.names button::before{top:50%;width:24px}.names button{padding-left:32px;font-size:14px}
-  .exploring .panel{top:auto;bottom:6px;transform:none;gap:3px}.exploring .topbar{background:none}.at-die .scale,.exploring .scale{opacity:0}.place{bottom:14px;max-width:41vw}.place p{font-size:14px;line-height:1.4}.place .row{margin-top:8px}.at-open.flown .who nav,.at-open.flown .who .line{display:none}.topbar{padding-block:6px}.say{bottom:5%}.say small{font-size:13px;max-width:40vw}
+  .exploring .panel{top:auto;bottom:6px;transform:none;gap:3px}.exploring .topbar{background:none}.at-die .scale,.exploring .scale{opacity:0}.place{bottom:24px;width:41vw}.place p{font-size:14px;line-height:1.4}.place .row{margin-top:8px}.at-open.flown .who nav,.at-open.flown .who .line{display:none}.topbar{padding-block:6px}.say{bottom:5%;left:54%}.say small{font-size:13px;max-width:32vw}
 }
 /* very large screens */
 @media(min-width:2200px){body{font-size:20px}.small,.cap{font-size:16px}.col{width:500px}table{font-size:17px}caption{font-size:16px}.panel{width:262px;font-size:18px}.names button{font-size:19px}.names button small{font-size:16px}.pins button,.lens-name,.tip,.hint,.scale{font-size:17px}.cols{grid-template-columns:minmax(0,34em) minmax(0,33em)}}
