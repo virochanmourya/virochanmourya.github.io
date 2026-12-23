@@ -16,12 +16,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* a bond pad: the one solid thing you can press */
 /* the sections, small, always at the top */
 .bar{position:fixed;inset:0 0 auto auto;z-index:10;display:flex;justify-content:flex-end;gap:26px;padding:0 var(--edge);font-size:15px;line-height:20px;pointer-events:none}
-.bar a{pointer-events:auto;padding:14px 0;text-decoration:none;color:#d6d9da;white-space:nowrap;text-shadow:0 0 6px #000,0 0 2px #000}.bar a:hover{color:#fff;text-decoration:underline}:is(.flown,.at-dive) .bar{background:#000c}.at-work .bar{left:0;background:#000;border-bottom:1px solid #1c1f22}
+.bar a{pointer-events:auto;padding:14px 0;text-decoration:none;color:#d6d9da;white-space:nowrap;text-shadow:0 0 6px #000,0 0 2px #000}.bar a{position:relative;transition:color .15s}.bar a:hover,.bar a:focus-visible,.bar [aria-current]{color:#fff}/* the ring sits on the glass */.bar a:focus-visible{outline-color:#0000}.ring .hand{outline:2px solid var(--ink);outline-offset:1px}:is(.flown,.at-dive) .bar{background:#000c}.at-work .bar{left:0;background:#000;border-bottom:1px solid #1c1f22}
 /* on the way to a section only the page and the model move, the controls wait */
 .flying :is(.panel,.stack-ui,.hint,.say,.scale,.pins,.place,.now){opacity:0!important;transition:opacity .16s!important;pointer-events:none!important}.flying .scenes,.flying main>*{will-change:opacity}.panel{transition:opacity .35s}.bar{transition:background .3s,border-color .3s}
+/* glass behind the section links: the page shows through it, blurred, with light on the upper edge and a shine under the pointer */
+.glass{position:absolute;left:0;top:0;border-radius:17px;pointer-events:none;opacity:0;will-change:transform;
+  background:radial-gradient(46px 30px at var(--x,50%) 0,#ffffff52,#fff0),linear-gradient(#ffffff24,#ffffff0d 55%,#ffffff17);
+  -webkit-backdrop-filter:blur(9px) saturate(1.35);backdrop-filter:blur(9px) saturate(1.35);
+  box-shadow:inset 0 1px 0 #ffffff8c,inset 0 0 0 1px #ffffff1c,inset 0 -6px 10px -8px #ffffff40,0 0 18px #cfe0ff26,0 3px 10px #0008}
+.glass.on{opacity:1}.glass.here{background:linear-gradient(#ffffff17,#ffffff0a);box-shadow:inset 0 1px 0 #ffffff3d,inset 0 0 0 1px #ffffff14;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}.same .glass.here{opacity:0}
 .exploring .bar{opacity:0;visibility:hidden}[tabindex='-1']:focus{outline:none}
-.pad{background:var(--alu);color:#000;text-decoration:none;padding:11px 22px;border-radius:2px;font-weight:600;transition:background .15s}.pad:hover{background:#fff}
-.line{border:1px solid #6d7277;border-radius:2px;padding:10px 20px;background:#000a;transition:border-color .15s,background .15s}.line:hover{border-color:var(--ink);background:#16191b}
+.pad{position:relative;background:var(--alu);color:#000;text-decoration:none;padding:11px 22px;border-radius:2px;font-weight:600;transition:background .15s,box-shadow .15s}.pad:hover{background:radial-gradient(70px 44px at var(--x,50%) 0,#fff,#fff0),#dfe3e7;box-shadow:inset 0 1px 0 #fff,0 0 18px #cfe0ff33}
+.line{border:1px solid #6d7277;border-radius:2px;padding:10px 20px;background:#000a;transition:border-color .15s,background .15s,box-shadow .15s}.line:hover{border-color:#b4babf;background:radial-gradient(64px 40px at var(--x,50%) 0,#ffffff3d,#fff0),#ffffff14;box-shadow:inset 0 1px 0 #ffffff70,0 0 16px #cfe0ff1f;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 
 /* ---- the world: a canvas that stays, text that passes over it */
 .world{display:grid;position:relative}
@@ -46,7 +52,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .who{max-width:min(12.4em,90vw);width:max-content}
 h1{font-size:clamp(38px,6.1vw,104px);font-weight:560;font-stretch:128%;line-height:.98;max-width:7.2em}
 .role{font-size:clamp(18px,1.7vw,25px);line-height:1.3;margin-top:1.2em;white-space:nowrap}.want{font-size:clamp(16px,1.25vw,19px);color:#b9bcbe;margin-top:.3em;white-space:nowrap}
-.who nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-top:28px;width:max-content;max-width:88vw}.who nav a:not(.pad){padding:11px 0}
+.who nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-top:28px;width:max-content;max-width:88vw}.who nav a:not(.pad){padding:11px 0;position:relative}
+.who nav a:not(.pad)::before{content:'';position:absolute;inset:4px -11px;border-radius:17px;pointer-events:none;opacity:0;transition:opacity .16s;background:radial-gradient(46px 30px at calc(var(--x,50%) + 11px) 0,#ffffff3d,#fff0),#ffffff12;box-shadow:inset 0 1px 0 #ffffff70,inset 0 0 0 1px #ffffff17,0 0 16px #cfe0ff1f}
+.who nav a:not(.pad):is(:hover,:focus-visible)::before{opacity:1}.who nav a:not(.pad):hover{text-decoration-color:#0000}
 .who .line{margin-top:16px}
 .cap{position:absolute;left:var(--edge);bottom:24px;font-size:14px;line-height:1.45;color:#c4c7c9;max-width:21em;text-wrap:balance}
 .at-open .cap{transition:opacity .2s}.flown .cap,.exploring .scenes{opacity:0;visibility:hidden}

@@ -1,6 +1,7 @@
 // Links inside the page fly to their section. The page scrolls the whole way, so the camera passes through every scene in between.
 // The wheel, a touch or a key stops the flight at once. Another link bends it towards the new place without a stop.
 import type { Camera } from './camera';
+import { current } from './glass';
 
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion:reduce)'), main = document.querySelector<HTMLElement>('main')!;
 const texts = [document.querySelector<HTMLElement>('.scenes')!, ...main.children] as HTMLElement[], stops = ['top', 'die', 'cells', 'grid', 'coreaccel', 'contact'].map((id) => document.getElementById(id)!);
@@ -48,7 +49,7 @@ function wait(e: HTMLElement) {
   return out.map((p, i) => { const a = p.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: 620, delay: Math.min(i, 5) * 65, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); a.pause(); return a; });
 }
 const land = () => { if (landed) return; landed = true; root.classList.remove('flying'); for (const a of rising) a.play(); rising = []; };
-const stop = () => { if (!run) return; cancelAnimationFrame(run); run = 0; flight.on = false; pos = speed = push = 0; fade(1); land(); flight.end(); clearTimeout(settle); settle = window.setTimeout(keep, 250); };
+const stop = () => { if (!run) return; cancelAnimationFrame(run); run = 0; flight.on = false; pos = speed = push = 0; fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); };
 const eager = (e: Element) => { for (const i of e.querySelectorAll('img')) i.loading = 'eager'; };
 
 function fly(e: HTMLElement, to: number) {
@@ -61,7 +62,7 @@ function fly(e: HTMLElement, to: number) {
     T = .9 + Math.max(1.3 * Math.max(0, Math.min(1, (far - 1) / 4)), Math.min(.25, zoom * .05));   // seconds; the dive on its own gets a little longer
   // u runs from 1 to 0. Starts with the speed it already has, and comes to rest with no speed, no acceleration and no jerk
   const D = pos - goalS, W = -speed * T, Q = push * T * T, a = 15 * D - 5 * W + Q / 2, b = 6 * D - 2 * a - W, c = W + a - 5 * D, t0 = going ? tick : performance.now(); let y0 = going ? flight.y : scrollY, was = t0;
-  flight.on = true; flight.y = y0; root.classList.add('flying'); if (!going) flight.begin();
+  current(e.id, T * .8); flight.on = true; flight.y = y0; root.classList.add('flying'); if (!going) flight.begin();
   // the time of the frame, not of this moment: even steps, even when the frame before was busy
   const step = (now: number) => {
     now = Math.max(now, was); const u = Math.max(0, 1 - (now - t0) / 1000 / T), p = u ** 4 * (a + b * u + c * u * u);
@@ -105,5 +106,8 @@ addEventListener('popstate', (e: PopStateEvent) => {
 });
 { const y = history.state?.y; if (y && performance.getEntriesByType('navigation').some((n) => (n as PerformanceNavigationTiming).type !== 'navigate')) { const go = () => scrollTo({ top: y, behavior: 'instant' }); go(); addEventListener('load', go, { once: true }); } }
 
-const place = () => { root.classList.toggle('at-work', main.getBoundingClientRect().top < 60); };
+function place() {
+  root.classList.toggle('at-work', main.getBoundingClientRect().top < 60);
+  if (!flight.on) current(stops.filter((e) => scrollY >= goal(e) - innerHeight * .4).at(-1)?.id ?? 'top');
+}
 addEventListener('scroll', place, { passive: true }); place();
