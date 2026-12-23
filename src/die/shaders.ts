@@ -77,18 +77,19 @@ export function composeShader(mode: Mode): string {
       ? `vec3 w = uInv[${i}] * vec3(ndc, 1.); vec2 u = (w.xy / w.z + uCentre) / uSize; float in01 = inside(u); if (in01 > 0.) { light(u, ndc);
          float c = texture(uFar${FAR_AT[i]![0]}, u).${FAR_AT[i]![2]} * in01, e = texture(uFar${FAR_AT[i]![0]}, u + dir * uPxUnits / uSize * uLift).${FAR_AT[i]![2]} * in01, k = 0.;`
       : `float c = ${cov(i, 0)}, e = ${cov(i, 1)}, k = ${i < 2 ? '0.' : cov(i, 2)};`;
-    return `if (uAlpha[${i}] > .001) { ${read}
+    // where a layer neither covers, borders nor shades the pixel it changes nothing, so its light is not worked out
+    return `if (uAlpha[${i}] > .001) { ${read} if (c + e + k > .002) {
       float al = uAlpha[${i}] * ${ring}, edge = c - e, fl = ${flare} * mix(1., .32, uLocal), a = mix(c, 1. - (1. - c) * (1. - c), uPart) * al, dim = ${dim};
       rgb *= 1. - al * (.6 * max(-edge, 0.) + .5 * k * (1. - c));
       vec3 col = uColor[${i}] * (${body} * (.3 + .95 * fall) + 1.25 * fl * fall) + vec3(1., .96, .9) * fl * fall * .12;
       ${i < 13 ? 'col = mix(mix(vec3(dot(col, vec3(.3, .55, .15))) * vec3(.86, .97, 1.12), col, .22), col, inCore);' : ''}
-      rgb = mix(rgb, col * dim, a) + mix(uColor[${i}], vec3(1.), .25) * max(edge, 0.) * al * dim * fall * (.28 + 1.1 * fl); }${apart ? ' }' : ''}`;
+      rgb = mix(rgb, col * dim, a) + mix(uColor[${i}], vec3(1.), .25) * max(edge, 0.) * al * dim * fall * (.28 + 1.1 * fl); } }${apart ? ' }' : ''}`;
   };
   return `#version 300 es
 precision highp float; precision highp sampler2D;
 uniform sampler2D uFarA, uFarB, uFarC, uNear0, uNear1, uNear2, uNear3;
 uniform mat3 uInv[14];           // screen to layer plane, one per layer because each sits at its own height
-uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uFocusOn, uGlow, uPart, uQuiet, uSpot;
+uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uRich, uFocusOn, uGlow, uPart, uQuiet, uSpot;
 uniform vec3 uColor[14]; uniform float uAlpha[14];
 uniform vec3 uLight, uEye;
 uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound;
@@ -122,7 +123,7 @@ void main(){
   vec4 f0B = texture(uFarB, q0), f1B = texture(uFarB, qa), f2B = texture(uFarB, qb, 1.5);
   vec4 f0C = texture(uFarC, q0), f1C = texture(uFarC, qa), f2C = texture(uFarC, qb, 1.5);` : ''}
   ${near ? `vec2 sa = s + dir * uLift / uRes, sb = s + dir * uCast / uRes; float lod = log2(max(uCast * .55, 1.));
-  ${[0, 1, 2, 3].map((t) => `vec4 n0N${t} = texture(uNear${t}, s), n1N${t} = texture(uNear${t}, sa), n2N${t} = textureLod(uNear${t}, sb, lod);`).join('\n  ')}` : ''}
+  ${[0, 1, 2, 3].map((t) => `vec4 n0N${t} = texture(uNear${t}, s), n1N${t} = texture(uNear${t}, sa), n2N${t} = uRich > 0. ? textureLod(uNear${t}, sb, lod) * uRich : vec4(0.);`).join('\n  ')}` : ''}
   ${Array.from({ length: 14 }, (_, i) => layer(i)).join('\n  ')}
   if (uFocusOn > 0.) {
     vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw), h = max(uHole.xy - q0, q0 - uHole.zw); float e = max(d.x, d.y); if (uHole.z > 0.) e = max(e, -max(h.x, h.y));

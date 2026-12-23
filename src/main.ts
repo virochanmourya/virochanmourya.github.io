@@ -83,7 +83,7 @@ function start() {
     if (mode === 'scroll') { world.rate = Math.max(world.rate, 10); }
     const c = through(), k = world.cell;
     k.alpha = y >= marks.cells - 2 ? 1 : still() && y > marks.dive ? 1 : 0; k.rise = still() ? 1 : ramp(c, .004, .1); k.slab = still() ? 1 : ramp(c, .1, .18);
-    k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : clear(n)) : y < marks.cells ? clear(n) : mix(mix(1, .16, ramp(c, 0, .08)), 0, ramp(c, .1, .17));
+    k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : clear(n)) : y < marks.cells ? clear(n) : mix(mix(1, .16, ramp(c, 0, .07)), 0, ramp(c, .07, .13));
     // scrolling opens the stack, on top of whatever a hand has done to it
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal

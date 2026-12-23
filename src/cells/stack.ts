@@ -48,6 +48,8 @@ export class CellStack {
   /** Thickness of the silicon under it: hidden while the die is still around it. */
   slab = 1;
   hover = -1;
+  /** 1: wires throw shadows on the layers below. 0: without them, and with fewer samples at the edges. */
+  rich = 1;
   readonly counts: number[] = [];
 
   private groups: Group[] = [];
@@ -200,12 +202,12 @@ export class CellStack {
   /** Draws the stack over whatever is on the canvas. `fine`: twice the size, scaled down, because the lit edges are thinner than a pixel. */
   draw(c: Camera, W: number, H: number, dpr: number, fine = false, over = false) {
     if (this.alpha < .004) return; if (fine) { W *= 2; H *= 2; dpr *= 2; }
-    const gl = this.gl, b = this.buffers(W, H, fine ? 2 : dpr < 1.5 && !over ? 8 : 4), v: View = view(c, W, H, dpr, 1), n = GROUPS.length, p = this.solid, L = (k: string) => this.loc(p, k);
+    const gl = this.gl, b = this.buffers(W, H, fine ? 2 : dpr < 1.5 && !over && this.rich > 0 ? 8 : 4), v: View = view(c, W, H, dpr, 1), n = GROUPS.length, p = this.solid, L = (k: string) => this.loc(p, k);
     const ox = this.centre[0] - c.x, oy = this.centre[1] - c.y, eye = [v.eye[0] - ox, v.eye[1] - oy, v.eye[2] + c.z], top = this.top(), a = c.turn + .34 * Math.sin(c.turn * 2 + .5), ca = Math.cos(a), sa = Math.sin(a);   // the lights lag and lead a little, so highlights slide while it turns
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uOff'), ox, oy, -c.z); gl.uniform3f(L('uEye'), eye[0], eye[1], eye[2]); gl.uniform1f(L('uPx'), v.unit);
-    gl.uniformMatrix2fv(L('uTurn'), false, [ca, sa, -sa, ca]); gl.uniform1f(L('uMid'), top * .5);
+    gl.uniformMatrix2fv(L('uTurn'), false, [ca, sa, -sa, ca]); gl.uniform1f(L('uMid'), top * .5); gl.uniform1f(L('uRich'), this.rich);
     // the lamp stands left of the camera and moves with it: back from studio to stack coordinates
     const kx = -17, ky = -3, kz = 24; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, top + kz);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.env); gl.uniform1i(L('uEnv'), 0);
@@ -219,13 +221,18 @@ export class CellStack {
       gl.uniform2f(L('uDnZ'), down >= 0 ? this.level(down) : 0, down >= 1 ? this.level(down - 1) : 0);
     };
     const draw = (q: Part) => { gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); };
-    if (this.slab > .01) { gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -1.6, 0); draw(this.base); }
-    for (let i = 0; i < n; i++) {
+    const base = () => { if (this.slab < .01) return; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -1.6, 0); draw(this.base); }; if (this.fade.some((f) => f <= .995)) base();
+    // from the top down, so that metal hidden under other metal is never lit. See-through layers need the other order.
+    const clearly = this.fade.every((f) => f > .995), order = [...GROUPS.keys()]; if (clearly) order.reverse();
+    for (const i of order) {
       const g = this.groups[i], f = this.fade[i]; if (f < .01) continue;
       gl.useProgram(p); gl.uniform1f(L('uRise'), this.rise); gl.uniform1f(L('uUp'), this.lift(i)); gl.uniform1f(L('uFade'), f);
       if (g.cuts) { set(METAL.plug); around(i, i - 1, -1); gl.uniform2f(L('uSpan'), this.level(i, 0) - 1, this.level(i, 0)); draw(g.cuts); }
       set(METAL[GROUPS[i].id]); around(i + 1, i - 1, i); gl.uniform2f(L('uSpan'), this.level(i, 0), this.level(i)); draw(g.metal);
-      const a = (this.hover === i ? .85 : .13 * smooth(this.open[Math.max(1, i)] * 1.5)) * f;
+    }
+    if (clearly) base();
+    for (let i = 0; i < n; i++) {
+      const g = this.groups[i], f = this.fade[i], a = (this.hover === i ? .85 : .13 * smooth(this.open[Math.max(1, i)] * 1.5)) * f;
       if (a > .01) { gl.useProgram(this.line); const q = (k: string) => this.loc(this.line, k); gl.uniformMatrix4fv(q('uVP'), false, v.m); gl.uniform3f(q('uOff'), ox, oy, -c.z); gl.uniform1f(q('uRise'), this.rise); gl.uniform1f(q('uUp'), this.lift(i)); gl.uniform4f(q('uC'), .8, .86, .93, a); gl.bindVertexArray(g.frame); gl.drawArrays(gl.LINE_LOOP, 0, 4); }
     }
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none);

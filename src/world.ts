@@ -45,8 +45,12 @@ export class World {
   /** Frame times while moving, ms. For the measurements. */
   readonly times: number[] = [];
   private last = 0; private late = 0; private size = { w: 1, h: 1, dpr: 1 };
-  /** Resolution while moving, for each kind of picture: they differ a lot in cost. At rest it is always full. */
+  /** Resolution while moving, for each kind of picture. A desktop always draws at full size. A phone may go down to 85 percent, which its dense screen hides. */
   readonly scale = { far: 1, apart: 1, near: 1, both: 1, cells: 1 };
+  private readonly floor = matchMedia('(pointer:coarse)').matches ? .85 : 1;
+  /** Kinds of picture that go without soft shadows while moving. They fade back in at rest. */
+  readonly lean = { far: false, apart: false, near: false, both: false, cells: false };
+  private rich = 1;
   private readonly small: boolean;
   private hidden = false; private kind: keyof World['scale'] = 'far';
 
@@ -68,7 +72,7 @@ export class World {
 
   resize(w: number, h: number) {
     this.size = { w, h, dpr: Math.min(devicePixelRatio || 1, 2) };
-    const px = w * h * this.size.dpr ** 2; if (this.small) for (const [k, m] of [['far', 1.6e6], ['apart', 1.3e6], ['near', 1e6], ['both', .68e6], ['cells', 1.5e6]] as const) this.scale[k] = clamp(Math.sqrt(m / px), .5, 1);
+    const px = w * h * this.size.dpr ** 2; if (this.small) for (const [k, m] of [['far', 1.6e6], ['apart', 1.3e6], ['near', 1e6], ['both', .68e6], ['cells', 1.5e6]] as const) { this.scale[k] = clamp(Math.sqrt(m / px), this.floor, 1); this.lean[k] = px > m; }
     this.die.resize(w, h, this.size.dpr); this.lens.r = Math.round(clamp(Math.min(w, h) * .17, 84, 168)); this.wake(); }
   wake() { if (!this.running && !this.hidden) { this.running = true; this.last = performance.now(); requestAnimationFrame(this.tick); } }
   /** Off screen: stop drawing. */
@@ -135,14 +139,15 @@ export class World {
       this.openAt = near(this.openAt, c.open, kk(11), .0008); s.spread(this.openAt);
       GROUPS.forEach((_, i) => { this.fades[i] = near(this.fades[i], c.only < 0 || c.only === i ? 1 : .07, kk(10), .004); }); s.fade.set(this.fades);
     }
-    // frames late for a while: draw at a lower resolution while moving, then one sharp frame at rest
-    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.scale[this.kind] = Math.max(.5, this.scale[this.kind] * .86); } }
+    // frames late for a while: first without soft shadows, then, only on a phone, a little smaller
+    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; if (!this.lean[this.kind]) this.lean[this.kind] = true; else this.scale[this.kind] = Math.max(this.floor, this.scale[this.kind] * .93); } }
     this.kind = s && s.alpha > 0 ? (v.dim > .002 ? 'both' : 'cells') : v.stats.near > 0 ? 'near' : this.cam.gap > 0 ? 'apart' : 'far';
     const q = moving ? this.scale[this.kind] : 1; if (q !== v.quality) { v.quality = q; v.resize(); }
-    v.camera = this.cam; const more = v.render();
-    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr * v.quality, !moving && !more && this.size.dpr < 1.5, this.kind === 'both');
+    const soft = moving && this.lean[this.kind] ? 0 : 1; this.rich = still ? 1 : clamp(this.rich + Math.sign(soft - this.rich) * dt * (soft ? 4 : 9)); v.rich = this.rich; if (s) s.rich = this.rich; const settling = !moving && this.rich < 1;
+    v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();
+    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr * v.quality, !moving && !more && !settling && this.size.dpr < 1.5, this.kind === 'both');
     this.drawn?.();
-    if (moving || more) requestAnimationFrame(this.tick); else this.running = false;
+    if (moving || more || settling) requestAnimationFrame(this.tick); else this.running = false;
   };
   /** After each frame: move the labels that are pinned to the model. */
   drawn: (() => void) | null = null;

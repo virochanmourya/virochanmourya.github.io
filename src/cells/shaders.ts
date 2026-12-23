@@ -16,7 +16,7 @@ centroid in vec3 vP; centroid in vec3 vN; out vec4 o;
 uniform samplerCube uEnv; uniform sampler2D uUp1, uUp2, uUp3, uDn1, uDn2, uSelf;
 uniform vec3 uUpZ, uEye, uF0, uUpC1, uUpC2, uUpC3, uDnC1, uDnC2, uKey;
 uniform vec2 uDnZ, uSpan; uniform vec4 uMat;       // roughness, sheen, grain, mirror
-uniform mat2 uTurn; uniform float uMid, uFade, uPx;
+uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
 float cov(sampler2D t, vec2 q, float blur){
@@ -50,7 +50,7 @@ void main(){
   float nook = mix(1., .18 + .82 * h * h, beside) * mix(1., .55 + .45 * h, side);
   // one warm lamp for the broad, soft part of the shine: it throws the shadows of the wires above
   vec3 L = normalize(uKey - P), H = normalize(L + V); float nl = max(dot(N, L), 0.); vec3 tl = max(uUpZ - P.z, 0.) / max(L.z, .1);
-  float lit = (1. - .95 * cov(uUp1, P.xy + L.xy * tl.x, .03 + tl.x * .11)) * (1. - .95 * cov(uUp2, P.xy + L.xy * tl.y, .03 + tl.y * .11)) * (1. - .9 * cov(uUp3, P.xy + L.xy * tl.z, .03 + tl.z * .11));
+  float lit = .62; if (uRich > 0.) lit = mix(lit, (1. - .95 * cov(uUp1, P.xy + L.xy * tl.x, .03 + tl.x * .11)) * (1. - .95 * cov(uUp2, P.xy + L.xy * tl.y, .03 + tl.y * .11)) * (1. - .9 * cov(uUp3, P.xy + L.xy * tl.z, .03 + tl.z * .11)), uRich);
   float a = .30, nh = max(dot(N, H), 0.), dd = nh * nh * (a - 1.) + 1., lobe = a / (dd * dd) * .22;
   // light is also lost straight above, more so the closer the next layer is
   vec3 dz = max(uUpZ - P.z, .05); float roof = 1. - N.z * clamp(.75 * cov(uUp1, P.xy, .12 + dz.x * .7) / (1. + dz.x * dz.x * .22) + .35 * cov(uUp2, P.xy, .3 + dz.y * .7) / (1. + dz.y * dz.y * .1), 0., .92);
