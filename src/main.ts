@@ -6,6 +6,7 @@ import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './
 import { cells, cellsBall, dieBand, narrow, opening, region, STILLS, upright, whole, wholeBall, type Look } from './poses';
 import { turned } from './orbit';
 import { board } from './board';
+import { bars } from './bars';
 import { pipeline } from './pipeline';
 import { gloss } from './gloss';
 import { flight } from './nav';
@@ -410,5 +411,5 @@ function start() {
   new ResizeObserver(measure).observe(stage); reduced.addEventListener('change', measure); syncPanel(); measure();
   if (import.meta.env.DEV) Object.assign(window, { world, page: { flyTo, explore, leave, place, isolate, pull, look, orbit, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });
 }
-start(); board(base); pipeline();
+start(); board(base); pipeline(); bars();
 export type { Box };
