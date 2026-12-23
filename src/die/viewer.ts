@@ -129,6 +129,7 @@ export class DieViewer {
 
   /** The cell master under a point (um), from the real placement list. */
   pick(x: number, y: number) {
+    if (!this.ready) return Promise.resolve({ name: null, box: null });      // the worker has nothing to look in yet
     return new Promise<{ name: string | null; box: [number, number, number, number] | null }>((res) => {
       this.picks.set(++this.pickId, res);
       this.send({ type: 'pick', id: this.pickId, x: x * 200, y: y * 200 });
@@ -460,5 +461,6 @@ export class DieViewer {
     return { size: m.w, data: out };
   }
 
-  dispose() { this.worker.terminate(); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  /** The system took the graphics memory away: this viewer is done. Its settings go to the next one. */
+  retire(next: DieViewer) { this.worker.terminate(); this.onneeds = this.onready = () => {}; Object.assign(next.show, this.show); Object.assign(next.light, this.light); Object.assign(next, { glow: this.glow, spot: this.spot, dim: this.dim, quiet: this.quiet, lens: this.lens, over: this.over }); }
 }

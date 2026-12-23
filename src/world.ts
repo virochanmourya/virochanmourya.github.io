@@ -16,7 +16,7 @@ export const SWITCHES: { id: LayerName; name: string; with: LayerName[] }[] = [
 export const LIGHT = { x: -.12, y: .62, z: .95 };
 
 export class World {
-  readonly die: DieViewer;
+  die: DieViewer;
   stack: CellStack | null = null;
   clock: ClockTree | null = null;
   cam: Camera = camera({});
@@ -62,10 +62,14 @@ export class World {
   readonly lean = { far: false, apart: false, near: false, both: false, cells: false };
   private rich = 1;
   private readonly small: boolean;
+  /** Share of the full resolution. Only a phone that cannot keep up goes below 1, one step at a time. */
+  private sharp = 1; private behind = 0;
+  /** Only the lens is wandering, nobody is touching anything: every second picture is enough, and keeps a phone cool. */
+  lazy = false; private odd = false;
   private hidden = false; private kind: keyof World['lean'] = 'far';
 
-  constructor(canvas: HTMLCanvasElement, base: string, small: boolean) {
-    this.die = new DieViewer(canvas, `${base}data/die.bin`, small ? 2048 : 4096);
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly base: string, private readonly phone: boolean) {
+    this.die = new DieViewer(canvas, `${base}data/die.bin`, phone ? 2048 : 4096);
     // a graphics unit inside the processor: start from what one of them draws in 14 ms, instead of finding out by stuttering
     const gl = this.die.gl, ext = gl.getExtension('WEBGL_debug_renderer_info'); this.small = /intel|uhd|iris|mali|adreno|powervr|radeon\(tm\) graphics/i.test(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     this.die.onneeds = () => this.wake(); this.die.glow = 1.5; this.die.spot = .55;
@@ -74,14 +78,20 @@ export class World {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
   }
 
+  /** The graphics memory is back after the system had taken it: everything in it has to be made again. */
+  revive() {
+    const old = this.die, v = new DieViewer(this.canvas, `${this.base}data/die.bin`, old.maskSize); v.onerror = old.onerror; v.onready = old.onready; old.retire(v); v.onneeds = () => this.wake();
+    this.die = v; this.stack = null; this.clock = null; this.clockOn = false; v.resize(this.size.w, this.size.h, this.size.dpr); this.wake();
+  }
+
   async loadRest(base: string) {
-    const gl = this.die.gl, idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 600 }) : setTimeout(r, 120)));
-    await this.die.warm(idle); await idle(); this.stack = await CellStack.load(gl, `${base}data/cells.json`); this.wake();
-    await idle(); this.clock = await ClockTree.load(gl, `${base}data/clock.bin`); this.wake();
+    const v = this.die, gl = v.gl, idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 600 }) : setTimeout(r, 120)));
+    await v.warm(idle); await idle(); const stack = await CellStack.load(gl, `${base}data/cells.json`); if (v !== this.die) return; this.stack = stack; this.wake();
+    await idle(); const clock = await ClockTree.load(gl, `${base}data/clock.bin`); if (v !== this.die) return; this.clock = clock; this.wake();
   }
 
   resize(w: number, h: number) {
-    this.size = { w, h, dpr: Math.min(devicePixelRatio || 1, 2) };
+    this.size = { w, h, dpr: Math.max(1, Math.min(devicePixelRatio || 1, 2) * this.sharp) };
     const px = w * h * this.size.dpr ** 2; if (this.small) for (const [k, m] of [['far', 1.6e6], ['apart', 1.3e6], ['near', 1e6], ['both', .68e6], ['cells', 1.5e6]] as const) this.lean[k] = px > m;
     this.die.resize(w, h, this.size.dpr); this.lens.r = Math.round(clamp(Math.min(w, h) * .17, 84, 168)); this.wake(); }
   wake() { if (!this.running && !this.hidden) { this.running = true; this.last = performance.now(); requestAnimationFrame(this.tick); } }
@@ -128,6 +138,7 @@ export class World {
 
   private tick = (now: number) => {
     if (document.hidden || this.hidden) { this.running = false; return; }
+    if (this.lazy && this.phone && (this.odd = !this.odd)) { requestAnimationFrame(this.tick); return; }
     const raw = now - this.last, dt = Math.min(.05, Math.max(0, raw / 1000)), v = this.die, still = reduced.matches; this.last = now;
     let moving = false; const near = (a: number, b: number, k: number, eps: number) => { if (Math.abs(b - a) < eps) return b; moving = true; return a + (b - a) * k; }, kk = (r: number) => (still ? 1 : 1 - Math.exp(-dt * r));
     this.onframe(dt); if (this.busy) moving = true;
@@ -167,7 +178,8 @@ export class World {
       GROUPS.forEach((_, i) => { s.lit[i] = near(s.lit[i], s.hover === i ? 1 : 0, kk(10), .004); });
     }
     // frames late for a while: go without soft shadows while moving. The resolution never drops.
-    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.lean[this.kind] = true; } }
+    if (v.ready && moving && raw < 200 && !this.lazy) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.lean[this.kind] = true; }
+      if (this.phone) { this.behind = Math.max(0, this.behind + (raw > 30 ? 1 : -.6)); if (this.behind > 24 && this.sharp > .65) { this.behind = 0; this.sharp = Math.max(.64, this.sharp * .8); this.resize(this.size.w, this.size.h); } } }
     this.kind = s && s.alpha > 0 ? (v.dim > .002 ? 'both' : 'cells') : v.stats.near > 0 ? 'near' : this.cam.gap > 0 ? 'apart' : 'far';
     const soft = this.rush || moving && this.lean[this.kind] ? 0 : 1; this.rich = still ? 1 : clamp(this.rich + Math.sign(soft - this.rich) * dt * (soft ? 4 : 9)); v.rich = this.rich; if (s) s.rich = this.rich; const settling = !moving && this.rich < 1;
     v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();

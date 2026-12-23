@@ -10,17 +10,25 @@ import { bars } from './bars';
 import { pipeline } from './pipeline';
 import { gloss } from './gloss';
 import { flight } from './nav';
+import { keeping, kept as turnedPage } from './keep';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
-const flat = () => { root.classList.add('flat'); root.classList.remove('is-live'); };
+const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); }); };
 
 function start() {
   let world: World;
   // a software renderer would crawl: photographs are the better page there
-  try { const probe = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); if (!probe) return flat(); probe.getExtension('WEBGL_lose_context')?.loseContext(); world = new World(canvas, base, Math.min(screen.width, innerWidth) < 700); } catch { return flat(); }
-  canvas.addEventListener('webglcontextlost', () => { world.sleep(true); flat(); });
+  try { const probe = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); if (!probe) return flat(); probe.getExtension('WEBGL_lose_context')?.loseContext(); world = new World(canvas, base, Math.min(screen.width, screen.height, innerWidth) < 700); } catch { return flat(); }
+  // Phones take the graphics memory away from a page in the background. The page waits as it is, and builds the picture again when it gets it back.
+  let gone = 0, losses = 0;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    clearTimeout(gone); if (++losses > 4 || !root.classList.contains('is-live')) { world.sleep(true); flat(); return; }
+    e.preventDefault(); root.classList.add('away'); if (mode !== 'scroll') leave(true); clockOff(); world.stopAssembly(); lost = true; world.sleep(true);
+    const wait = () => { gone = window.setTimeout(() => { if (document.hidden) wait(); else flat(); }, 6000); }; wait();
+  });
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(gone); lost = false; try { world.revive(); } catch (e) { console.warn(e); flat(); return; } chrome(); world.sleep(false); });
   world.die.onerror = () => { world.sleep(true); flat(); };
 
   // ------------------------------------------------------------------ state
@@ -37,8 +45,10 @@ function start() {
     const top = (e: Element) => e.getBoundingClientRect().top + scrollY, c = $('#cells');
     size.w = stage.clientWidth; size.h = stage.clientHeight; world.resize(size.w, size.h);
     marks = { die: top($('#die')), dive: top($('.dive')) - innerHeight * (narrow(size) ? .3 : .45), cells: top(c), end: top(c) + c.offsetHeight - innerHeight };
-    scrolled(); world.jump();
+    if (mode !== 'scroll') { user = aim(); flownAt = scrollY; } scrolled(); world.jump();
   };
+  /** The view that was flown to or zoomed into, for the screen as it is now. */
+  let aim: () => Camera = () => user!; turnedPage.then = () => { if (mode !== 'scroll') flownAt = scrollY; measure(); };
 
   // ------------------------------------------------------------------ the scroll camera
   /** Through the cell scene, 0 to .7. The stack is open at .56, and the rest is time to play with it. */
@@ -79,7 +89,7 @@ function start() {
   flight.leapt = () => { if (mode !== 'scroll') leave(true); orbit.clear(); clockOff(); world.stopAssembly(); Object.assign(look, LOOK); world.lens.on = 0; scrolled(); if (!asleep) { world.arrive(); world.paint(); } };
   flight.begin = (leap) => { world.rush = true; if (leap) return; if (mode !== 'scroll') leave(true); orbit.release(); clockOff(); world.stopAssembly(); if (asleep) world.jump(); };
   flight.moved = () => { scrolled(); world.follow(28); };
-  let asleep = false;
+  let asleep = false, lost = false;
 
   let shown = '';
   const setScene = () => {
@@ -100,13 +110,13 @@ function start() {
     const names = panel + '' + mode + scene; if (names !== shown) { shown = names; syncPanel(); }
   }
   let numbersUp = false;
-  /** On a phone the sign-off table passes over the chip. The chip is gone before the table reaches it, and back once it has passed. */
-  const clear = (n: DOMRect) => { if (!narrow(size)) return 1; const [top, bottom] = dieBand(size); return Math.max(ramp(n.top, bottom, bottom + 130), 1 - ramp(n.bottom, top - 100, top + 20)); };
+  /** On a phone the sign-off table passes over the chip. The chip steps back into the dark for it, and comes forward once it has passed. */
+  const clear = (n: DOMRect) => { if (!narrow(size)) return 1; const [top, bottom] = dieBand(size); return mix(.2, 1, Math.max(ramp(n.top, bottom - 40, bottom + 90), 1 - ramp(n.bottom, top - 100, top + 20))); };
   let calm = 0; const moves = () => { clearTimeout(calm); root.classList.add('moving'); calm = window.setTimeout(() => root.classList.remove('moving'), 260); };
   const scrolled = () => {
     moves();
     y = flight.on ? flight.y : scrollY;
-    const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; if (up) hint(''); chrome(); }
+    const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; root.classList.toggle('tabled', up); if (up) hint(''); chrome(); }
     setScene();
     // scrolling on takes you out of wherever you had flown to
     if (mode !== 'scroll' && Math.abs(y - flownAt) > (mode === 'explore' ? 90 : 50)) leave(true);
@@ -118,19 +128,20 @@ function start() {
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal
     const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); sh.setProperty('--on', narrow(size) ? '1' : over.toFixed(3)); sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
-    const off = stage.getBoundingClientRect().bottom < 0, woke = asleep && !off; asleep = off; world.sleep(off); if (woke) world.arrive(); world.wake();
+    const off = stage.getBoundingClientRect().bottom < 0, woke = asleep && !off; asleep = off; world.sleep(off || lost); if (woke) world.arrive(); world.wake();
   };
   addEventListener('scroll', () => { if (!flight.on) scrolled(); }, { passive: true });
 
   // ------------------------------------------------------------------ flying in and out
   const flyTo = (p: Place, at?: { x: number; y: number }) => {
-    const beside = mode !== 'explore' && (scene === 'open' || !narrow(size)); here = p; let cam: Camera, title = p.name, text = p.text;
+    here = p; let make: () => Camera, title = p.name, text = p.text; const beside = () => mode !== 'explore' && (scene === 'open' || !narrow(size));
     world.stopAssembly(); clockOff(); orbit.release();
-    if (p.id === 'core' && at) cam = region(size, p.box, beside, { x: at.x, y: at.y, scale: narrow(size) ? 5 : 7.5, tilt: .72, turn: .5 });
+    if (p.id === 'core' && at) make = () => region(size, p.box, beside(), { x: at.x, y: at.y, scale: narrow(size) ? 5 : 7.5, tilt: .72, turn: .5 });
     else if (p.id === 'ring') {
-      const q = pad = (at && padAt(at.x, at.y)) ?? padAt(781, 1800)!, cx = (q[2] + q[4]) / 2, cy = (q[3] + q[5]) / 2, r = 190; cam = region(size, [cx - r, cy - r, cx + r, cy + r], beside, { tilt: .5, turn: cy < 420 ? .25 : -.3 });
+      const q = pad = (at && padAt(at.x, at.y)) ?? padAt(781, 1800)!, cx = (q[2] + q[4]) / 2, cy = (q[3] + q[5]) / 2, r = 190; make = () => region(size, [cx - r, cy - r, cx + r, cy + r], beside(), { tilt: .5, turn: cy < 420 ? .25 : -.3 });
       const [name, what] = padText(q); text = `This one is ${name === 'Break cell' ? 'a break cell' : `${name} (${what.replace('Pad: ', '')})`}. ${p.text}`;
-    } else cam = region(size, p.box, beside, { tilt: p.tilt ?? .5, turn: p.id === 'fuse' ? .12 : .3 });
+    } else make = () => region(size, p.box, beside(), { tilt: p.tilt ?? .5, turn: p.id === 'fuse' ? .12 : .3 });
+    const cam = make(); aim = make;
     for (const s of SWITCHES) world.setLayer(s.id, !(p.off ?? []).includes(s.id));
     if (mode !== 'explore') { mode = 'flown'; flownAt = scrollY; }
     // the light comes along, until the pointer takes it over
@@ -149,12 +160,14 @@ function start() {
   const go = () => { if (still()) { stage.classList.add('fading'); setTimeout(() => { world.jump(); stage.classList.remove('fading'); }, 170); } };
   const leave = (scrolling = false) => {
     if (mode === 'scroll') return; const was = mode; mode = 'scroll'; user = null; here = null; world.ring = false; world.stopAssembly(); for (const s of SWITCHES) world.setLayer(s.id, true);
-    orbit.release(); Object.assign(look, LOOK); if (was === 'explore' && history.state?.explore) history.back();
+    orbit.release(); Object.assign(look, LOOK); if (was === 'explore' && history.state?.explore) history.back(); if (was === 'explore') hint('');
     world.fly(scrolling ? 7 : 3.8); go(); tip(null); chrome(); scrolled(); if (!scrolling && keys) canvas.focus({ preventScroll: true });
   };
+  let fitted = 1;
   const explore = (stay = false) => {
     if (mode === 'explore') return; world.stopAssembly();
     if (stay && user) { look.tilt = user.tilt; look.turn = user.turn; look.gap = 0; } else { if (mode !== 'scroll' || scene !== 'die') Object.assign(look, LOOK); user = whole(size, look, true); for (const s of SWITCHES) world.setLayer(s.id, true); }
+    aim = () => { const w = whole(size, look, true), k = w.scale / fitted; fitted = w.scale; return { ...user!, ox: w.ox, oy: w.oy, vh: w.vh, scale: user!.scale * k }; }; fitted = whole(size, look, true).scale;
     mode = 'explore'; flownAt = scrollY; world.fly(); go(); history.pushState({ explore: true }, ''); hush(); chrome(); if (keys) $('#done').focus({ preventScroll: true });
     hint(matchMedia('(pointer:coarse)').matches ? 'Pinch to zoom, two fingers to move' : 'Scroll to zoom, Shift + drag to move', 4200);
   };
@@ -350,7 +363,7 @@ function start() {
   // ------------------------------------------------------------------ reset, help, and the one hint about turning
   const resetButton = $('#reset'), helpButton = $('#help'), helpBox = $('#how'); let two = { spread: 0, move: 0 }, slide = false, way: '' | 'turn' | 'pinch' | 'page' = '', tellTimer = 0, told = false;
   resetButton.onclick = () => { if (mode === 'explore') { Object.assign(look, LOOK); user = whole(size, look, true); syncPanel(); world.fly(5); } else if (scene === 'die' && look.tilt !== LOOK.tilt) { look.tilt = LOOK.tilt; world.fly(5); } orbit.release(); if (keys) canvas.focus({ preventScroll: true }); };
-  function help(on: boolean) { helpBox.hidden = !on; helpButton.setAttribute('aria-expanded', String(on)); }
+  function help(on: boolean) { if (on) hint(''); helpBox.hidden = !on; helpButton.setAttribute('aria-expanded', String(on)); }
   helpButton.onclick = () => help(!!helpBox.hidden);
   addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.hold')) help(false); });
   function toldTurn() { told = true; clearTimeout(tellTimer); if ($('#hint').textContent === 'Drag to rotate') hint(''); }
@@ -361,14 +374,15 @@ function start() {
   // ------------------------------------------------------------------ every frame
   const t0 = performance.now();
   world.onframe = (dt) => {
-    orbit.step(dt);
+    orbit.step(dt); world.lazy = false;
     if (!playing() || !world.die.ready) { if (world.lens.on && !playing()) world.lens.on = 0; if (scene !== 'open' && !hoverAt.on) world.light = { ...LIGHT }; return; }
     // nobody has touched it yet: the lens wanders by itself
     const now = performance.now(), idle = !hoverAt.on && now - Math.max(lastTouch, driftFrom - 1200) > 1500 && now > driftFrom;
+    world.lazy = idle && !moused && !still() && !orbit.off && !flight.on && y < 4;
     if (idle && !moused && !still() && !orbit.off) {
       const t = (now - t0) / 1000, u = upright(size), cx = size.w * (u ? .52 : .7), cy = size.h * (u ? .6 : .55);
       Object.assign(world.lens, { x: cx + Math.sin(t * .31) * size.w * (u ? .24 : .15), y: cy + Math.sin(t * .47 + 1) * size.h * (u ? .1 : .2), on: world.lens.on || (now - liveAt > 900 ? 1 : 0) }); lit(world.lens.x, world.lens.y);
-      if (now - liveAt < 45000 || touched.open) world.wake();
+      if (now - liveAt < (coarse() ? 20000 : 45000) || touched.open) world.wake();
     }
   };
   let liveAt = Infinity;
@@ -395,8 +409,8 @@ const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight,
       const g = s.project(c, size.w, size.h, 0, 0, s.top()); pinned(grip, g.x, Math.max(n ? 122 : 56, gripY(c, s.top()))); grip.classList.toggle('on', grown && level && world.cell.only < 0);
       if (!n) {
         // names sit right of the model, each level with the middle of its layer, never closer than their own size
-        const rows = names.map(({ i, li }) => { const z = (s.level(i, 0) + s.level(i)) / 2; let x = -1e9; for (const a of [-10.2, 10.2]) for (const b of [-10.2, 10.2]) x = Math.max(x, s.project(c, size.w, size.h, a, b, z).x); return { li, x, y: s.project(c, size.w, size.h, 0, 0, z).y }; }), step = size.h <= 560 ? 34 : size.w >= 2200 ? 58 : 50, wish = rows.map((r) => r.y); const right = Math.max(...rows.map((r) => r.x)) + 14, x = Math.min(right, size.w - (size.h <= 560 ? 124 : size.w >= 2200 ? 320 : 252));
-        for (let k = 1; k < rows.length; k++) rows[k].y = Math.max(rows[k].y, rows[k - 1].y + step); const sag = rows.reduce((s, r, k) => s + r.y - wish[k], 0) / rows.length; for (const r of rows) r.y -= sag; const over = rows[rows.length - 1].y - (size.h - 90); if (over > 0) { rows[rows.length - 1].y -= over; for (let k = rows.length - 2; k >= 0; k--) rows[k].y = Math.min(rows[k].y, rows[k + 1].y - step); }
+        const rows = names.map(({ i, li }) => { const z = (s.level(i, 0) + s.level(i)) / 2; let x = -1e9; for (const a of [-10.2, 10.2]) for (const b of [-10.2, 10.2]) x = Math.max(x, s.project(c, size.w, size.h, a, b, z).x); return { li, x, y: s.project(c, size.w, size.h, 0, 0, z).y }; }), step = size.h <= 560 ? Math.min(44, (size.h - 70) / 7) : size.w >= 2200 ? 58 : 50, wish = rows.map((r) => r.y); const right = Math.max(...rows.map((r) => r.x)) + 14, x = Math.min(right, size.w - (size.h <= 560 ? 124 : size.w >= 2200 ? 320 : 252));
+        for (let k = 1; k < rows.length; k++) rows[k].y = Math.max(rows[k].y, rows[k - 1].y + step); const sag = rows.reduce((s, r, k) => s + r.y - wish[k], 0) / rows.length; for (const r of rows) r.y -= sag; const over = rows[rows.length - 1].y - (size.h <= 560 ? size.h - 26 : size.h - 90); if (over > 0) { rows[rows.length - 1].y -= over; for (let k = rows.length - 2; k >= 0; k--) rows[k].y = Math.min(rows[k].y, rows[k + 1].y - step); }
         for (const r of rows) pinned(r.li, x, r.y - 19);
       }
     }
@@ -405,7 +419,7 @@ const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight,
   // ------------------------------------------------------------------ go live
   world.die.onready = () => {
     // same view as the photograph under it, so the change does not show
-    world.jump(); requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.add('is-live'); liveAt = performance.now(); hintFor(scene); chrome(); world.wake(); }));
+    world.jump(); requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.add('is-live'); root.classList.remove('away'); liveAt = performance.now(); hintFor(scene); chrome(); world.wake(); }));
     world.loadRest(base).then(() => { chrome(); scrolled(); }).catch((e) => { if (!world.die.gl.isContextLost()) throw e; });
   };
   Object.assign(world.light, LIGHT); Object.assign(world.die.light, LIGHT);

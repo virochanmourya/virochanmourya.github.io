@@ -21,7 +21,7 @@ export function board(base: string) {
   const net = (navigator as { connection?: { saveData?: boolean } }).connection, small = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 || (navigator.hardwareConcurrency || 8) < 4;
   if (net?.saveData || small || document.documentElement.classList.contains('flat')) { list.remove(); line.remove(); return; }
 
-  let view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', size = { w: 1, h: 1, top: 0 };
+  let near = false, lost = 0, view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', size = { w: 1, h: 1, top: 0 };
   const still = () => calm.matches, wake = () => { if (!run && view && seen) { last = performance.now(); run = requestAnimationFrame(frame); } };
   const world: Turned = { cam: { x: 0, y: 0, z: 0, scale: 1, tilt: 0, turn: 0, gap: 0, ox: 0, oy: 0, vh: 1, tone: 1 } as Turned['cam'], busy: false, follow: (r = 9) => { rate = r; wake(); }, wake };
   const orbit = turned({ world, still, frame: () => size, fade: () => { Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); wake(); }, changed: () => {} });
@@ -47,10 +47,12 @@ export function board(base: string) {
       const b = document.createElement('div'), c = document.createElement('canvas'); b.className = 'model'; c.tabIndex = 0; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'My circuit board in 3D. Turn it with the arrow keys. The buttons below name its main parts.'); b.append(c);
       const table = new Image(); table.src = `${base}board/table.webp`; const { BoardView } = await import('./view'), v = await BoardView.load(c, base, s.signal, () => flight.on); await table.decode(); if (s.signal.aborted) { v.free(); return; }
       b.style.setProperty('--table', `url(${table.src})`); box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = 0; controls(c); stage.insertBefore(b, reset); measure(); v.draw();
-      c.addEventListener('webglcontextlost', () => { if (view === v) { failed = true; drop(); } });
+      c.addEventListener('webglcontextlost', () => { if (view === v) { drop(); failed = ++lost > 3; setTimeout(again, 600); } });
       requestAnimationFrame(() => requestAnimationFrame(() => { if (view !== v) return; fig.classList.add('is-live'); b.classList.add('on'); setTimeout(() => { if (view !== v) return; since = performance.now(); start = planned(); wake(); }, still() ? 0 : 650); }));
     } catch (e) { if (!s.signal.aborted) { failed = true; if (import.meta.env.DEV) console.error(e); fig.classList.remove('is-live'); } } finally { if (stop === s && !view) stop = null; }
   }
+  /** A phone took the graphics away while another app was in front. The render stood in: load the model again once somebody looks. */
+  const again = () => { if (near && !document.hidden) void load(); }; document.addEventListener('visibilitychange', again);
   function drop() { stop?.abort(); stop = null; cancelAnimationFrame(run); run = 0; if (!view) return; const v = view; view = null; choose(''); fig.classList.remove('is-live'); reset.classList.remove('on'); box?.remove(); box = canvas = null; v.free(); }
 
   function choose(id: string) {
@@ -78,7 +80,7 @@ export function board(base: string) {
     c.addEventListener('keydown', (e) => { const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]; if (d && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.shiftKey) orbit.pan(d[0] * size.w * .08, d[1] * size.h * .08); else { hold(); orbit.turn(d[0] * 28, d[1] * 24, 11); orbit.drop(false); } } else if (e.key === 'Escape' && (orbit.off || chosen)) { orbit.release(); choose(''); } });
   }
 
-  new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) load(); else if (!view) stop?.abort(); }, { rootMargin: '80% 0px' }).observe(stage);
+  new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; if (near) load(); else if (!view) stop?.abort(); }, { rootMargin: '80% 0px' }).observe(stage);
   new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; if (seen) { measure(); wake(); } }, { rootMargin: '4% 0px' }).observe(stage);
   addEventListener('scroll', () => { if (view && Math.abs(size.top + size.h / 2 - scrollY - innerHeight / 2) > innerHeight * 2.5) drop(); if (seen && view) { if (orbit.off && Math.abs(scrollY - orbit.from) > innerHeight * .9) orbit.release(); wake(); } }, { passive: true }); new ResizeObserver(measure).observe(stage); calm.addEventListener('change', wake);
   if (import.meta.env.DEV) Object.assign(window, { pcb: { orbit, world, get view() { return view; }, get size() { return size; }, drop } });

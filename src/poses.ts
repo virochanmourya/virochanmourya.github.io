@@ -23,7 +23,7 @@ export function opening(s: Size): Camera {
 function free(s: Size, left: number, right: number, top: number, bottom: number) {
   return { ox: (left - right) / 2, oy: (top - bottom) / 2, hw: (s.w - left - right) / 2, hh: (s.h - top - bottom) / 2 };
 }
-const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 184, 284) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(440, s.w * .32), short(s) ? 232 : huge(s) ? 330 : 268, full ? 76 : short(s) ? 10 : 56, short(s) ? 10 : 40);
+const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 184, 292) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(440, s.w * .32), short(s) ? 262 : huge(s) ? 330 : 268, full ? short(s) ? 56 : 76 : short(s) ? 46 : 56, short(s) ? 10 : 40);
 
 /** Top and bottom of the band the whole chip stays inside, CSS pixels from the top of the screen. */
 export const dieBand = (s: Size): [number, number] => { const a = dieArea(s, false), mid = s.h / 2 + a.oy; return [mid - a.hh, mid + a.hh]; };
@@ -44,7 +44,7 @@ export function region(s: Size, [x0, y0, x1, y1]: Box, beside: boolean, look: Pa
   return { ...c, scale: look.scale ?? Math.min(90, fit(c, { x: (x1 - x0) / 2, y: (y1 - y0) / 2, z0: 0, z1: 0 }, a.hw, a.hh)) };
 }
 
-const cellArea = (s: Size, open: number) => narrow(s) ? free(s, 16, 16, mix(224, 158, clamp(open * 3)), 158) : short(s) ? free(s, s.w * .33, 130, 36, 8) : free(s, huge(s) ? 560 : Math.min(450, s.w * .33), huge(s) ? 340 : 250, 72, 48);
+const cellArea = (s: Size, open: number) => narrow(s) ? free(s, 16, 16, mix(224, 158, clamp(open * 3)), 158) : short(s) ? free(s, s.w * .35, 124, 92, 8) : free(s, huge(s) ? 560 : Math.min(450, s.w * .33), huge(s) ? 340 : 250, 72, 48);
 export const cellsBall = (s: Size, open: number) => { const a = cellArea(s, open), top = CellStack.height(open); return ball(Math.hypot(10.3, 10.3, top * .53 + CellStack.BASE * .5), s.h, a.hw, a.hh); };
 
 export function cells(s: Size, centre: [number, number], rise: number, open: number, turn: number, tilt: number): Camera {
