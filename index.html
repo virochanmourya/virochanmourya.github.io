@@ -35,8 +35,8 @@
         <nav aria-label="Main links">
           <a class="pad" href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a>
           <a href="mailto:virochanmourya@gmail.com">Email</a>
-          <a href="https://github.com/virochanmourya">GitHub</a>
-          <a href="https://www.linkedin.com/in/virochanmourya">LinkedIn</a>
+          <a href="https://github.com/virochanmourya" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://www.linkedin.com/in/virochanmourya" target="_blank" rel="noopener">LinkedIn</a>
           <a href="#die">See my work</a>
         </nav>
         <button class="line live" data-explore>Explore the chip</button>
@@ -55,12 +55,12 @@
           <table>
             <caption>Sign-off, run full16</caption>
             <tbody>
-              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/asic/gf180_chip/signoff/full16/metrics.json">Standard cells</a></th><td>34,875</td></tr>
-              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta">Timing at 20 MHz</a></th><td>met in 9 of 9 corners</td></tr>
-              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta">Worst setup, hold slack</a></th><td>+5.181 ns, +0.149 ns</td></tr>
-              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports">DRC, LVS, antenna</a></th><td>0, clean, 0 <a class="aside" href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/SILICON.md#accepted-waivers">with waivers</a></td></tr>
-              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta">Power, typical corner</a></th><td>27.85 mW</td></tr>
-              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/asic/gf180_chip/signoff/full16/reports/irdrop.rpt">Worst IR drop</a></th><td>0.20 mV VDD, 0.33 mV VSS</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/asic/gf180_chip/signoff/full16/metrics.json" target="_blank" rel="noopener">Standard cells</a></th><td>34,875</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta" target="_blank" rel="noopener">Timing at 20 MHz</a></th><td>met in 9 of 9 corners</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta" target="_blank" rel="noopener">Worst setup, hold slack</a></th><td>+5.181&nbsp;ns, +0.149&nbsp;ns</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports" target="_blank" rel="noopener">DRC, LVS, antenna</a></th><td>0, clean, 0 <a class="aside" href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/SILICON.md#accepted-waivers" target="_blank" rel="noopener">with waivers</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/tree/main/asic/gf180_chip/signoff/full16/reports/sta" target="_blank" rel="noopener">Power, typical corner</a></th><td>27.85 mW</td></tr>
+              <tr><th scope="row"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/asic/gf180_chip/signoff/full16/reports/irdrop.rpt" target="_blank" rel="noopener">Worst IR drop</a></th><td>0.20&nbsp;mV&nbsp;VDD, 0.33&nbsp;mV&nbsp;VSS</td></tr>
             </tbody>
           </table>
         </div>
@@ -121,7 +121,7 @@
 
     <div class="topbar" hidden>
       <span class="name">Virochana N Mourya</span>
-      <nav aria-label="Main links, compact"><a href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a><a href="mailto:virochanmourya@gmail.com">Email</a><a href="https://github.com/virochanmourya">GitHub</a><a href="https://www.linkedin.com/in/virochanmourya">LinkedIn</a></nav>
+      <nav aria-label="Main links, compact"><a href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a><a href="mailto:virochanmourya@gmail.com">Email</a><a href="https://github.com/virochanmourya" target="_blank" rel="noopener">GitHub</a><a href="https://www.linkedin.com/in/virochanmourya" target="_blank" rel="noopener">LinkedIn</a></nav>
       <div class="zoom" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
       <button class="pad" id="done">Done</button>
     </div>
@@ -144,16 +144,16 @@
         <p>When a wire faults on a street's power line, the protection at the transformer cuts the whole line, and a crew looks for the fault pole by pole. I built a node for each pole instead. The nodes talk by radio, and 36&nbsp;ms after detecting a fault they have decided which pole opens. Only the two poles beside the fault cut the power, so the line stays on up to the fault.</p>
         <p>The node is written in SystemVerilog. It ran on two FPGA boards with my metering PCB, at 12&nbsp;V AC on a bench. Then I took the same logic from RTL to a signed-off GDSII on GF180MCU with LibreLane. The chip is signed off, not fabricated.</p>
         <p>In a two-hour radio test, 0 of 28,200 protection frames were lost each way, with the antennas about 60 cm apart.</p>
-        <p class="links"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic">Code and reports on GitHub</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/demo/">Grid simulator</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/pcb3d/">The board in 3D</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/chip3d/">Concept package in 3D</a></p>
+        <p class="links"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic" target="_blank" rel="noopener">Code and reports on GitHub</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/demo/" target="_blank" rel="noopener">Grid simulator</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/pcb3d/" target="_blank" rel="noopener">The board in 3D</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/chip3d/" target="_blank" rel="noopener">Concept package in 3D</a></p>
         <p class="small">Began as a final-year group project. The RTL, FPGA bring-up, physical design, PCB and documentation are my work. Thanks to Vineeth H M for his help with the hardware.</p>
       </div>
       <figure class="photo">
         <img src="/img/pcb-800.webp" srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on a dark table: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right.">
-        <figcaption>My metering PCB, 3D render from the design files. Tested at 12&nbsp;V AC on the bench. <a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/assets/pcb_photos.webp">See the real board</a></figcaption>
+        <figcaption>My metering PCB, 3D render from the design files. Tested at 12&nbsp;V AC on the bench. <a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/assets/pcb_photos.webp" target="_blank" rel="noopener">See the real board</a></figcaption>
       </figure>
     </div>
     <article class="story" aria-labelledby="story-h">
-      <h3 id="story-h">The estimate that was ten times too low</h3>
+      <h3 id="story-h">The estimate that was up to ten times too low</h3>
       <p>At 25 MHz the layout still missed setup by up to 2.36 ns at the slow corner after every repair, on the metering DSP paths. Protection works in milliseconds, so I moved the clock to 20 MHz and verified everything again.</p>
       <p>All nine corners then met timing, but 374 pins broke the slew limit after routing, 353 of them in the core. The flow had estimated wire capacitance from the tech LEF, which only has an area term. Extraction gave about twice as much on Metal 2 to 4, and about ten times as much on Metal 5. Repair had left weak drivers in place because it could not see the load.</p>
       <p>I fitted the capacitance of each layer to the extracted data of 8,673 routed nets and fed it back into the flow, together with stronger output pads.</p>
@@ -175,7 +175,7 @@
         <p>A small RISC-V system on a chip in SystemVerilog, separate from the grid project. It has a 5-stage RV32IM core with Zicsr, and a multiply-accumulate unit of my own that adds <code>rs1 × TCM[rs2]</code> into a 72-bit saturating accumulator. The second operand streams from the memory's second port, so the pipeline does not have to load it first.</p>
         <p>Around the core are an AXI4 and APB4 bus, a two-channel DMA controller, an interrupt controller, UART, SPI, I2C, GPIO, timers, and a boot loader that takes programs over UART.</p>
         <p>It runs on an FPGA today. The next step is to take a single core to GDS on GF180MCU.</p>
-        <p class="links"><a href="https://github.com/virochanmourya/CoreAccel-V">Code and results on GitHub</a></p>
+        <p class="links"><a href="https://github.com/virochanmourya/CoreAccel-V" target="_blank" rel="noopener">Code and results on GitHub</a></p>
       </div>
       <table>
         <tbody>
@@ -203,7 +203,7 @@
     </picture>
     <h2 id="contact-h">Open to physical design internships in Bangalore</h2>
     <p class="mail"><a href="mailto:virochanmourya@gmail.com">virochanmourya@gmail.com</a></p>
-    <nav aria-label="Contact links"><a class="pad" href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a><a class="line" href="mailto:virochanmourya@gmail.com">Email</a><a class="line" href="https://www.linkedin.com/in/virochanmourya">LinkedIn</a><a class="line" href="https://github.com/virochanmourya">GitHub</a></nav>
+    <nav aria-label="Contact links"><a class="pad" href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a><a class="line" href="mailto:virochanmourya@gmail.com">Email</a><a class="line" href="https://www.linkedin.com/in/virochanmourya" target="_blank" rel="noopener">LinkedIn</a><a class="line" href="https://github.com/virochanmourya" target="_blank" rel="noopener">GitHub</a></nav>
     <p class="small tools">I work with SystemVerilog, LibreLane, OpenROAD, Yosys, KLayout, Magic, Netgen, Vivado, KiCad and Python.</p>
   </section>
 </main>

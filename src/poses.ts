@@ -23,7 +23,7 @@ export function opening(s: Size): Camera {
 function free(s: Size, left: number, right: number, top: number, bottom: number) {
   return { ox: (left - right) / 2, oy: (top - bottom) / 2, hw: (s.w - left - right) / 2, hh: (s.h - top - bottom) / 2 };
 }
-const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 184, 284) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(420, s.w * .3), short(s) ? 232 : huge(s) ? 330 : 268, full ? 76 : short(s) ? 10 : 56, short(s) ? 10 : 40);
+const dieArea = (s: Size, full: boolean) => narrow(s) ? free(s, 8, 8, full ? 64 : 184, 284) : free(s, full ? 40 : short(s) ? s.w * .37 : huge(s) ? 560 : Math.min(440, s.w * .32), short(s) ? 232 : huge(s) ? 330 : 268, full ? 76 : short(s) ? 10 : 56, short(s) ? 10 : 40);
 
 /** Top and bottom of the band the whole chip stays inside, CSS pixels from the top of the screen. */
 export const dieBand = (s: Size): [number, number] => { const a = dieArea(s, false), mid = s.h / 2 + a.oy; return [mid - a.hh, mid + a.hh]; };

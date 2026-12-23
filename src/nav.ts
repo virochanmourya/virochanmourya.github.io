@@ -94,6 +94,18 @@ addEventListener('click', (ev: MouseEvent) => {
   fly(to, goal(to)); to.tabIndex = -1; to.focus({ preventScroll: true });
 });
 
+// ---- mail links open the mail program as always, and leave the address on the clipboard for those who have none
+const copied = document.createElement('p'); copied.className = 'copied'; copied.setAttribute('role', 'status'); document.body.append(copied); let copiedFor = 0;
+addEventListener('click', async (e: MouseEvent) => {
+  const a = (e.target as Element).closest?.<HTMLAnchorElement>('a[href^="mailto:"]'); if (!a) return; const r = a.getBoundingClientRect();
+  try { await navigator.clipboard.writeText(a.href.slice(7).split('?')[0]); } catch { return; }          // not allowed here: say nothing, the mail program opens anyway
+  copied.textContent = 'Email copied'; const w = copied.offsetWidth, h = copied.offsetHeight, up = r.top > h + 14;
+  // after the last link of the row, where nothing is written. On a narrow screen above the link
+  const row = (a.closest('nav')?.lastElementChild ?? a).getBoundingClientRect(), beside = row.right + 14 + w < innerWidth - 8 && Math.abs(row.top - r.top) < 12 && !a.closest('.topbar');
+  copied.style.transform = beside ? `translate(${Math.round(row.right + 14)}px,${Math.round(r.top + (r.height - h) / 2)}px)` : `translate(${Math.round(Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)))}px,${Math.round(up ? r.top - h - 6 : r.bottom + 6)}px)`;
+  copied.classList.add('on'); clearTimeout(copiedFor); copiedFor = window.setTimeout(() => { copied.classList.remove('on'); }, 1900);
+});
+
 // ---- Back and Forward fly too. Each history entry remembers where the page stood.
 history.scrollRestoration = 'manual';
 let state: { y?: number; explore?: boolean } | null = history.state;
