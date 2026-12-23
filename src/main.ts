@@ -3,13 +3,12 @@ import { CellStack, GROUPS } from './cells/stack';
 import { COLORS, type Box } from './die/viewer';
 import type { LayerName } from './die/format';
 import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
-import { cells, narrow, opening, region, STILLS, upright, whole, type Look } from './poses';
+import { cells, dieBand, narrow, opening, region, STILLS, upright, whole, type Look } from './poses';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
 const flat = () => { root.classList.add('flat'); root.classList.remove('is-live'); };
-for (const a of document.querySelectorAll('[data-resume]')) a.setAttribute('title', 'Ask for it by email');
 
 function start() {
   let world: World;
@@ -31,13 +30,13 @@ function start() {
   const measure = () => {
     const top = (e: Element) => e.getBoundingClientRect().top + scrollY, c = $('#cells');
     size.w = stage.clientWidth; size.h = stage.clientHeight; world.resize(size.w, size.h);
-    marks = { die: top($('#die')), dive: top($('.dive')) - innerHeight * .35, cells: top(c), end: top(c) + c.offsetHeight - innerHeight };
+    marks = { die: top($('#die')), dive: top($('.dive')) - innerHeight * (narrow(size) ? .15 : .35), cells: top(c), end: top(c) + c.offsetHeight - innerHeight };
     scrolled(); world.jump();
   };
 
   // ------------------------------------------------------------------ the scroll camera
-  /** 0 to 1 through the cell scene. */
-  const through = () => clamp((y - marks.cells) / Math.max(1, marks.end - marks.cells));
+  /** Through the cell scene, 0 to .7. The stack is open at .56, and the rest is time to play with it. */
+  const through = () => .7 * clamp((y - marks.cells) / Math.max(1, marks.end - marks.cells));
   const centre = (): [number, number] => world.stack?.centre ?? [696.3, 994.2];
   /** While a hand pulls, the camera steps back only a little, so the handle stays under the hand. It settles after letting go. */
   let held: number | null = null;
@@ -73,6 +72,8 @@ function start() {
     const names = panel + '' + mode + scene; if (names !== shown) { shown = names; syncPanel(); }
   }
   let numbersUp = false;
+  /** On a phone the sign-off table passes over the chip. The chip is gone before the table reaches it, and back once it has passed. */
+  const clear = (n: DOMRect) => { if (!narrow(size)) return 1; const [top, bottom] = dieBand(size); return Math.max(ramp(n.top, bottom, bottom + 130), 1 - ramp(n.bottom, top - 100, top + 20)); };
   const scrolled = () => {
     y = scrollY;
     const n = $('.numbers').getBoundingClientRect(); const up = narrow(size) && n.top < innerHeight * .72 && n.bottom > innerHeight * .2; if (up !== numbersUp) { numbersUp = up; chrome(); }
@@ -82,7 +83,7 @@ function start() {
     if (mode === 'scroll') { world.rate = Math.max(world.rate, 10); }
     const c = through(), k = world.cell;
     k.alpha = y >= marks.cells - 2 ? 1 : still() && y > marks.dive ? 1 : 0; k.rise = still() ? 1 : ramp(c, .004, .1); k.slab = still() ? 1 : ramp(c, .1, .18);
-    k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : 1) : y < marks.cells ? 1 : mix(mix(1, .16, ramp(c, 0, .08)), 0, ramp(c, .1, .17));
+    k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : clear(n)) : y < marks.cells ? clear(n) : mix(mix(1, .16, ramp(c, 0, .08)), 0, ramp(c, .1, .17));
     // scrolling opens the stack, on top of whatever a hand has done to it
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal
@@ -320,7 +321,7 @@ function start() {
   world.die.onready = () => {
     // same view as the photograph under it, so the change does not show
     world.jump(); requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.add('is-live'); liveAt = performance.now(); hintFor(scene); chrome(); world.wake(); }));
-    void world.loadRest(base).then(() => { chrome(); scrolled(); });
+    world.loadRest(base).then(() => { chrome(); scrolled(); }).catch((e) => { if (!world.die.gl.isContextLost()) throw e; });
   };
   Object.assign(world.light, LIGHT); Object.assign(world.die.light, LIGHT);
   new ResizeObserver(measure).observe(stage); reduced.addEventListener('change', measure); syncPanel(); measure();
