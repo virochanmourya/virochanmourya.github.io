@@ -8,8 +8,8 @@ const LEAD = .45, TAIL = .75;
 
 export function pipeline() {
   const fig = document.querySelector<HTMLElement>('.pipe')!, $ = <T extends Element>(s: string) => fig.querySelector<T>(s)!, pick = $<HTMLElement>('.pick'), title = $<HTMLElement>('.title'), code = $<HTMLElement>('.code'), step = $<HTMLElement>('.step'), count = $<HTMLElement>('.count'), prev = $<HTMLButtonElement>('.prev'), next = $<HTMLButtonElement>('.next'), play = $<HTMLButtonElement>('.play'), canvas = $<HTMLCanvasElement>('canvas'), speeds = [...fig.querySelectorAll<HTMLButtonElement>('[data-pace]')];
-  const calm = matchMedia('(prefers-reduced-motion: reduce)'), svgs = [...fig.querySelectorAll<SVGSVGElement>('.chip > svg')]; let scenes: Scene[] = [], scene: Scene | null = null;
-  let run = 0, t = -LEAD, pace = .9, playing = !calm.matches, only = false, seen = false, frame = 0, last = 0, goal: number | null = null, asked: Block | null = null, held = false, shown = '', names: string[] = []; const tabs: HTMLElement[] = [];
+  const level = $<HTMLElement>('.level'), calm = matchMedia('(prefers-reduced-motion: reduce)'), svgs = [...fig.querySelectorAll<SVGSVGElement>('.chip > svg')]; let scenes: Scene[] = [], scene: Scene | null = null;
+  let more = false, busy = 0, hurry = false; let run = 0, t = -LEAD, pace = .9, playing = !calm.matches, only = false, seen = false, frame = 0, last = 0, goal: number | null = null, asked: Block | null = null, held = false, shown = '', names: string[] = []; const tabs: HTMLElement[] = [];
   const N = () => RUNS[run].cycles.length, cycle = () => Math.max(0, Math.min(N() - 1, Math.floor(t))), still = () => !playing || asked !== null;
 
   /** "[2]" becomes the small numbered dot of that instruction. */
@@ -17,9 +17,31 @@ export function pipeline() {
   function open(i: number, at = -LEAD) {
     run = i; t = at; goal = null; shown = ''; const R = RUNS[run]; names = R.code.map((c) => c.split(' ')[0].toLowerCase()); title.textContent = R.title;
     code.replaceChildren(...R.code.map((s, k) => { const li = document.createElement('li'); li.append(...marked(`[${k + 1}]`), ...marked(s)); return li; }));
-    for (const svg of svgs) { svg.querySelectorAll('[data-rv] .n').forEach((e, k) => { e.textContent = R.regs[k] ?? ''; e.parentElement!.classList.toggle('none', !R.regs[k]); }); svg.querySelectorAll('[data-mv]').forEach((e, k) => { e.classList.toggle('none', R.cycles[0].m[k] === undefined); e.querySelector('.n')!.textContent = svg.classList.contains('tall') ? `w${k}` : `word ${k}`; }); }
-    for (const b of tabs) { const k = +b.dataset.run!; b.setAttribute('aria-pressed', String(only ? k === run : k < 0)); b.classList.toggle('current', k === run); } pills.mark(tabs[only ? run + 1 : 0]); pills.trail(only ? null : tabs[run + 1]);
+    for (const svg of svgs) { svg.querySelectorAll('[data-rv] .n').forEach((e, k) => { e.textContent = R.regs[k] ?? ''; e.parentElement!.classList.toggle('none', !R.regs[k]); }); svg.querySelectorAll('[data-mv]').forEach((e, k) => { e.classList.toggle('none', R.cycles[0].m[k] === undefined); e.querySelector('.n')!.textContent = svg.classList[0].startsWith('tall') ? `w${k}` : `word ${k}`; }); }
+    chart(); for (const b of tabs) { const k = +b.dataset.run!; b.setAttribute('aria-pressed', String(only ? k === run : k < 0)); b.classList.toggle('current', k === run); } pills.mark(tabs[only ? run + 1 : 0]); pills.trail(only ? null : tabs[run + 1]);
   }
+
+  // ---- the timing chart: a row for each instruction, a column for each cycle. A column is one button
+  const time = $<HTMLElement>('.time'), STAGE = ['IF', 'ID', 'EX', 'MEM', 'WB']; let cols: HTMLButtonElement[] = [], cells: [HTMLElement, number][] = [];
+  function chart() {
+    const R = RUNS[run], grid = document.createElement('div'), put = <T extends HTMLElement>(e: T, c: string, row: string, col: string) => { e.className = c; e.style.gridArea = `${row}/${col}`; e.style.gridRowEnd ||= 'auto'; grid.append(e); return e; }, el = (n: string) => document.createElement(n);
+    grid.className = 'grid'; grid.style.setProperty('--n', String(R.cycles.length)); put(el('span'), 'corner', '1', '1').textContent = 'Cycle'; cells = [];
+    cols = R.cycles.map((c, k) => { const b = document.createElement('button'), n = el('span'); b.type = 'button'; n.textContent = String(k + 1); b.append(n); b.onclick = () => to(k); b.setAttribute('aria-label', `Cycle ${k + 1}: ` + (c.s.map((q, z) => q > 0 ? `${names[q - 1]} ${q} in ${STAGE[z]}${c.x?.includes(q) ? ', dropped' : c.h?.includes(z) ? ', stalled' : ''}` : '').filter(Boolean).join('; ') || 'empty')); put(b, 'at', '1', String(k + 2)); b.style.gridRowEnd = '-1'; return b; });
+    R.code.forEach((s, k) => { const e = put(el('span'), 'row', String(k + 2), '1'), m = el('span'), rest = el('span'), w = s.split(' '); m.textContent = w[0]; rest.className = 'rest'; rest.append(...marked(w.length > 1 ? '\u00a0' + w.slice(1).join(' ') : '')); e.append(...marked(`[${k + 1}]`), m, rest); });
+    R.cycles.forEach((c, k) => {
+      c.s.forEach((q, z) => { if (q <= 0) return; const e = put(el('b'), `s${c.x?.includes(q) ? ' lost' : c.h?.includes(z) ? ' wait' : ''}`, String(q + 1), String(k + 2)); e.textContent = STAGE[z]; e.style.setProperty('--c', COLOURS[q - 1]); e.setAttribute('aria-hidden', 'true'); cells.push([e, k]); });
+      for (const [w, z] of [['ex', 3], ['mem', 4]] as const) if (c.w[w]) { const e = put(el('i'), `way ${w}`, String(c.s[z] + 1), String(k + 2)); e.style.gridRowEnd = String(c.s[2] + 2); e.style.setProperty('--c', COLOURS[c.s[z] - 1]); cells.push([e, k]); }
+    });
+    time.replaceChildren(grid); time.scrollLeft = 0;
+  }
+  /** What has happened so far is in the chart. Where it is wider than its box, the box follows, unless someone is moving it. */
+  function follow(i: number, k: number) {
+    for (const [e, q] of cells) e.classList.toggle('on', q <= i); cols.forEach((b, q) => { b.tabIndex = q === k ? 0 : -1; if (q === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+    const b = cols[k], first = cols[0].offsetLeft, room = time.clientWidth - first; if (time.scrollWidth > time.clientWidth + 1 && performance.now() > busy) time.scrollTo({ left: Math.max(0, b.offsetLeft - first - (room - b.offsetWidth) * .6), behavior: calm.matches || !seen ? 'auto' : 'smooth' });
+  }
+  for (const e of ['pointerdown', 'touchstart', 'wheel']) time.addEventListener(e, () => { busy = performance.now() + 4000; }, { passive: true });
+  function to(k: number) { release(); playing = false; if (calm.matches) t = k + REST; else { goal = k + REST; hurry = true; } shown = ''; wake(); }
+  time.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1, Home: -99, End: 99 }[e.key]; if (!d || e.altKey || e.ctrlKey || e.metaKey) return; e.preventDefault(); busy = 0; const k = Math.max(0, Math.min(N() - 1, cols.indexOf(document.activeElement as HTMLButtonElement) + d)); to(k); cols[k].tabIndex = 0; cols[k].focus({ preventScroll: true }); });
 
   /** The words and numbers. They change once per cycle, or when something is pressed. */
   function words() {
@@ -31,11 +53,12 @@ export function pipeline() {
     for (const svg of svgs) {
       svg.querySelectorAll('[data-rv]').forEach((e, q) => { put(e.querySelector('.v')!, regs[q] || (R.regs[q] ? '–' : '')); e.classList.toggle('on', live && k > 0 && regs[q] !== R.cycles[k - 1].r[q]); });
       svg.querySelectorAll('[data-mv]').forEach((e, q) => { const v = (i < 0 ? R.cycles[0] : c).m[q]; put(e.querySelector('.v')!, v === undefined ? '' : String(v)); e.classList.toggle('on', live && k > 0 && v !== R.cycles[k - 1].m[q]); });
-      put(svg.querySelector('[data-acc]')!, R.id === 'mac' ? String(acc) : ''); put(svg.querySelector('[data-op]')!, live ? c.o ?? '' : '');
+      put(svg.querySelector('[data-acc]')!, R.id === 'mac' ? String(acc) : ''); put(svg.querySelector('[data-op]')!, live ? svg.classList[0].startsWith('tall') ? (c.o ?? '').replace(' half', '') : c.o ?? '' : '');
+      svg.querySelectorAll<SVGElement>('[data-d]').forEach((e) => { const v = c.d[e.dataset.d as keyof typeof c.d]; put(e, v === undefined || !live ? '' : e.dataset.d === 'p' ? `product ${v}` : String(v)); });
       svg.querySelectorAll<SVGElement>('[data-l]').forEach((e) => { e.dataset.t ??= e.textContent!; const w = e.dataset.l as Wire, v = live ? c.w[w] : undefined; e.classList.toggle('on', v !== undefined); if (!e.hasAttribute('transform')) put(e, v === undefined ? e.dataset.t : w === 'pc' ? `branch target: ${R.code[+v.match(/\d/)![0] - 1]}` : e.dataset.t ? `${e.dataset.t}: ${v}` : v); });
       svg.querySelectorAll<SVGElement>('[data-b]').forEach((e) => { e.classList.toggle('asked', e.dataset.b === asked); e.setAttribute('aria-label', c.b[e.dataset.b as Block].replace(/[[\]]/g, '')); });
     }
-    [...code.children].forEach((li, q) => { const been = R.cycles.slice(0, k + 1).some((x) => x.s.includes(q + 1)), here = live && c.s.includes(q + 1), lost = R.cycles.slice(0, i < n ? k : n).some((x) => x.x?.includes(q + 1)); li.classList.toggle('in', here && !lost); li.classList.toggle('gone', been && lost); });
+    follow(i, k); [...code.children].forEach((li, q) => { const been = R.cycles.slice(0, k + 1).some((x) => x.s.includes(q + 1)), here = live && c.s.includes(q + 1), lost = R.cycles.slice(0, i < n ? k : n).some((x) => x.x?.includes(q + 1)); li.classList.toggle('in', here && !lost); li.classList.toggle('gone', been && lost); });
   }
   function paint() {
     words(); const was = scene; scene = scenes.find((s) => s.resize()) ?? null; if (!scene) return; if (scene !== was) canvas.style.aspectRatio = '';
@@ -45,7 +68,7 @@ export function pipeline() {
   const rest = () => { const i = Math.floor(t), u = t - i; return i < 0 ? REST : i >= N() ? t : u <= REST ? i + REST : u < .8 || i === N() - 1 ? t : i + 1 + REST; };
   function tick(now: number) {
     frame = 0; const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
-    if (goal !== null) { const v = dt / Math.min(pace, .9) * Math.max(1, Math.abs(goal - t) * 1.6); t = goal > t ? Math.min(goal, t + v) : Math.max(goal, t - v); if (t === goal) goal = null; }
+    if (goal !== null) { const far = Math.abs(goal - t), v = hurry ? dt * Math.max(2.5, far * 6) : dt / Math.min(pace, .9) * Math.max(1, far * 1.6); t = goal > t ? Math.min(goal, t + v) : Math.max(goal, t - v); if (t === goal) goal = null; }
     else if (!still()) { t += dt / pace; if (t >= N() + TAIL) open(only ? run : (run + 1) % RUNS.length); }
     paint(); go();
   }
@@ -53,7 +76,7 @@ export function pipeline() {
   function go() { if (!frame && seen && (goal !== null || !still())) frame = requestAnimationFrame(tick); }
   function wake() { if (!frame) last = performance.now(); paint(); go(); }
   function halt() { if (calm.matches) t = cycle() + REST; else goal = rest(); }
-  const release = () => { asked = null; held = false; };
+  const release = () => { asked = null; held = false; hurry = false; };
   function by(d: number) {
     release(); const moving = playing; playing = false; let k = Math.floor(goal ?? t) + d; if (moving && d > 0 && t < Math.floor(t) + REST) k = Math.floor(t);
     if (k >= N()) { open(only ? run : (run + 1) % RUNS.length); k = 0; } k = Math.max(0, k); if (calm.matches) t = k + REST; else goal = k + REST; wake();
@@ -61,8 +84,9 @@ export function pipeline() {
   const choose = (i: number) => { only = i >= 0; release(); if (i >= 0 || calm.matches) open(Math.max(0, i), calm.matches ? REST : -LEAD); else open(run, t); if (!calm.matches) playing = true; wake(); };
   function ask(b: Block | null, keep = false) { if (b === asked && keep === held) return; const first = asked === null; asked = b; held = keep && b !== null; if (b && first && playing) halt(); else if (!b && playing) goal = null; shown = ''; wake(); }
 
-  for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); b.onclick = () => choose(i); pick.append(b); tabs.push(b); }
+  for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); b.onclick = () => choose(i); pick.insertBefore(b, level); tabs.push(b); }
   const pills = glide(pick, tabs);
+  for (const b of level.querySelectorAll('button')) b.onclick = () => { more = b.dataset.level === '1'; fig.classList.toggle('detailed', more); for (const o of level.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b)); if (!more && asked === 'hz') release(); shown = ''; wake(); };
   play.onclick = () => { const on = asked !== null || !playing; release(); playing = on; if (on) goal = null; else halt(); shown = ''; wake(); };
   prev.onclick = () => by(-1); next.onclick = () => by(1);
   for (const s of speeds) s.onclick = () => { pace = +s.dataset.pace!; release(); playing = true; goal = null; shown = ''; wake(); };
@@ -82,6 +106,7 @@ export function pipeline() {
   still0(); calm.addEventListener('change', () => { still0(); wake(); }); open(0, calm.matches ? REST : -LEAD); paint(); document.fonts?.ready.then(() => { scenes.forEach((s) => s.fresh()); paint(); });
   new ResizeObserver(() => { if (seen) wake(); else paint(); }).observe(canvas.parentElement!);
   // out of sight it stops, and goes on from there
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) wake(); else { cancelAnimationFrame(frame); frame = 0; } }).observe(canvas.parentElement!);
+  const inView = new Set<Element>(), eye = new IntersectionObserver((L) => { for (const e of L) if (e.isIntersecting) inView.add(e.target); else inView.delete(e.target); const was = seen; seen = inView.size > 0; if (seen && !was) wake(); else if (!seen) { cancelAnimationFrame(frame); frame = 0; } });
+  eye.observe(canvas.parentElement!); eye.observe(time);
   if (import.meta.env.DEV) Object.assign(window, { player: { get at() { return { run, t, playing, asked, goal, running: frame !== 0, only }; }, get seen() { return scene!.seen; }, get scene() { return scene!; }, set(r: number, v: number) { playing = false; release(); if (r !== run) open(r); goal = null; t = v; paint(); } } });
 }

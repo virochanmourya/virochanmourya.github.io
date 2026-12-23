@@ -14,10 +14,10 @@ export const REST = .58;
 const clamp = (v: number) => Math.max(0, Math.min(1, v)), up = (u: number, a: number, b: number) => { const k = clamp((u - a) / (b - a)); return k * k * (3 - 2 * k); };
 const STAGES: Block[] = ['if', 'id', 'ex', 'mem', 'wb'];
 
-/** The blocks that work in a cycle. Stages: an instruction of the program is in them. The others: one of their wires is in use, or the MAC unit calculates. */
+/** The blocks that work in a cycle. Stages: an instruction of the program is in them. The others: one of their wires is in use, or the MAC unit calculates, or something is stalled, dropped or forwarded. */
 export function working(c: Cycle): Block[] {
   const w = c.w, on = STAGES.filter((_, i) => c.s[i] > 0);
-  if (w.if) on.push('im'); if (w.rr || w.wb) on.push('rf'); if (c.o) on.push('mac'); if (w.st || w.ld || w.mb || w.md) on.push('tcm'); return on;
+  if (w.if) on.push('im'); if (w.rr || w.wb) on.push('rf'); if (c.o) on.push('mac'); if (w.st || w.ld || w.mb || w.md) on.push('tcm'); if (c.d.hz) on.push('hz'); return on;
 }
 
 export class Scene {
@@ -82,7 +82,7 @@ export class Scene {
     // ---- blocks at work. Where the next cycle works too, the light does not go out in between
     const now = working(c), was = before ? working(before) : [], next = after ? working(after) : [];
     for (const b of now) {
-      const q = this.blocks.get(b)!, rise = up(u, 0, .22), fall = 1 - up(u, .82, 1), a = Math.min(was.includes(b) ? .62 + .38 * rise : rise, next.includes(b) ? .62 + .38 * fall : fall); let more = 0;
+      const q = this.blocks.get(b); if (!q) continue; const rise = up(u, 0, .22), fall = 1 - up(u, .82, 1), a = Math.min(was.includes(b) ? .62 + .38 * rise : rise, next.includes(b) ? .62 + .38 * fall : fall); let more = 0;
       if (b === 'ex' && (c.w.ex || c.w.mem)) more = Math.exp(-(((u - .56) / .1) ** 2)); this.put(q.glow, q.x + q.w / 2, q.y + q.h / 2, a * .85 + more * .6); if (more > .2) this.put(q.glow, q.x + q.w / 2, q.y + q.h / 2, more * .7); this.seen.blocks.push(b);
     }
     // ---- wires in use, and the streak of data along each
