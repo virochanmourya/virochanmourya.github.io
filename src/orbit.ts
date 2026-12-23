@@ -1,10 +1,11 @@
 // Turning a model by hand, in every direction and without an end: a turn around the chip's upright axis, and a tilt that runs
 // past the top and the bottom like any other angle. It is kept apart from the planned view, so it can always go back to it.
 import { clamp, mix, smooth, type Camera } from './camera';
-import type { World } from './world';
 
 const FULL = 2 * Math.PI, SPEED = .0062;                    // radians per CSS pixel
-interface Page { world: World; still: () => boolean; frame: () => { w: number; h: number }; fade: () => void; changed: () => void }
+/** What is being turned: the chip and its cells, or the circuit board. */
+export interface Turned { cam: Camera; busy: boolean; follow: (rate?: number) => void; wake: () => void }
+interface Page { world: Turned; still: () => boolean; frame: () => { w: number; h: number }; fade: () => void; changed: () => void }
 
 export function turned({ world, still, frame, fade, changed }: Page) {
   const at = { turn: 0, tilt: 0, x: 0, y: 0 }, spin = { turn: 0, tilt: 0 };
