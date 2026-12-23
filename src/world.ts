@@ -47,6 +47,8 @@ export class World {
   private last = 0; private late = 0; private size = { w: 1, h: 1, dpr: 1 };
   /** Something the page moves by itself is under way: keep drawing. */
   busy = false;
+  /** On the way between sections: too fast for soft shadows to be seen, so they rest until the landing. */
+  rush = false;
   /** Kinds of picture that go without soft shadows while moving. They fade back in at rest. */
   readonly lean = { far: false, apart: false, near: false, both: false, cells: false };
   private rich = 1;
@@ -143,7 +145,7 @@ export class World {
     // frames late for a while: go without soft shadows while moving. The resolution never drops.
     if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.lean[this.kind] = true; } }
     this.kind = s && s.alpha > 0 ? (v.dim > .002 ? 'both' : 'cells') : v.stats.near > 0 ? 'near' : this.cam.gap > 0 ? 'apart' : 'far';
-    const soft = moving && this.lean[this.kind] ? 0 : 1; this.rich = still ? 1 : clamp(this.rich + Math.sign(soft - this.rich) * dt * (soft ? 4 : 9)); v.rich = this.rich; if (s) s.rich = this.rich; const settling = !moving && this.rich < 1;
+    const soft = this.rush || moving && this.lean[this.kind] ? 0 : 1; this.rich = still ? 1 : clamp(this.rich + Math.sign(soft - this.rich) * dt * (soft ? 4 : 9)); v.rich = this.rich; if (s) s.rich = this.rich; const settling = !moving && this.rich < 1;
     v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();
     if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr, !moving && !more && !settling && this.size.dpr < 1.5, this.kind === 'both');
     this.drawn?.();

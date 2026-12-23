@@ -63,7 +63,8 @@ function start() {
   const front = () => Math.cos(world.cam.tilt) > .12, upstanding = () => Math.cos(world.cam.tilt) > -.05 && Math.sin(world.cam.tilt) > .3;
   flight.view = (at) => scrollCam(at, ramp(through(at), .14, .56));
   // a link was pressed: whatever was open closes, and from here the camera keeps up with the page
-  flight.begin = () => { if (mode !== 'scroll') leave(true); orbit.release(); clockOff(); world.stopAssembly(); if (asleep) world.jump(); };
+  flight.end = () => { world.rush = false; world.wake(); };
+  flight.begin = () => { world.rush = true; if (mode !== 'scroll') leave(true); orbit.release(); clockOff(); world.stopAssembly(); if (asleep) world.jump(); };
   flight.moved = () => { scrolled(); world.follow(28); };
   let asleep = false;
 

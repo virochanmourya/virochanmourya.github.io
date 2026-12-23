@@ -156,7 +156,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 20px;align-items:center;justify-content:space-between}.acts button:not(.line){padding:12px 0}.acts .line{margin:0;padding:9px 14px}
   .topbar{padding:10px 16px;gap:8px 12px;background:#000c}.exploring .hint{left:20px;right:20px;transform:none;bottom:auto;top:76px}.topbar .name{display:none}.topbar nav{gap:12px;font-size:13.5px}.zoom button{width:40px;height:40px}.topbar .pad{padding:9px 14px}
   .scale{right:20px;bottom:auto;top:auto;font-size:13px}.at-die .scale,.exploring .scale{bottom:calc(100lvh - 100svh + 244px)}.at-cells .scale{bottom:calc(100lvh - 100svh + 130px)}.at-open.flown .scale{bottom:auto;top:46%}
-  :is(.at-die,.at-cells):not(.exploring) .hint{right:20px;left:auto;margin:0}.at-die .hint{bottom:calc(100lvh - 100svh + 290px)}.at-cells .hint{bottom:calc(100lvh - 100svh + 162px)}
+  :is(.at-die,.at-cells):not(.exploring) .hint{right:20px;left:auto;margin:0}.at-die:not(.exploring) .stage .hint{bottom:calc(100lvh - 100svh + 290px)}.at-cells:not(.exploring) .stage .hint{bottom:calc(100lvh - 100svh + 162px)}
   .stack-ui.turned .names{opacity:1;visibility:visible}.hold{right:auto;left:20px}.at-die .hold,.exploring .hold{bottom:calc(100lvh - 100svh + 246px)}.at-cells .hold{bottom:calc(100lvh - 100svh + 118px)}#how{right:auto;left:0}
   .names{inset:auto 0 0 0;pointer-events:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px;padding:10px 20px max(14px,calc(100lvh - 100svh + 12px));background:#000c;touch-action:pan-y;direction:ltr}
   .names li{position:static;transform:none!important}.names button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;padding:9px 0 0;min-height:46px;width:100%;font-size:13px;line-height:1.35}.names button::before,.names button small{display:none}.names i{display:block;flex:none;width:100%;height:8px;background:var(--c)}
@@ -179,6 +179,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .col{width:35vw;gap:10px;padding-block:8px}.intro p{font-size:13.5px;line-height:1.4;margin-top:5px}.intro .small{font-size:12.5px}.numbers table{font-size:12.5px}.numbers caption{padding-bottom:3px;font-size:12px}.numbers :is(th,td){padding:3px 0}.numbers th{padding-right:8px}
   .panel{width:222px;gap:6px;font-size:13px;padding:8px 14px;margin-right:-10px}.layers{grid-template-columns:auto auto;gap:0 14px}.layers button{padding:4px 0;gap:8px;white-space:nowrap;min-height:28px}.layers i{width:16px}.slide{gap:0}.acts{gap:0}.acts button:not(.line){padding:6px 0}.acts .line{margin-top:2px;padding:7px 10px}
   .names button{padding-block:5px;min-height:30px}.names button small{display:none}.names button::before{top:50%;width:24px}.names button{padding-left:32px;font-size:14px}
+  .exploring .hint{top:58px;bottom:auto}
   .exploring .panel{top:auto;bottom:6px;transform:none;gap:3px}.exploring .topbar{background:none}.at-die .scale,.exploring .scale{opacity:0}.place{bottom:24px;width:41vw}.place p{font-size:14px;line-height:1.4}.place .row{margin-top:8px}.at-open.flown .who nav,.at-open.flown .who .line{display:none}.topbar{padding-block:6px}.say{bottom:5%;left:54%}.say small{font-size:13px;max-width:32vw}
 }
 /* very large screens */
