@@ -45,14 +45,14 @@ export class World {
   /** Frame times while moving, ms. For the measurements. */
   readonly times: number[] = [];
   private last = 0; private late = 0; private size = { w: 1, h: 1, dpr: 1 };
-  /** Resolution while moving, for each kind of picture. A desktop always draws at full size. A phone may go down to 85 percent, which its dense screen hides. */
-  readonly scale = { far: 1, apart: 1, near: 1, both: 1, cells: 1 };
+  /** Resolution, as a part of the full one. A desktop always stays at 1. A phone that runs late steps down to 85 percent at most, while things move, and stays there: so it never changes back and forth. */
+  scale = 1;
   private readonly floor = matchMedia('(pointer:coarse)').matches ? .85 : 1;
   /** Kinds of picture that go without soft shadows while moving. They fade back in at rest. */
   readonly lean = { far: false, apart: false, near: false, both: false, cells: false };
   private rich = 1;
   private readonly small: boolean;
-  private hidden = false; private kind: keyof World['scale'] = 'far';
+  private hidden = false; private kind: keyof World['lean'] = 'far';
 
   constructor(canvas: HTMLCanvasElement, base: string, small: boolean) {
     this.die = new DieViewer(canvas, `${base}data/die.bin`, small ? 2048 : 4096);
@@ -72,7 +72,7 @@ export class World {
 
   resize(w: number, h: number) {
     this.size = { w, h, dpr: Math.min(devicePixelRatio || 1, 2) };
-    const px = w * h * this.size.dpr ** 2; if (this.small) for (const [k, m] of [['far', 1.6e6], ['apart', 1.3e6], ['near', 1e6], ['both', .68e6], ['cells', 1.5e6]] as const) { this.scale[k] = clamp(Math.sqrt(m / px), this.floor, 1); this.lean[k] = px > m; }
+    const px = w * h * this.size.dpr ** 2; if (this.small) for (const [k, m] of [['far', 1.6e6], ['apart', 1.3e6], ['near', 1e6], ['both', .68e6], ['cells', 1.5e6]] as const) this.lean[k] = px > m;
     this.die.resize(w, h, this.size.dpr); this.lens.r = Math.round(clamp(Math.min(w, h) * .17, 84, 168)); this.wake(); }
   wake() { if (!this.running && !this.hidden) { this.running = true; this.last = performance.now(); requestAnimationFrame(this.tick); } }
   /** Off screen: stop drawing. */
@@ -140,9 +140,9 @@ export class World {
       GROUPS.forEach((_, i) => { this.fades[i] = near(this.fades[i], c.only < 0 || c.only === i ? 1 : .07, kk(10), .004); }); s.fade.set(this.fades);
     }
     // frames late for a while: first without soft shadows, then, only on a phone, a little smaller
-    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; if (!this.lean[this.kind]) this.lean[this.kind] = true; else this.scale[this.kind] = Math.max(this.floor, this.scale[this.kind] * .93); } }
+    if (v.ready && moving && raw < 200) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; if (!this.lean[this.kind]) this.lean[this.kind] = true; else this.scale = Math.max(this.floor, this.scale * .92); } }
     this.kind = s && s.alpha > 0 ? (v.dim > .002 ? 'both' : 'cells') : v.stats.near > 0 ? 'near' : this.cam.gap > 0 ? 'apart' : 'far';
-    const q = moving ? this.scale[this.kind] : 1; if (q !== v.quality) { v.quality = q; v.resize(); }
+    const q = this.scale; if (q !== v.quality) { v.quality = q; v.resize(); }
     const soft = moving && this.lean[this.kind] ? 0 : 1; this.rich = still ? 1 : clamp(this.rich + Math.sign(soft - this.rich) * dt * (soft ? 4 : 9)); v.rich = this.rich; if (s) s.rich = this.rich; const settling = !moving && this.rich < 1;
     v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();
     if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr * v.quality, !moving && !more && !settling && this.size.dpr < 1.5, this.kind === 'both');
