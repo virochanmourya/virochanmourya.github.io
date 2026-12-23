@@ -130,15 +130,15 @@
     <h2 id="grid-h">Grid fault isolator ASIC</h2>
     <div class="cols">
       <div>
-        <p>When a wire faults on a street's power line, the protection at the transformer cuts the whole line, and a crew looks for the fault pole by pole. I built a node for each pole instead. The nodes talk by radio, and 36 ms after detecting a fault they have decided which pole opens. Only the two poles beside the fault cut the power, so the line stays on up to the fault.</p>
-        <p>The node is written in SystemVerilog. It ran on two FPGA boards with my metering PCB, at 12 V AC on a bench. Then I took the same logic from RTL to a signed-off GDSII on GF180MCU with LibreLane. The chip is signed off, not fabricated.</p>
+        <p>When a wire faults on a street's power line, the protection at the transformer cuts the whole line, and a crew looks for the fault pole by pole. I built a node for each pole instead. The nodes talk by radio, and 36&nbsp;ms after detecting a fault they have decided which pole opens. Only the two poles beside the fault cut the power, so the line stays on up to the fault.</p>
+        <p>The node is written in SystemVerilog. It ran on two FPGA boards with my metering PCB, at 12&nbsp;V AC on a bench. Then I took the same logic from RTL to a signed-off GDSII on GF180MCU with LibreLane. The chip is signed off, not fabricated.</p>
         <p>In a two-hour radio test, 0 of 28,200 protection frames were lost each way, with the antennas about 60 cm apart.</p>
         <p class="links"><a href="https://github.com/virochanmourya/grid-fault-isolator-asic">Code and reports on GitHub</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/demo/">Grid simulator</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/pcb3d/">The board in 3D</a><a href="https://virochanmourya.github.io/grid-fault-isolator-asic/chip3d/">Concept package in 3D</a></p>
         <p class="small">Began as a final-year group project. The RTL, FPGA bring-up, physical design, PCB and documentation are my work. Thanks to Vineeth H M for his help with the hardware.</p>
       </div>
       <figure class="photo">
-        <img src="/img/board-800.webp" srcset="/img/board-800.webp 800w, /img/board-1600.webp 1600w" sizes="(max-width:899px) 92vw, 52vw" width="1600" height="1067" loading="lazy" decoding="async" alt="My circuit board from above: a fuse, a relay and green screw terminals on the left, measuring parts in the middle, a small controller board and a LoRa radio module on the right.">
-        <figcaption>The board I designed and tested, at 12 V AC on the bench.</figcaption>
+        <img src="/img/pcb-800.webp" srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on a dark table: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right.">
+        <figcaption>My metering PCB, 3D render from the design files. Tested at 12&nbsp;V AC on the bench. <a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/assets/pcb_photos.webp">See the real board</a></figcaption>
       </figure>
     </div>
     <article class="story" aria-labelledby="story-h">
