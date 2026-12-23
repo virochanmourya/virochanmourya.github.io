@@ -101,12 +101,17 @@ function start() {
     if (was && still()) { stage.classList.add('fading'); setTimeout(() => { world.jump(); stage.classList.remove('fading'); }, 170); }
     isolate(-1); tip(null); hintFor(s); help(false); tellTurn(); chrome();
   };
+  // ---- the words change hands: what is there goes first, then the new ones come in, while the camera is still on its way. Both ways, and however fast it is clicked
+  const OUT = 170, card = $('.place'); let turnOver = 0, telling = false;
+  function tellPlace(write: (() => void) | null) {
+    if (!write && !telling) return; telling = !!write; clearTimeout(turnOver); card.classList.remove('on'); if (write) root.classList.add('telling');
+    turnOver = window.setTimeout(() => { if (write) { write(); card.hidden = false; void card.offsetWidth; card.classList.add('on'); } else { card.hidden = true; root.classList.remove('telling'); } }, OUT);
+  }
   /** Which controls are up. */
   function chrome() {
     const exploring = mode === 'explore', panel = exploring || mode === 'scroll' && scene === 'die';
     $('#panel').hidden = !panel; $('.topbar').hidden = !exploring; $('.stack-ui').hidden = !(scene === 'cells' && world.stack && mode !== 'explore');
-    if (mode !== 'scroll' || scene !== 'die') results(false); root.classList.toggle('exploring', exploring); root.classList.toggle('flown', mode === 'flown'); $('.place').hidden = mode !== 'flown' && !(exploring && here);
-    if (exploring) $('.place').hidden = true;
+    if (mode !== 'scroll' || scene !== 'die') results(false); root.classList.toggle('exploring', exploring); root.classList.toggle('flown', mode === 'flown'); if (mode !== 'flown') tellPlace(null);
     const names = panel + '' + mode + scene; if (names !== shown) { shown = names; syncPanel(); }
   }
   // ---- on a phone the sign-off results are a sheet over the controls, and the chip moves up above it. Elsewhere the table stands beside the chip
@@ -158,7 +163,7 @@ function start() {
     // the light comes along, until the pointer takes it over
     hoverAt.on = false; world.light = cam.scale < 3 ? { x: cam.x / 1000.5 - 1 - .05, y: cam.y / 1000.5 - 1 + .08, z: p.off ? 1 : .7 } : { x: -.15, y: .2, z: .85 }; world.ring = !!p.off;
     user = cam; world.fly(); go(); look.gap = mode === 'explore' ? 0 : look.gap; if (mode === 'explore') { look.tilt = cam.tilt; look.turn = cam.turn; }
-    $('.place h2').textContent = title; $('.place p').textContent = text; const row = $('.place .row'); row.replaceChildren();
+    const row = document.createElement('div'); row.className = 'row';
     const button = (t: string, f: () => void, c = '') => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.onclick = f; row.append(b); return b; };
     button('Back', () => leave(), 'pad');
     button('Look around here', () => explore(true));
@@ -166,7 +171,7 @@ function start() {
       const lids = document.createElement('div'); lids.className = 'lids'; lids.setAttribute('role', 'group'); lids.setAttribute('aria-label', 'Metals over the pads'); row.append(lids);
       for (const id of p.off) { const b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i>${SWITCHES.find((s) => s.id === id)!.name}`; b.style.setProperty('--c', COLORS[id]); b.setAttribute('aria-pressed', 'false'); b.onclick = () => { world.setLayer(id, !world.hasLayer(id)); b.setAttribute('aria-pressed', String(world.hasLayer(id))); syncPanel(); }; lids.append(b); }
     }
-    hush(); tip(null); chrome();
+    hush(); tip(null); chrome(); if (mode === 'flown') tellPlace(() => { $('.place h2').textContent = title; $('.place p').textContent = text; $('.place .row').replaceWith(row); });
   };
   const go = () => { if (still()) { stage.classList.add('fading'); setTimeout(() => { world.jump(); stage.classList.remove('fading'); }, 170); } };
   const leave = (scrolling = false) => {
@@ -435,7 +440,7 @@ const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight,
   };
   Object.assign(world.light, LIGHT); Object.assign(world.die.light, LIGHT);
   new ResizeObserver(measure).observe(stage); reduced.addEventListener('change', measure); syncPanel(); measure();
-  if (import.meta.env.DEV) Object.assign(window, { world, page: { flyTo, explore, leave, place, isolate, pull, look, orbit, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });
+  if (import.meta.env.DEV) Object.assign(window, { world, page: { PLACES, flyTo, explore, leave, place, isolate, pull, look, orbit, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });
 }
 start(); board(base); pipeline(); bars();
 export type { Box };

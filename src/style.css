@@ -69,9 +69,13 @@ h1{font-size:clamp(38px,6.1vw,104px);font-weight:560;font-stretch:128%;line-heig
 .who nav a:not(.pad):is(:hover,:focus-visible)::before{opacity:1}.who nav a:not(.pad):hover{text-decoration-color:#0000}
 .who .line{margin-top:16px}
 .cap{position:absolute;left:var(--edge);bottom:24px;font-size:15px;line-height:1.45;color:#d2d5d7;max-width:21em;text-wrap:balance}
-.cap{transition:opacity .2s}html:not(.at-open,.flat) .cap{opacity:0}.flown .cap,.exploring .scenes{opacity:0;visibility:hidden}
+html:not(.at-open,.flat) .cap{opacity:0}.exploring .scenes{opacity:0;visibility:hidden}
 /* while a part is open, its description is the only text of the scene */
-.flown .scenes section,.flown:not(.at-open) .open{opacity:0;visibility:hidden}
+.telling:not(.at-open) .open{opacity:0;visibility:hidden}
+/* out in .17 s, a little to the left. In again in .24 s, once the description has gone (main.ts, tellPlace) */
+#die .intro,.numbers,.cap{transition:opacity .24s ease-out,translate .24s cubic-bezier(.2,.7,.2,1),visibility 0s}
+.telling :is(#die .intro,.numbers,.cap){opacity:0;translate:-16px 0;visibility:hidden;transition:opacity .16s ease-in,translate .16s ease-in,visibility 0s .16s}
+.place{opacity:0;translate:16px 0;visibility:hidden;transition:opacity .16s ease-in,translate .16s ease-in,visibility 0s .16s}.place.on{opacity:1;translate:0 0;visibility:visible;transition:opacity .24s ease-out,translate .24s cubic-bezier(.2,.7,.2,1),visibility 0s}
 
 /* ---- things pinned to the model */
 .pins button{position:absolute;left:0;top:0;padding:9px 12px 9px 24px;font-size:15px;line-height:1.2;white-space:nowrap;color:#fff;opacity:0;transition:opacity .25s}
@@ -215,7 +219,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .hold{right:auto;left:calc(35vw + var(--edge) + 14px);bottom:calc(100lvh - 100svh + 10px);flex-direction:row-reverse;z-index:4}#how{right:auto;left:0}.saying .hold{opacity:0;visibility:hidden}:is(.at-die,.at-cells):not(.exploring) .hint{right:auto;left:calc(35vw + var(--edge) + 62px);bottom:calc(100lvh - 100svh + 8px)}.at-cells .scale{right:auto;left:calc(35vw + var(--edge) + 64px);bottom:calc(100lvh - 100svh + 16px)}.at-cells .bar{background:#0009}.at-cells .stage:has(.hint.on) .scale{opacity:0}
   .names button{padding-block:0;min-height:min(44px,11.4svh)}.names button small{display:none}.names button::before{top:50%;width:24px}.names button{padding-left:32px;font-size:14px}
   .exploring .hint{top:58px;bottom:auto}
-  .exploring .topbar{background:none}.at-die .scale,.exploring .scale{opacity:0}.place{bottom:24px;width:41vw}.place p{font-size:14px;line-height:1.4}.place .row{margin-top:8px}.at-open.flown .who nav,.at-open.flown .who .line{display:none}.topbar{padding-block:6px}.say{bottom:5%;left:54%}.say small{font-size:13px;max-width:32vw}
+  .exploring .topbar{background:none}.at-die .scale,.exploring .scale{opacity:0}.place{bottom:24px;width:41vw}.place p{font-size:14px;line-height:1.4}.place .row{margin-top:8px}.who :is(nav,.line){transition:opacity .2s}.at-open.telling .who :is(nav,.line){opacity:0;visibility:hidden}.topbar{padding-block:6px}.say{bottom:5%;left:54%}.say small{font-size:13px;max-width:32vw}
 }
 @media(pointer:coarse){
   #reset,#help,.back{overflow:visible}:is(#reset,#help,.back)::after{content:'';position:absolute;inset:-6px -5px}#reset,#help{position:relative}
