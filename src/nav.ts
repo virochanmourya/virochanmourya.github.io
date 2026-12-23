@@ -180,8 +180,15 @@ addEventListener('popstate', (e: PopStateEvent) => {
 });
 { const y = history.state?.y; if (y && performance.getEntriesByType('navigation').some((n) => (n as PerformanceNavigationTiming).type !== 'navigate')) { const go = () => scrollTo({ top: y, behavior: 'instant' }); go(); addEventListener('load', go, { once: true }); } }
 
+// ---- back to top: up after the first screen, and out of the way while something to press lies under it
+const up = document.querySelector<HTMLElement>('.up')!; let looked = 0;
+function clear() {
+  looked = 0; const r = up.getBoundingClientRect(), hit = [...main.querySelectorAll<Element>('a,button,[role=button],.chart,.model canvas')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right + 6 && q.right > r.left - 6 && q.top < r.bottom + 6 && q.bottom > r.top - 6; });
+  up.classList.toggle('yield', hit);
+}
 function place() {
+  root.classList.toggle('past', scrollY > innerHeight * .9); looked ||= requestAnimationFrame(clear);
   root.classList.toggle('at-work', main.getBoundingClientRect().top < 60);
   if (!flight.on) current(stops.filter((e) => scrollY >= goal(e) - innerHeight * .4 && (e.id !== 'contact' || e.getBoundingClientRect().top < innerHeight * .6 || scrollY + innerHeight > root.scrollHeight - 4)).at(-1)?.id ?? 'top');
 }
-addEventListener('scroll', place, { passive: true }); place();
+addEventListener('scroll', place, { passive: true }); addEventListener('resize', place, { passive: true }); place();
