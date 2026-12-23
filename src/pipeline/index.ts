@@ -1,50 +1,86 @@
-// Plays four recorded programs on the pipeline diagram, one clock cycle at a time. What is where comes from the RTL (runs.ts).
+// The processor at work: four recorded programs, one after the other, drawn cycle by cycle. What happens when comes from the RTL (runs.ts), how it looks is in scene.ts.
 import { gloss } from '../gloss';
-import { RUNS } from './runs';
+import { RUNS, type Block, type Wire } from './runs';
+import { COLOURS, REST, Scene } from './scene';
 
-const NS = 'http://www.w3.org/2000/svg', PACE = 2600, COLOURS = ['#7fb2ff', '#ffb454', '#8fdc7a', '#f08fc0', '#e9e07a'];
-// where a token stands in each stage, where it comes in and where it leaves; the MAC's row of 72 bits
-const LAYOUT = {
-  wide: { at: [[135, 80], [375, 80], [615, 80], [855, 80], [1095, 80]], from: [135, 40], to: [1095, 40], r: 12, bits: [383, 267.5, 176 / 72, 5] },
-  tall: { at: [[173, 19], [173, 77], [173, 143], [173, 209], [173, 267]], from: [173, 2], to: [173, 284], r: 10.5, bits: [260, 142, 80 / 72, 4] },
-} as const;
+/** A program begins a little before its first cycle and stays a little after its last. In cycles. */
+const LEAD = .45, TAIL = .75;
 
 export function pipeline() {
-  const fig = document.querySelector<HTMLElement>('.pipe')!, $ = <T extends Element>(s: string) => fig.querySelector<T>(s)!, pick = $<HTMLElement>('.pick'), code = $<HTMLElement>('.code'), step = $<HTMLElement>('.step'), count = $<HTMLElement>('.count'), prev = $<HTMLButtonElement>('.prev'), next = $<HTMLButtonElement>('.next'), play = $<HTMLButtonElement>('.play');
-  let run = 0, cycle = -1, timer = 0, playing = false;
-  const make = (n: string, a: Record<string, string | number>, to: Element) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, String(a[k])); to.append(e); return e; };
-  const views = (['wide', 'tall'] as const).map((k) => { const svg = $<SVGElement>(`.${k}`); return { ...LAYOUT[k], wires: [...svg.querySelectorAll<SVGElement>('[data-w]')], bitsAt: svg.querySelector('.bits')!, layer: svg.querySelector('.tokens')!, tokens: [] as SVGElement[], gaps: [] as SVGElement[], cells: [] as SVGElement[] }; });
+  const fig = document.querySelector<HTMLElement>('.pipe')!, $ = <T extends Element>(s: string) => fig.querySelector<T>(s)!, pick = $<HTMLElement>('.pick'), title = $<HTMLElement>('.title'), code = $<HTMLElement>('.code'), step = $<HTMLElement>('.step'), count = $<HTMLElement>('.count'), prev = $<HTMLButtonElement>('.prev'), next = $<HTMLButtonElement>('.next'), play = $<HTMLButtonElement>('.play'), canvas = $<HTMLCanvasElement>('canvas'), speeds = [...fig.querySelectorAll<HTMLButtonElement>('[data-pace]')];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'), svgs = [...fig.querySelectorAll<SVGSVGElement>('.chip > svg')]; let scenes: Scene[] = [], scene: Scene | null = null;
+  let run = 0, t = -LEAD, pace = .9, playing = !calm.matches, only = false, seen = false, frame = 0, last = 0, goal: number | null = null, asked: Block | null = null, held = false, shown = '', names: string[] = [];
+  const N = () => RUNS[run].cycles.length, cycle = () => Math.max(0, Math.min(N() - 1, Math.floor(t))), still = () => !playing || asked !== null;
 
-  function build() {
-    code.replaceChildren(...RUNS[run].code.map((t, i) => { const li = document.createElement('li'), n = document.createElement('i'); n.textContent = String(i + 1); n.style.background = COLOURS[i]; li.append(n, ...marked(t)); return li; }));
-    for (const v of views) {
-      v.layer.replaceChildren(); const put = (n: string, c: string, colour = '') => { const g = make('g', { class: c, opacity: 1 }, v.layer) as SVGElement; make('circle', { r: v.r, ...(colour && { fill: colour }) }, g); if (n) make('text', { y: 4.6 }, g).textContent = n; g.style.opacity = '0'; g.style.transform = `translate(${v.from[0]}px,${v.from[1]}px)`; return g; };
-      v.gaps = v.at.map((p) => { const g = put('', 'gap'); g.style.transform = `translate(${p[0]}px,${p[1]}px)`; return g; }); v.tokens = RUNS[run].code.map((_, i) => put(String(i + 1), 'token', COLOURS[i]));
-      v.bitsAt.replaceChildren(); v.cells = []; if (RUNS[run].id === 'mac') for (let b = 0; b < 8; b++) v.cells.push(make('rect', { x: v.bits[0] + (71 - b) * v.bits[2], y: v.bits[1], width: v.bits[2] * .8, height: v.bits[3], opacity: 0 }, v.bitsAt) as SVGElement);
-    }
-    for (const b of pick.children) b.setAttribute('aria-pressed', String(+(b as HTMLElement).dataset.run! === run));
-  }
   /** "[2]" becomes the small numbered dot of that instruction. */
-  function marked(t: string) { return t.split(/(\[\d\])/).filter(Boolean).map((p) => { if (!/^\[\d\]$/.test(p)) return document.createTextNode(p); const n = document.createElement('i'); n.textContent = p[1]; n.style.background = COLOURS[+p[1] - 1]; return n; }); }
-
-  function show() {
-    const R = RUNS[run], c = R.cycles[cycle], N = R.cycles.length; fig.classList.toggle('playing', !!c); prev.disabled = cycle <= 0; next.disabled = cycle >= N - 1; play.textContent = playing ? 'Pause' : cycle >= N - 1 ? 'Play again' : 'Play'; count.textContent = `Cycle ${Math.max(0, cycle + 1)} of ${N}`; step.setAttribute('aria-live', playing ? 'off' : 'polite');
-    if (!c) { for (const v of views) for (const w of v.wires) w.classList.remove('on'); return; } step.replaceChildren(...marked(c.t));
-    const on = new Set((c.w ?? '').split(' ')), by: Record<string, number> = { if: c.s[0], ex: c.s[3], mem: c.s[4], wb: c.s[4], ma: c.s[2], mb: c.s[2], md: c.s[2], mr: c.s[2], st: c.s[2], ld: c.s[3] };
-    for (const v of views) {
-      v.tokens.forEach((g, i) => { const s = c.s.indexOf(i + 1), came = R.cycles.slice(0, cycle).some((q) => q.s.includes(i + 1)), last = R.cycles.slice(0, cycle).reverse().find((q) => q.s.includes(i + 1))?.s.indexOf(i + 1) ?? -1, p = s >= 0 ? v.at[s] : !came ? v.from : last === 4 ? v.to : v.at[last]; g.style.opacity = s >= 0 ? '1' : '0'; g.style.transform = `translate(${p[0]}px,${p[1]}px)`; g.classList.toggle('held', s >= 0 && !!c.h?.includes(s)); });
-      v.gaps.forEach((g, i) => { g.style.opacity = c.s[i] < 0 ? '1' : '0'; }); v.cells.forEach((b, i) => b.setAttribute('opacity', String((c.a ?? 0) >> i & 1)));
-      for (const w of v.wires) { const k = w.dataset.w!; w.classList.toggle('on', on.has(k)); if (on.has(k) && by[k] > 0) w.style.setProperty('--by', COLOURS[by[k] - 1]); }
-    }
-    [...code.children].forEach((li, i) => { const seen = R.cycles.slice(0, cycle).some((q) => q.s.includes(i + 1)), here = c.s.includes(i + 1), done = R.cycles.slice(0, cycle + 1).some((q) => q.s[4] === i + 1); li.classList.toggle('in', here); li.classList.toggle('gone', seen && !here && !done); });
+  function marked(s: string) { return s.split(/(\[\d\])/).filter(Boolean).map((p) => { if (!/^\[\d\]$/.test(p)) return document.createTextNode(p); const n = document.createElement('i'); n.textContent = p[1]; n.style.background = COLOURS[+p[1] - 1]; return n; }); }
+  function open(i: number, at = -LEAD) {
+    run = i; t = at; goal = null; shown = ''; const R = RUNS[run]; names = R.code.map((c) => c.split(' ')[0].toLowerCase()); title.textContent = R.title;
+    code.replaceChildren(...R.code.map((s, k) => { const li = document.createElement('li'); li.append(...marked(`[${k + 1}]`), ...marked(s)); return li; }));
+    for (const svg of svgs) { svg.querySelectorAll('[data-rv] .n').forEach((e, k) => { e.textContent = R.regs[k] ?? ''; e.parentElement!.classList.toggle('none', !R.regs[k]); }); svg.querySelectorAll('[data-mv]').forEach((e, k) => { e.classList.toggle('none', R.cycles[0].m[k] === undefined); e.querySelector('.n')!.textContent = svg.classList.contains('tall') ? `w${k}` : `word ${k}`; }); }
+    for (const b of pick.children as Iterable<HTMLElement> & HTMLCollection) { const k = +b.dataset.run!; b.setAttribute('aria-pressed', String(only ? k === run : k < 0)); b.classList.toggle('current', k === run); }
   }
-  const halt = () => { clearTimeout(timer); playing = false; };
-  const tick = () => { if (cycle >= RUNS[run].cycles.length - 1) { halt(); show(); return; } cycle++; if (cycle >= RUNS[run].cycles.length - 1) playing = false; show(); if (playing) timer = window.setTimeout(tick, PACE); };
-  const by = (d: number) => { halt(); cycle = Math.min(RUNS[run].cycles.length - 1, Math.max(0, cycle + d)); show(); };
-  RUNS.forEach((r, i) => { const b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); t.textContent = r.name; b.append(t); gloss(t, b); b.onclick = () => { const go = playing; halt(); run = i; cycle = -1; build(); playing = go; if (go) tick(); else { cycle = 0; show(); } }; pick.append(b); });
-  play.onclick = () => { if (playing) { halt(); show(); return; } if (cycle >= RUNS[run].cycles.length - 1) { cycle = -1; build(); } playing = true; tick(); };
+
+  /** The words and numbers. They change once per cycle, or when something is pressed. */
+  function words() {
+    const R = RUNS[run], n = N(), i = Math.floor(t), k = cycle(), c = R.cycles[k], quick = !still() && pace < 2, id = [run, i, still(), asked, quick, goal !== null].join(); if (id === shown) return; shown = id;
+    play.textContent = playing ? 'Pause' : 'Play'; prev.disabled = k === 0; count.textContent = `Cycle ${k + 1} of ${n}`; step.setAttribute('aria-live', still() ? 'polite' : 'off'); fig.classList.toggle('asked', asked !== null);
+    step.replaceChildren(...marked(asked ? c.b[asked] : quick ? R.about : c.t)); for (const s of speeds) s.setAttribute('aria-pressed', String(+s.dataset.pace! === pace));
+    // registers and memory as the cycle begins; after the last cycle, with its own write
+    const live = i >= 0 && i < n, regs = i < 0 ? R.regs.map(() => '') : i < n ? c.r : c.r.map((v, q) => c.w.wb?.startsWith(R.regs[q] + ' = ') ? c.w.wb.split(' = ')[1] : v), acc = i < 0 ? 0 : c.a, put = (e: Element, v: string) => { if (e.textContent !== v) e.textContent = v; };
+    for (const svg of svgs) {
+      svg.querySelectorAll('[data-rv]').forEach((e, q) => { put(e.querySelector('.v')!, regs[q] || (R.regs[q] ? '–' : '')); e.classList.toggle('on', live && k > 0 && regs[q] !== R.cycles[k - 1].r[q]); });
+      svg.querySelectorAll('[data-mv]').forEach((e, q) => { const v = (i < 0 ? R.cycles[0] : c).m[q]; put(e.querySelector('.v')!, v === undefined ? '' : String(v)); e.classList.toggle('on', live && k > 0 && v !== R.cycles[k - 1].m[q]); });
+      put(svg.querySelector('[data-acc]')!, R.id === 'mac' ? String(acc) : ''); put(svg.querySelector('[data-op]')!, live ? c.o ?? '' : '');
+      svg.querySelectorAll<SVGElement>('[data-l]').forEach((e) => { e.dataset.t ??= e.textContent!; const w = e.dataset.l as Wire, v = live ? c.w[w] : undefined; e.classList.toggle('on', v !== undefined); if (!e.hasAttribute('transform')) put(e, v === undefined ? e.dataset.t : w === 'pc' ? `branch target: ${R.code[+v.match(/\d/)![0] - 1]}` : e.dataset.t ? `${e.dataset.t}: ${v}` : v); });
+      svg.querySelectorAll<SVGElement>('[data-b]').forEach((e) => { e.classList.toggle('asked', e.dataset.b === asked); e.setAttribute('aria-label', c.b[e.dataset.b as Block].replace(/[[\]]/g, '')); });
+    }
+    [...code.children].forEach((li, q) => { const been = R.cycles.slice(0, k + 1).some((x) => x.s.includes(q + 1)), here = live && c.s.includes(q + 1), lost = R.cycles.slice(0, i < n ? k : n).some((x) => x.x?.includes(q + 1)); li.classList.toggle('in', here && !lost); li.classList.toggle('gone', been && lost); });
+  }
+  function paint() {
+    words(); const was = scene; scene = scenes.find((s) => s.resize()) ?? null; if (!scene) return; if (scene !== was) canvas.style.aspectRatio = '';
+    canvas.style.opacity = String(calm.matches ? 1 : Math.min(1, (t + LEAD) / .3, (N() + TAIL - t) / .3)); scene.draw(RUNS[run], t, names);
+  }
+  /** Where a pause comes to rest: a moment of the cycle when all that it does can be seen. */
+  const rest = () => { const i = Math.floor(t), u = t - i; return i < 0 ? REST : i >= N() ? t : u <= REST ? i + REST : u < .8 || i === N() - 1 ? t : i + 1 + REST; };
+  function tick(now: number) {
+    frame = 0; const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+    if (goal !== null) { const v = dt / Math.min(pace, .9) * Math.max(1, Math.abs(goal - t) * 1.6); t = goal > t ? Math.min(goal, t + v) : Math.max(goal, t - v); if (t === goal) goal = null; }
+    else if (!still()) { t += dt / pace; if (t >= N() + TAIL) open(only ? run : (run + 1) % RUNS.length); }
+    paint(); go();
+  }
+  /** Asks for the next picture, while there is something to move and it is in view. */
+  function go() { if (!frame && seen && (goal !== null || !still())) frame = requestAnimationFrame(tick); }
+  function wake() { if (!frame) last = performance.now(); paint(); go(); }
+  function halt() { if (calm.matches) t = cycle() + REST; else goal = rest(); }
+  const release = () => { asked = null; held = false; };
+  function by(d: number) {
+    release(); const moving = playing; playing = false; let k = Math.floor(goal ?? t) + d; if (moving && d > 0 && t < Math.floor(t) + REST) k = Math.floor(t);
+    if (k >= N()) { open(only ? run : (run + 1) % RUNS.length); k = 0; } k = Math.max(0, k); if (calm.matches) t = k + REST; else goal = k + REST; wake();
+  }
+  const choose = (i: number) => { only = i >= 0; release(); if (i >= 0 || calm.matches) open(Math.max(0, i), calm.matches ? REST : -LEAD); else open(run, t); if (!calm.matches) playing = true; wake(); };
+  function ask(b: Block | null, keep = false) { if (b === asked && keep === held) return; const first = asked === null; asked = b; held = keep && b !== null; if (b && first && playing) halt(); else if (!b && playing) goal = null; shown = ''; wake(); }
+
+  for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); if (i >= 0) gloss(s, b); b.onclick = () => choose(i); pick.append(b); }
+  play.onclick = () => { const on = asked !== null || !playing; release(); playing = on; if (on) goal = null; else halt(); shown = ''; wake(); };
   prev.onclick = () => by(-1); next.onclick = () => by(1);
+  for (const s of speeds) s.onclick = () => { pace = +s.dataset.pace!; release(); playing = true; goal = null; shown = ''; wake(); };
   $<HTMLElement>('.player').addEventListener('keydown', (e) => { if (e.altKey || e.ctrlKey || e.metaKey || e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); by(e.key === 'ArrowLeft' ? -1 : 1); });
-  // out of sight it waits
-  new IntersectionObserver(([e]) => { if (!e.isIntersecting && playing) { halt(); show(); } }).observe(fig); build(); show();
+
+  // a block: the mouse asks while it is over it, a tap or Enter until the next one. One tab stop, the arrows go from block to block
+  for (const svg of svgs) {
+    const all = [...svg.querySelectorAll<SVGElement>('[data-b]')], at = (e: Event) => (e.target as Element).closest<SVGElement>('[data-b]')?.dataset.b as Block | undefined;
+    all.forEach((e, i) => { e.setAttribute('tabindex', i ? '-1' : '0'); e.setAttribute('role', 'button'); });
+    svg.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && !held) ask(at(e) ?? null); }); svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !held) ask(null); });
+    svg.addEventListener('click', (e) => { const b = at(e) ?? null, mouse = (e as PointerEvent).pointerType === 'mouse'; if (held && b === asked) ask(mouse ? b : null); else ask(b, b !== null); });
+    svg.addEventListener('keydown', (e) => { const i = all.indexOf(e.target as SVGElement); if (i < 0) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const b = all[i].dataset.b as Block; ask(held && b === asked ? null : b, true); } else if (e.key === 'Escape') ask(null); else if (/^Arrow/.test(e.key)) { e.preventDefault(); const to = all[(i + (/Left|Up/.test(e.key) ? all.length - 1 : 1)) % all.length]; all[i].setAttribute('tabindex', '-1'); to.setAttribute('tabindex', '0'); to.focus(); if (held) ask(to.dataset.b as Block, true); } });
+  }
+  document.addEventListener('click', (e) => { if (held && !(e.target as Element).closest?.('.pipe')) ask(null); });
+
+  scenes = svgs.map((s) => new Scene(s, canvas)); const still0 = () => { fig.classList.toggle('calm', calm.matches); if (calm.matches) { playing = false; goal = null; t = cycle() + REST; } };
+  still0(); calm.addEventListener('change', () => { still0(); wake(); }); open(0, calm.matches ? REST : -LEAD); paint(); document.fonts?.ready.then(() => { scenes.forEach((s) => s.fresh()); paint(); });
+  new ResizeObserver(() => { if (seen) wake(); else paint(); }).observe(canvas.parentElement!);
+  // out of sight it stops, and goes on from there
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) wake(); else { cancelAnimationFrame(frame); frame = 0; } }).observe(canvas.parentElement!);
+  if (import.meta.env.DEV) Object.assign(window, { player: { get at() { return { run, t, playing, asked, goal, running: frame !== 0, only }; }, get seen() { return scene!.seen; }, get scene() { return scene!; }, set(r: number, v: number) { playing = false; release(); if (r !== run) open(r); goal = null; t = v; paint(); } } });
 }
