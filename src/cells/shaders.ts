@@ -88,4 +88,6 @@ precision highp float; out vec4 o; void main(){ o = vec4(1.); }`;
 export const SHOW_VS = `#version 300 es
 out vec2 vU; void main(){ vU = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(vU * 2. - 1., 0., 1.); }`;
 export const SHOW_FS = `#version 300 es
-precision highp float; in vec2 vU; uniform sampler2D uT; uniform float uA; out vec4 o; void main(){ o = texture(uT, vU) * uA; }`;
+precision highp float; in vec2 vU; uniform sampler2D uT; uniform float uA; uniform vec4 uGlow; uniform vec2 uReach; out vec4 o;
+// uGlow: a soft light around the one layer that was picked, in its colour. The other layers are nearly gone then, so what is there is that layer
+void main(){ o = texture(uT, vU); if (uGlow.a > 0.) { float s = 0., w = 0.; for (int i = 0; i < 28; i++) { float r = sqrt((float(i) + .5) / 28.), a = float(i) * 2.39996, k = exp(-2.2 * r * r); s += k * smoothstep(.35, .95, texture(uT, vU + vec2(cos(a), sin(a)) * r * uReach).a); w += k; } o.rgb += uGlow.rgb * uGlow.a * (s / w) * (1. - .75 * o.a); } o *= uA; }`;

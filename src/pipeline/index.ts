@@ -1,5 +1,5 @@
 // The processor at work: four recorded programs, one after the other, drawn cycle by cycle. What happens when comes from the RTL (runs.ts), how it looks is in scene.ts.
-import { gloss } from '../gloss';
+import { glide } from '../glass';
 import { RUNS, type Block, type Wire } from './runs';
 import { COLOURS, REST, Scene } from './scene';
 
@@ -9,7 +9,7 @@ const LEAD = .45, TAIL = .75;
 export function pipeline() {
   const fig = document.querySelector<HTMLElement>('.pipe')!, $ = <T extends Element>(s: string) => fig.querySelector<T>(s)!, pick = $<HTMLElement>('.pick'), title = $<HTMLElement>('.title'), code = $<HTMLElement>('.code'), step = $<HTMLElement>('.step'), count = $<HTMLElement>('.count'), prev = $<HTMLButtonElement>('.prev'), next = $<HTMLButtonElement>('.next'), play = $<HTMLButtonElement>('.play'), canvas = $<HTMLCanvasElement>('canvas'), speeds = [...fig.querySelectorAll<HTMLButtonElement>('[data-pace]')];
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), svgs = [...fig.querySelectorAll<SVGSVGElement>('.chip > svg')]; let scenes: Scene[] = [], scene: Scene | null = null;
-  let run = 0, t = -LEAD, pace = .9, playing = !calm.matches, only = false, seen = false, frame = 0, last = 0, goal: number | null = null, asked: Block | null = null, held = false, shown = '', names: string[] = [];
+  let run = 0, t = -LEAD, pace = .9, playing = !calm.matches, only = false, seen = false, frame = 0, last = 0, goal: number | null = null, asked: Block | null = null, held = false, shown = '', names: string[] = []; const tabs: HTMLElement[] = [];
   const N = () => RUNS[run].cycles.length, cycle = () => Math.max(0, Math.min(N() - 1, Math.floor(t))), still = () => !playing || asked !== null;
 
   /** "[2]" becomes the small numbered dot of that instruction. */
@@ -18,7 +18,7 @@ export function pipeline() {
     run = i; t = at; goal = null; shown = ''; const R = RUNS[run]; names = R.code.map((c) => c.split(' ')[0].toLowerCase()); title.textContent = R.title;
     code.replaceChildren(...R.code.map((s, k) => { const li = document.createElement('li'); li.append(...marked(`[${k + 1}]`), ...marked(s)); return li; }));
     for (const svg of svgs) { svg.querySelectorAll('[data-rv] .n').forEach((e, k) => { e.textContent = R.regs[k] ?? ''; e.parentElement!.classList.toggle('none', !R.regs[k]); }); svg.querySelectorAll('[data-mv]').forEach((e, k) => { e.classList.toggle('none', R.cycles[0].m[k] === undefined); e.querySelector('.n')!.textContent = svg.classList.contains('tall') ? `w${k}` : `word ${k}`; }); }
-    for (const b of pick.children as Iterable<HTMLElement> & HTMLCollection) { const k = +b.dataset.run!; b.setAttribute('aria-pressed', String(only ? k === run : k < 0)); b.classList.toggle('current', k === run); }
+    for (const b of tabs) { const k = +b.dataset.run!; b.setAttribute('aria-pressed', String(only ? k === run : k < 0)); b.classList.toggle('current', k === run); } pills.mark(tabs[only ? run + 1 : 0]); pills.trail(only ? null : tabs[run + 1]);
   }
 
   /** The words and numbers. They change once per cycle, or when something is pressed. */
@@ -61,7 +61,8 @@ export function pipeline() {
   const choose = (i: number) => { only = i >= 0; release(); if (i >= 0 || calm.matches) open(Math.max(0, i), calm.matches ? REST : -LEAD); else open(run, t); if (!calm.matches) playing = true; wake(); };
   function ask(b: Block | null, keep = false) { if (b === asked && keep === held) return; const first = asked === null; asked = b; held = keep && b !== null; if (b && first && playing) halt(); else if (!b && playing) goal = null; shown = ''; wake(); }
 
-  for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); if (i >= 0) gloss(s, b); b.onclick = () => choose(i); pick.append(b); }
+  for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); b.onclick = () => choose(i); pick.append(b); tabs.push(b); }
+  const pills = glide(pick, tabs);
   play.onclick = () => { const on = asked !== null || !playing; release(); playing = on; if (on) goal = null; else halt(); shown = ''; wake(); };
   prev.onclick = () => by(-1); next.onclick = () => by(1);
   for (const s of speeds) s.onclick = () => { pace = +s.dataset.pace!; release(); playing = true; goal = null; shown = ''; wake(); };

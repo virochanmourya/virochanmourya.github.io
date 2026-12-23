@@ -50,6 +50,8 @@ export class CellStack {
   /** Thickness of the silicon under it: hidden while the die is still around it. */
   slab = 1;
   hover = -1;
+  /** The layer that was picked, and how strongly it glows, 0 to 1. */
+  picked = -1; glow = 0;
   /** How far each layer is lit up, 0 to 1. */
   readonly lit = new Float32Array(GROUPS.length);
   /** 1: wires throw shadows on the layers below. 0: without them, and with fewer samples at the edges. */
@@ -251,6 +253,7 @@ export class CellStack {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.out); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.useProgram(this.show); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.uniform1i(this.loc(this.show, 'uT'), 0); gl.uniform1f(this.loc(this.show, 'uA'), this.alpha);
+    { const g = this.glow, f = METAL[GROUPS[Math.max(0, this.picked)].id].f0; gl.uniform4f(this.loc(this.show, 'uGlow'), f[0] ** .45, f[1] ** .45, f[2] ** .45, g < .004 ? 0 : g * .34); const r = 26 * dpr; gl.uniform2f(this.loc(this.show, 'uReach'), r / W, r / H); }
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
   }
 }

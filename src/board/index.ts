@@ -1,6 +1,6 @@
 // The circuit board in the Grid ASIC section. The render is there first. When it comes near, the real model is loaded, drawn from the
 // same camera in the same light and laid over it. Far away it is thrown out again. Without a good GPU the render simply stays.
-import { gloss } from '../gloss';
+import { glide } from '../glass';
 import { flight } from '../nav';
 import { turned, type Turned } from '../orbit';
 import { clamp, smooth } from '../camera';
@@ -57,10 +57,11 @@ export function board(base: string) {
   function drop() { stop?.abort(); stop = null; cancelAnimationFrame(run); run = 0; if (!view) return; const v = view; view = null; choose(''); fig.classList.remove('is-live'); reset.classList.remove('on'); box?.remove(); box = canvas = null; v.free(); }
 
   function choose(id: string) {
-    chosen = id && id !== chosen ? id : ''; const p = PARTS.find((q) => q[0] === chosen); for (const b of list.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.part === chosen));
+    chosen = id && id !== chosen ? id : ''; const p = PARTS.find((q) => q[0] === chosen); for (const b of list.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.part === chosen)); pill.mark(list.querySelector<HTMLElement>('[aria-pressed=true]'));
     line.textContent = ''; if (p) { const b = document.createElement('b'); b.textContent = p[2]; line.append(b, `: ${p[3]}`); if (view) { const [turn, tilt] = view.towards(p[0], HIGH - CAMERA); orbit.face(turn - planned() + start * (since ? 0 : 1), tilt); } } wake();
   }
-  for (const [id, name] of PARTS) { const b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.dataset.part = id; b.setAttribute('aria-pressed', 'false'); t.textContent = name; b.append(t); b.onclick = () => choose(id); list.append(b); gloss(t, b); }
+  for (const [id, name] of PARTS) { const b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.dataset.part = id; b.setAttribute('aria-pressed', 'false'); t.textContent = name; b.append(t); b.onclick = () => choose(id); list.append(b); }
+  const pill = glide(list, [...list.querySelectorAll('button')]);
   reset.onclick = () => { orbit.release(); choose(''); canvas?.focus({ preventScroll: true }); wake(); };
 
   // ---- the same hands as on the chip: left, middle or Ctrl + left turns, right or Shift moves, one finger sideways turns, two fingers do both
