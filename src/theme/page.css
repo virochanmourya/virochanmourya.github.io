@@ -56,6 +56,7 @@
   /* sheets, notes and what keeps text readable over the scenes */
   --panel:#000b;
   --card:#000c;
+  --card-solid:#000c;
   --label:#000b;
   --note-fill:#000d;
   --tip-fill:#000;
@@ -221,6 +222,7 @@
   /* sheets, notes and what keeps text readable over the scenes */
   --panel:#ffffffe0;
   --card:#ffffffeb;
+  --card-solid:#fffffff7;
   --label:#ffffffeb;
   --note-fill:#ffffffee;
   --tip-fill:#fffffff5;
