@@ -148,10 +148,10 @@ function start() {
     k.dieDim = mode !== 'scroll' ? 1 : still() ? (k.alpha ? 0 : 1) : y < marks.cells ? 1 : mix(mix(1, .16, ramp(c, 0, .07)), 0, ramp(c, .07, .13));
     // scrolling opens the stack, on top of whatever a hand has done to it
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
-    // text sits on a dark side while it passes over the metal. In light the metal fills the window: see dusk() below
-    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); const far = marks.cells - marks.dive, down = (y - marks.dive) / far; if (!theme.light) sh.setProperty('--on', narrow(size) ? '1' : over.toFixed(3));
+    // text sits on a dark side while it passes over the metal (--on). In light the metal fills the window, see dusk() below (--n). Everything here is worked out in both themes, and style.css takes what is its own: nothing is left over from the other one
+    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); const far = marks.cells - marks.dive, down = (y - marks.dive) / far; sh.setProperty('--on', narrow(size) ? '1' : over.toFixed(3));
     // in light the words about the chip are only there while the chip stands clear of them
-    if (theme.light) { const seen = narrow(size) ? ramp(y / marks.die, .8, .97) : 1 - ramp(down, .04, .1); about.style.setProperty('--seen', seen.toFixed(3)); about.classList.toggle('gone', seen < .02); }
+    const seen = narrow(size) ? ramp(y / marks.die, .8, .97) : 1 - ramp(down, .04, .1); about.style.setProperty('--seen', seen.toFixed(3)); about.classList.toggle('gone', seen < .02);
     dusk();
     sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
     const left = stage.getBoundingClientRect().bottom, off = left < 0, woke = asleep && !off; asleep = off; world.left = left; world.sleep(off || lost); if (woke) world.arrive(); world.wake();
@@ -161,21 +161,23 @@ function start() {
   // ---- over the metal the light page turns navy, with the menu and the buttons: 0 to 1 with the scrolling, and back as the stack comes out. A jump is spread over a few pictures
   const evening = document.querySelectorAll<HTMLElement>('.bar,.theme,.shade,#cells .intro,.hold,.stage .scale,.hint,.up'), tinted = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!, PAGE = [244, 244, 242], NAVY = [10, 20, 38], DAWN = [47, 85, 144]; let night = -1, eased = 0, words = -1, letters = [-1, -1], ticked = 0, nightly = 0, flownInside = false;
   /** How far the scrolling alone has got: the navy, and the words about the cells. */
-  const evenings = (): [number, number] => { if (!theme.light || still()) return [0, y > marks.dive ? 1 : 0]; const d = (y - marks.dive) / (marks.cells - marks.dive); return [y < marks.cells ? ramp(d, .36, .56) : 1 - ramp(through(), .025, .14), ramp(d, .5, .64)]; };
-  function dusk() {
-    cancelAnimationFrame(nightly); nightly = 0; const [far, say] = evenings();
+  const evenings = (): [number, number] => { if (still()) return [0, y > marks.dive ? 1 : 0]; const d = (y - marks.dive) / (marks.cells - marks.dive); return [y < marks.cells ? ramp(d, .36, .56) : 1 - ramp(through(), .025, .14), ramp(d, .5, .64)]; };
+  /** `fresh`: as if the page had just been opened here, with nothing kept from before. For a change of theme. */
+  function dusk(fresh = false) {
+    if (fresh) { night = words = -1; letters = [-1, -1]; }
+    cancelAnimationFrame(nightly); nightly = 0; const [way, say] = evenings(), far = theme.light ? way : 0;
     // whoever had flown to a part and scrolls on into this scene: the card goes first, then the evening comes
     if (mode === 'flown' && far > 0 && !flownInside) { flownInside = true; leave(true); return; }
-    const busy = root.classList.contains('telling'), to = mode !== 'scroll' || busy ? 0 : far, now = performance.now(), step = night < 0 || !theme.light ? 1 : Math.min(40, Math.max(8, now - ticked)) / 200, near = (a: number, b: number) => a < 0 ? b : a + clamp(b - a, -step, step); ticked = now;
+    const busy = root.classList.contains('telling'), to = mode !== 'scroll' || busy ? 0 : far, now = performance.now(), step = night < 0 ? 1 : Math.min(40, Math.max(8, now - ticked)) / 200, near = (a: number, b: number) => a < 0 ? b : a + clamp(b - a, -step, step); ticked = now;
     // the letters turn where pale and dark read equally well on the ground, and never rest half way, where neither does. On a phone the words lie on a darker ground than the menu
     const n = near(night, to), w = near(words, say), k = n * n * (3 - 2 * n), pale = [.625, narrow(size) ? .6 : .63].map((q) => k > q ? 1 : 0), t = pale.map((q, i) => letters[i] < 0 || step === 1 ? q : letters[i] + clamp(q - letters[i], -step * 1.7, step * 1.7)), turning = t.some((q, i) => q !== letters[i]);
     if (n !== night || w !== words || turning) {
       night = n; words = w; eased = k; letters = t;
       for (const e of evening) { e.style.setProperty('--n', k.toFixed(3)); e.style.setProperty('--t', t[e.matches('.intro') ? 1 : 0].toFixed(3)); } $('#cells .intro').style.setProperty('--say', w.toFixed(3)); $('#cells .intro').classList.toggle('mute', w < .5);
-      if (theme.light) $('.shade').style.setProperty('--on', k.toFixed(3)); root.classList.toggle('dusk', n > 0);
+      root.classList.toggle('dusk', n > 0);
     }
     const colour = theme.light ? '#' + PAGE.map((q, i) => Math.round(mix(q, mix(DAWN[i], NAVY[i], eased), eased)).toString(16).padStart(2, '0')).join('') : ''; if (colour && tinted.content !== colour) tinted.content = colour;
-    spy.cells = to > .5; if (night !== to || words !== say || letters.some((q, i) => q !== pale[i]) || busy && far > 0) nightly = requestAnimationFrame(dusk);
+    spy.cells = to > .5; if (night !== to || words !== say || letters.some((q, i) => q !== pale[i]) || busy && far > 0) nightly = requestAnimationFrame(() => dusk());
   }
 
   // ------------------------------------------------------------------ flying in and out
@@ -480,7 +482,7 @@ const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight,
     world.loadRest(base).then(() => { chrome(); scrolled(); }).catch((e) => { if (!world.die.gl.isContextLost()) throw e; });
   };
   // the other theme: the same moment, drawn again. Only the opening stands a little differently, and the camera walks there
-  theme.onset(() => { if (root.classList.contains('flat') || !world.die.ready) return; scrolled(); if (still()) world.jump(); else world.follow(7); world.paint(); });
+  theme.onset(() => { if (root.classList.contains('flat')) return; scrolled(); dusk(true); if (!world.die.ready) return; if (still()) world.jump(); else world.follow(7); world.paint(); });
   Object.assign(world.light, LIGHT); Object.assign(world.die.light, LIGHT);
   new ResizeObserver(measure).observe(stage); reduced.addEventListener('change', measure); syncPanel(); measure();
   if (import.meta.env.DEV) Object.assign(window, { world, page: { PLACES, flyTo, explore, leave, place, isolate, pull, look, orbit, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });
