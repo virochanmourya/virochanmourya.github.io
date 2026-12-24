@@ -97,7 +97,8 @@
   --glint:#ffffff3d;
   --line-hover:#ffffff14;
   --line-edge:inset 0 1px 0 #ffffff70,0 0 16px #cfe0ff1f;
-  --link-fill:#ffffff12;
+  --link-fill:linear-gradient(#ffffff17,#ffffff0d);
+  --link-glint:#ffffff3d;
   --link-edge:inset 0 1px 0 #ffffff70,inset 0 0 0 1px #ffffff17,0 0 16px #cfe0ff1f;
   --gloss:#fff;
   --gloss-base:#5d6266;
@@ -263,7 +264,8 @@
   --glint:#fff;
   --line-hover:#ffffffcc;
   --line-edge:inset 0 1px 0 #fff,0 3px 14px #1c243026;
-  --link-fill:#ffffffcc;
+  --link-fill:linear-gradient(#ffffff8c,#ffffff73);
+  --link-glint:#ffffff99;
   --link-edge:inset 0 1px 0 #fff,inset 0 0 0 1px #1c24301f,0 3px 12px #1c24301f;
   --gloss:#2f6fd0;
   --gloss-base:#26292e;

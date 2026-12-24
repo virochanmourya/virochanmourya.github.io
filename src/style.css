@@ -54,7 +54,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .glass.on{opacity:1}.glass.trail{background:var(--trail-fill);box-shadow:var(--trail-edge);-webkit-backdrop-filter:none;backdrop-filter:none}.glass.here{background:var(--here-fill);box-shadow:var(--here-edge);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}.same .glass.here{opacity:0}
 /* Firefox works the blur out again on every frame, which costs it a third of them: while the page moves it goes without */
 @supports(-moz-appearance:none){.moving .glass{backdrop-filter:none}.moving .glass.here{background:var(--here-fill-plain)}
-/* the live blur costs Firefox half its frames. The same darkness without it while something moves (.34 × .82 = 1 - .72) */.moving :is(.bar,.topbar)::before{backdrop-filter:none;background:var(--bar-plain)}.moving :is(.up,.theme::before,.pins button::after,.lens-name,.tip,.hint,.place,.panel){backdrop-filter:none}}
+/* the live blur costs Firefox half its frames. The same darkness without it while something moves (.34 × .82 = 1 - .72) */.moving :is(.bar,.topbar)::before{backdrop-filter:none;background:var(--bar-plain)}.moving :is(.up,.theme::before,.who nav a::before,.pins button::after,.lens-name,.tip,.hint,.place,.panel){backdrop-filter:none}}
 .exploring .bar{opacity:0;visibility:hidden}[tabindex='-1']:focus{outline:none}
 .pad{position:relative;background:var(--alu);color:var(--on-alu);text-decoration:none;padding:11px 22px;border-radius:2px;font-weight:600;transition:background .15s,box-shadow .15s}.pad:hover{background:radial-gradient(70px 44px at var(--x,50%) 0,var(--pad-glint),#fff0),var(--pad-hover);box-shadow:var(--pad-edge)}
 .line{border:1px solid var(--border);border-radius:2px;padding:10px 20px;background:var(--field);transition:border-color .15s,background .15s,box-shadow .15s}.line:hover{border-color:var(--border-hover);background:radial-gradient(64px 40px at var(--x,50%) 0,var(--glint),#fff0),var(--line-hover);box-shadow:var(--line-edge);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -87,9 +87,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .who{max-width:min(12.4em,90vw);width:max-content}
 h1{font-size:clamp(38px,6.1vw,104px);font-weight:560;font-stretch:128%;line-height:.98;max-width:7.2em}
 .role{font-size:clamp(18px,1.7vw,25px);line-height:1.3;margin-top:1.2em;white-space:nowrap}
-.who nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-top:28px;width:max-content;max-width:88vw}.who nav a:not(.pad){padding:11px 0;position:relative}
-.who nav a:not(.pad)::before{content:'';position:absolute;inset:4px -11px;border-radius:17px;pointer-events:none;opacity:0;transition:opacity .16s;background:radial-gradient(46px 30px at calc(var(--x,50%) + 11px) 0,var(--glint),#fff0),var(--link-fill);box-shadow:var(--link-edge)}
-.who nav a:not(.pad):is(:hover,:focus-visible)::before{opacity:1}.who nav a:not(.pad):hover{text-decoration-color:#0000}
+.who nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-top:28px;width:max-content;max-width:88vw}.who nav a:not(.pad){padding:11px 0;position:relative;isolation:isolate}
+/* glass behind the words, which stay as sharp as they are: under them in the link's own stack */
+.who nav a:not(.pad)::before{content:'';position:absolute;z-index:-1;inset:4px -11px;border-radius:17px;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .16s,visibility .16s;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);background:radial-gradient(46px 30px at calc(var(--x,50%) + 11px) 0,var(--link-glint),#fff0),var(--link-fill);box-shadow:var(--link-edge)}
+.who nav a:not(.pad):is(:hover,:focus-visible)::before{opacity:1;visibility:visible}.who nav a:not(.pad):hover{text-decoration-color:#0000}
 /* the marks take the colour of the words, and the underline stays under the words */
 .who nav a:has(svg){display:inline-flex;align-items:center;gap:.5em}.who nav svg{flex:none;width:1em;height:1em;fill:currentColor;opacity:.82;transition:opacity .16s}.who nav a:is(:hover,:focus-visible) svg{opacity:1}@media(max-width:350px){.who nav svg{display:none}}
 .who .line{margin-top:16px}
