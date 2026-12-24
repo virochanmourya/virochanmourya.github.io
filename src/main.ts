@@ -19,7 +19,7 @@ import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
-const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); theme.set(false); }); };
+const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); pictures(); }); };
 
 function start() {
   let world: World;
@@ -29,7 +29,7 @@ function start() {
   let gone = 0, losses = 0;
   canvas.addEventListener('webglcontextlost', (e) => {
     clearTimeout(gone); if (++losses > 4 || !root.classList.contains('is-live')) { world.sleep(true); flat(); return; }
-    e.preventDefault(); root.classList.add('away'); if (mode !== 'scroll') leave(true); clockOff(); world.stopAssembly(); lost = true; world.sleep(true);
+    e.preventDefault(); root.classList.add('away'); pictures(); if (mode !== 'scroll') leave(true); clockOff(); world.stopAssembly(); lost = true; world.sleep(true);
     const wait = () => { gone = window.setTimeout(() => { if (document.hidden) wait(); else flat(); }, 6000); }; wait();
   });
   canvas.addEventListener('webglcontextrestored', () => { clearTimeout(gone); lost = false; try { world.revive(); } catch (e) { console.warn(e); flat(); return; } chrome(); world.sleep(false); });

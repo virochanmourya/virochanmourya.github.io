@@ -15,6 +15,6 @@ function show(light: boolean) {
 }
 const follow = () => { const c = device.matches ? 'light' : 'dark'; if (choice === c) remember(null); show((choice ?? c) === 'light'); };
 button.addEventListener('click', () => { const next = theme.light ? 'dark' : 'light'; remember((next === 'light') === device.matches ? null : next); show(next === 'light'); });
-device.addEventListener('change', follow); follow(); label();
+device.addEventListener('change', follow); follow(); label(); pictures();
 // another tab of this page has chosen
 addEventListener('storage', (e: StorageEvent) => { if (e.key !== 'theme' && e.key !== null) return; choice = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : null; follow(); });

@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
-<script>/* the theme, before anything is painted: the one that was chosen, or else the device's */{const h=document.documentElement,m=n=>document.querySelector(`meta[name=${n}]`);h.classList.remove('flat');let t=null;try{t=localStorage.getItem('theme')}catch{}if(t==='light'||t!=='dark'&&matchMedia('(prefers-color-scheme:light)').matches){h.classList.add('light');m('theme-color').content='#e6e2db';m('color-scheme').content='light'}}</script>
+<script>/* the theme, before anything is painted: the one that was chosen, or else the device's */{const h=document.documentElement,m=n=>document.querySelector(`meta[name=${n}]`);h.classList.remove('flat');let t=null;try{t=localStorage.getItem('theme')}catch{}if(t==='light'||t!=='dark'&&matchMedia('(prefers-color-scheme:light)').matches){h.classList.add('light');m('theme-color').content='#f4f4f2';m('color-scheme').content='light'}
+/* every picture exists twice, /img/x for dark and /img/light/x for light. Only the ones in use are asked for: the elements carry data-src. Contact shows the opening picture again in dark, and has its own, end-, in light */
+const at=(v,e)=>h.classList.contains('light')?v.replace(/\/img\//g,'/img/light/').replace(/open-/g,e?.closest('.end')?'end-':'open-'):v;
+window.pictures=()=>{for(const e of document.querySelectorAll('[data-src],[data-srcset]')){if(e.closest('.first')&&h.matches('.is-live:not(.away)'))continue;for(const a of['srcset','src'])if(e.dataset[a]&&e.getAttribute(a)!==at(e.dataset[a],e))e.setAttribute(a,at(e.dataset[a],e))}};
+const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)').matches;p.rel='preload';p.as='image';p.type='image/avif';p.fetchPriority='high';if(wide){p.imageSrcset=at('/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w');p.imageSizes='100vw'}p.href=at(wide?'/img/open-wide.avif':'/img/open-tall.avif');document.head.append(p)}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Virochana N Mourya, physical design</title>
 <meta name="description" content="Portfolio of Virochana N Mourya: a chip taken from RTL to a signed-off GDSII, drawn live from its real layout, and a RISC-V processor running on an FPGA.">
@@ -18,8 +22,6 @@
 <meta property="og:image:alt" content="The layout of my chip seen at an angle, with my name beside it">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" as="image" type="image/avif" href="/img/open-wide.avif" imagesrcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" imagesizes="100vw" media="(min-aspect-ratio: 4/5)" fetchpriority="high">
-<link rel="preload" as="image" type="image/avif" href="/img/open-tall.avif" media="(max-aspect-ratio: 4/5)" fetchpriority="high">
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
@@ -51,7 +53,7 @@
           <h2 id="die-h">The whole chip</h2>
           <p>Every shape is from the signed-off GDSII file: 13.7 million of them. <span class="live">Drag to turn it. Pick a part to fly in.</span></p>
         </div>
-        <figure class="still"><img src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."></figure>
+        <figure class="still"><img data-src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."><noscript><img src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."></noscript></figure>
         <div class="numbers" id="numbers">
           <button type="button" class="shut live" aria-label="Close the sign-off results"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
           <table>
@@ -78,18 +80,20 @@
           <p class="small">Layer heights are schematic, and the insulator between them is left out.</p>
         </div>
         <p class="now live" aria-hidden="true"><b></b><span></span></p>
-        <figure class="still"><img src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."></figure>
+        <figure class="still"><img data-src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."><noscript><img src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."></noscript></figure>
       </div>
     </section>
   </div>
 
   <div class="stage">
     <picture class="first">
-      <source media="(max-aspect-ratio: 4/5)" srcset="/img/open-tall.avif" type="image/avif">
-      <source media="(max-aspect-ratio: 4/5)" srcset="/img/open-tall.webp" type="image/webp">
-      <source srcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" sizes="100vw" type="image/avif">
-      <img src="/img/open-wide.webp" alt="The layout of my chip seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high">
+      <source media="(max-aspect-ratio: 4/5)" data-srcset="/img/open-tall.avif" type="image/avif">
+      <source media="(max-aspect-ratio: 4/5)" data-srcset="/img/open-tall.webp" type="image/webp">
+      <source data-srcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" sizes="100vw" type="image/avif">
+      <img data-src="/img/open-wide.webp" alt="The layout of my chip seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high">
+      <noscript><img src="/img/open-wide.webp" alt="The layout of my chip seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high"></noscript>
     </picture>
+    <script>/* where the live chip will stand (poses.ts) */{const w=innerWidth,v=innerHeight,k=Math.max(w/1920,v/1080),m=w/v<.8?0:v<=560?2.5:Math.min(1.6,Math.max(0,(1920-w)/554)),s=document.documentElement.style;if(m){s.setProperty('--still',`translate(${175*k*m}px,${10*k*m}px) scale(${1-.06*m})`);s.setProperty('--still-at',`${w/2+(w-1920*k)*.12}px 50%`)}pictures()}</script>
     <canvas id="view" tabindex="0" role="application" aria-label="Live view of the chip"></canvas>
     <div class="shade" aria-hidden="true"></div>
 
@@ -154,7 +158,7 @@
         <p class="small">Began as a final-year group project. The RTL, FPGA bring-up, physical design, PCB and documentation are my work. Thanks to Vineeth H M for his help with the hardware.</p>
       </div>
       <figure class="photo board">
-        <div class="bench"><img src="/img/pcb-800.webp" srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on black: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right."><button type="button" class="back">Reset</button><button type="button" class="turns" aria-pressed="false">Rotate</button></div>
+        <div class="bench"><img data-src="/img/pcb-800.webp" data-srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on black: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right."><noscript><img src="/img/pcb-800.webp" srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on black: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right."></noscript><button type="button" class="back">Reset</button><button type="button" class="turns" aria-pressed="false">Rotate</button></div>
         <div class="parts" role="group" aria-label="Main parts of the board"></div><p class="says" role="status"></p>
         <figcaption>My metering PCB in 3D, from the design files. Tested at 12&nbsp;V AC on the bench. <a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/assets/pcb_photos.webp" target="_blank" rel="noopener">See the real board</a></figcaption>
       </figure>
@@ -217,10 +221,10 @@
 
   <section class="end" id="contact" aria-labelledby="contact-h">
     <picture>
-      <source media="(max-aspect-ratio: 4/5)" srcset="/img/open-tall.avif" type="image/avif">
-      <source media="(max-aspect-ratio: 4/5)" srcset="/img/open-tall.webp" type="image/webp">
-      <source srcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" sizes="100vw" type="image/avif">
-      <img src="/img/open-wide.webp" alt="" loading="lazy" decoding="async">
+      <source media="(max-aspect-ratio: 4/5)" data-srcset="/img/open-tall.avif" type="image/avif">
+      <source media="(max-aspect-ratio: 4/5)" data-srcset="/img/open-tall.webp" type="image/webp">
+      <source data-srcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" sizes="100vw" type="image/avif">
+      <img data-src="/img/open-wide.webp" alt="" loading="lazy" decoding="async">
     </picture>
     <h2 id="contact-h">Open to physical design internships in Bangalore</h2>
     <p class="mail"><a href="mailto:virochanmourya@gmail.com">virochanmourya@gmail.com</a></p>

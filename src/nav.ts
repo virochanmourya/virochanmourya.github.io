@@ -212,7 +212,7 @@ function clear() {
   up.classList.toggle('yield', hit);
 }
 function place() {
-  root.classList.toggle('past', scrollY > innerHeight * .9); looked ||= requestAnimationFrame(clear);
+  root.classList.toggle('off-top', scrollY > 2); root.classList.toggle('past', scrollY > innerHeight * .9); looked ||= requestAnimationFrame(clear);
   root.classList.toggle('at-work', main.getBoundingClientRect().top < 60);
   if (!flight.on) current(stops.filter((e) => scrollY >= goal(e) - innerHeight * .4 && (e.id !== 'contact' || e.getBoundingClientRect().top < innerHeight * .6 || scrollY + innerHeight > root.scrollHeight - 4)).at(-1)?.id ?? 'top');
 }
