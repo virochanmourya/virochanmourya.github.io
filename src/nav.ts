@@ -59,25 +59,24 @@ const fade = (v: number) => { for (const e of texts) e.style.opacity = v > .995 
 const ease = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const loop = (now: number) => { run = requestAnimationFrame(loop); if (move && !move(now)) move = null; if (hop) hopStep(now); if (!move && !hop) rest(); };
 const go = () => { if (!run) run = requestAnimationFrame(loop); };
-function rest() { cancelAnimationFrame(run); run = 0; move = null; flight.on = false; flight.soft = 0; pos = speed = push = 0; root.classList.remove('quick'); fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); }
+function rest() { cancelAnimationFrame(run); run = 0; move = null; flight.on = false; flight.soft = 0; pos = speed = push = 0; fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); }
 
 /** What a section shows, in pieces. */
 const pieces = (e: HTMLElement) => [...e.querySelectorAll<HTMLElement>(e.id === 'top' ? '.who,.cap' : e.id === 'die' || e.id === 'cells' ? '.intro,.numbers,.now' : ':scope>:not(.cols,picture),:scope>picture>img,.cols>*')];
 const seen = (p: HTMLElement) => { const r = p.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
 /** The heading and what follows it wait out of sight, and rise once on arrival. What is already on screen stays. */
-function wait(e: HTMLElement, quick: boolean) {
+function wait(e: HTMLElement) {
   const out = (e.id === 'top' ? [...e.querySelectorAll<HTMLElement>('.who>*,.cap')] : pieces(e)).filter((p) => !seen(p) && p.tagName !== 'IMG');
-  return out.map((p, i) => { const a = p.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: quick ? 480 : 900, delay: Math.min(i, 5) * (quick ? 40 : 70), easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); a.pause(); return a; });
+  return out.map((p, i) => { const a = p.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: 900, delay: Math.min(i, 5) * 70, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); a.pause(); return a; });
 }
 const land = () => { if (landed) return; landed = true; root.classList.remove('flying'); for (const a of rising) a.play(); rising = []; };
 /** The visitor takes over. A flight ends where it is. A dissolve that has not moved the page yet runs backwards, one that has finishes quickly. */
 const stop = () => { if (hop) { move = null; hop.ebb = true; flight.on = false; } else if (run) rest(); };
-const QUICK = 1.2;   // seconds
 /** Whether the page stands in the journey from the opening to the cells, with the scene still filling most of the screen. */
 const aboard = (y: number) => y < main.getBoundingClientRect().top + scrollY - innerHeight / 2;
 /** Seconds for a way inside the journey, sections as in `section`. From somewhere on the way it takes less, but never hurries. */
 function trip(a: number, b: number) {
-  const to = Math.round(b), full = to === 0 ? mix(1.8, 3.8, clamp(a - 1)) : to === 1 ? 2.3 : a > 2 ? 2.3 : mix(3.8, 3.2, clamp(a));
+  const to = Math.round(b), full = to === 0 ? mix(1.8, 3.8, clamp(a - 1)) : to === 1 ? a > 1 ? 2.8 : 1.8 : a > 2 ? 2.3 : mix(3.8, 3.2, clamp(a));
   return Math.max(1.4, full * Math.sqrt(clamp(Math.abs(a - b))));
 }
 /** From rest to rest: a gentle start, a steady middle, a long soft landing. Way, speed and push, for a time from 0 to 1. */
@@ -85,21 +84,19 @@ const UP = .27, DOWN = .53, WHOLE = 1 - (UP + DOWN) / 2, sum = (k: number) => k 
 const glided = (x: number) => (x < UP ? [UP * sum(x / UP), ease(x / UP), 6 * (x / UP) * (1 - x / UP) / UP] : x < 1 - DOWN ? [x - UP / 2, 1, 0] : [WHOLE - DOWN * sum((1 - x) / DOWN), ease((1 - x) / DOWN), -6 * ((1 - x) / DOWN) * (1 - (1 - x) / DOWN) / DOWN]).map((v) => v / WHOLE);
 const eager = (e: Element) => { for (const i of e.querySelectorAll('img')) { i.loading = 'eager'; } };
 
-/** `quick`: "Chip" in the menu. The other links to a neighbour take their time. */
-function fly(e: HTMLElement, to: number, quick = false) {
+function fly(e: HTMLElement, to: number) {
   eager(e);
   if (calm.matches || !flight.view) return cut(to);
   if (Math.abs(to - scrollY) < 1.5 && !run) return;
   const at = move ? flight.y : scrollY;
   const joined = aboard(at) && aboard(to); if (!joined && (hop || Math.abs(section(to) - section(at)) > 1.4)) return leap(e, to);
   if (hop) hop.ebb = true;   // it was about to dissolve to somewhere else, or had just come from there: that ends while this one starts
-  const going = !!move; for (const a of rising) a.cancel(); rising = wait(e, quick); landed = false; survey();
+  const going = !!move; for (const a of rising) a.cancel(); rising = wait(e); landed = false; survey();
   if (!going) { pos = look(way.y, way.s, at); speed = push = 0; }
-  // turned back in the middle of a quick one: it brakes in the quick time too, or it would coast far past before it turns
-  const goalS = look(way.y, way.s, to), back = going && root.classList.contains('quick') && speed * (goalS - pos) < 0, T = quick || back ? QUICK : joined ? trip(section(at), section(to)) : Math.max(2.3, Math.min(2.8, 1.9 + .4 * Math.abs(goalS - pos)));   // seconds
+  const goalS = look(way.y, way.s, to), T = joined ? trip(section(at), section(to)) : Math.max(2.3, Math.min(2.8, 1.9 + .4 * Math.abs(goalS - pos)));   // seconds
   // u runs from 1 to 0. Starts with the speed it already has, and comes to rest with no speed, no acceleration and no jerk
   const smooth = joined && !going, D = pos - goalS, W = -speed * T, Q = push * T * T, a = 15 * D - 5 * W + Q / 2, b = 6 * D - 2 * a - W, c = W + a - 5 * D; let t0 = going ? tick : 0, y0 = at, was = t0;
-  current(e.id, T * .8); flight.on = true; flight.y = y0; root.classList.add('flying'); root.classList.toggle('quick', quick); if (!going) flight.begin(false);
+  current(e.id, T * .8); flight.on = true; flight.y = y0; root.classList.add('flying'); if (!going) flight.begin(false);
   // the time of the frame, not of this moment: even steps, even when the frame before was busy
   move = (now) => {
     if (!t0) t0 = was = now - 8; now = Math.max(now, was); const u = Math.max(0, 1 - (now - t0) / 1000 / T), p = u ** 4 * (a + b * u + c * u * u);
@@ -176,7 +173,7 @@ addEventListener('click', (ev: MouseEvent) => {
   if (!to || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
   ev.preventDefault();
   if (location.hash !== a.hash) { keep(); history.pushState(null, '', a.hash); }
-  if (to.id === 'cells') flight.fold(); fly(to, goal(to), to.id === 'die' && !!a.closest('.bar')); to.tabIndex = -1; to.focus({ preventScroll: true });
+  if (to.id === 'cells') flight.fold(); fly(to, goal(to)); to.tabIndex = -1; to.focus({ preventScroll: true });
 });
 
 // ---- mail links open the mail program as always, and leave the address on the clipboard for those who have none

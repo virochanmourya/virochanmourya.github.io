@@ -21,8 +21,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .bar::before,.topbar::before{content:'';position:absolute;z-index:-1;inset:0 0 -26px;pointer-events:none;-webkit-backdrop-filter:blur(14px) brightness(.34) saturate(1.25);backdrop-filter:blur(14px) brightness(.34) saturate(1.25);background:#0000002e;-webkit-mask:linear-gradient(#000 52%,#000b 68%,#0004 84%,#0000);mask:linear-gradient(#000 52%,#000b 68%,#0004 84%,#0000)}
 /* nothing bright lies behind the menu on the opening, and the name reaches up to it */
 .bar::before{transition:opacity .3s}.at-open .bar::before{opacity:0}
-/* the quick way to the chip goes without live blur, in the same darkness (.34 × .82 = 1 - .72) */
-.quick .bar::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:#000000b8}.quick .up{-webkit-backdrop-filter:none;backdrop-filter:none}
 .glide:not(.bar){position:relative}.glide>:is(a,button){position:relative;z-index:1}.glide>:is(a,button):focus-visible{outline-color:#0000}
 /* back to top */
 .up{position:fixed;right:max(16px,calc(var(--edge) - 4px));bottom:20px;z-index:8;width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:#fff;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s,box-shadow .15s;background:linear-gradient(#ffffff29,#ffffff0f 55%,#ffffff1a),#0006;-webkit-backdrop-filter:blur(9px) saturate(1.35);backdrop-filter:blur(9px) saturate(1.35);box-shadow:inset 0 1px 0 #ffffff80,inset 0 0 0 1px #ffffff1f,0 3px 12px #0009}
