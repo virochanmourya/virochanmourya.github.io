@@ -47,8 +47,8 @@ export class Scene {
     this.spot = this.sprite(40, 40, (g) => { const r = g.createRadialGradient(20, 20, 0, 20, 20, 20); r.addColorStop(0, named('--spark')); r.addColorStop(.16, faded('--spark', 204)); r.addColorStop(.45, faded('--spark', 51)); r.addColorStop(1, faded('--spark', 0)); g.fillStyle = r; g.fillRect(0, 0, 40, 40); });
     for (const b of this.blocks.values()) b.glow = this.sprite(b.w + 48, b.h + 48, (g) => {
       const box = () => { g.beginPath(); g.roundRect(24, 24, b.w, b.h, 3); }, f = g.createLinearGradient(0, 24, 0, 24 + b.h); g.shadowColor = g.strokeStyle = named(b.colour);
-      if (theme.light) { // a tint, thin enough to read the text under it, a firm line, and a soft coloured shadow outside only
-        f.addColorStop(0, faded(b.fill, 62)); f.addColorStop(1, faded(b.fill, 40)); g.save(); g.beginPath(); g.rect(0, 0, b.w + 48, b.h + 48); g.roundRect(24, 24, b.w, b.h, 3); g.clip('evenodd'); g.shadowBlur = 16 * this.k; g.shadowOffsetY = 3 * this.k; g.fillStyle = named(b.colour); g.globalAlpha = .6; box(); g.fill(); g.restore(); g.lineWidth = 2.4; box(); g.stroke();
+      if (theme.light) { // a tint, thin enough to read the text under it, a firm line, and a small soft shadow outside only
+        f.addColorStop(0, faded(b.fill, 25)); f.addColorStop(1, faded(b.fill, 21)); g.save(); g.beginPath(); g.rect(0, 0, b.w + 48, b.h + 48); g.roundRect(24, 24, b.w, b.h, 3); g.clip('evenodd'); g.shadowColor = faded('--warm-shadow', 74); g.shadowBlur = 9 * this.k; g.shadowOffsetX = 1.5 * this.k; g.shadowOffsetY = 3 * this.k; g.fillStyle = '#000'; box(); g.fill(); g.restore(); g.lineWidth = 2.4; box(); g.stroke();
       } else { f.addColorStop(0, faded(b.fill, 48)); f.addColorStop(1, faded(b.fill, 18)); g.lineWidth = 1.6; g.shadowBlur = 22 * this.k; box(); g.stroke(); g.shadowBlur = 9 * this.k; g.stroke(); g.shadowBlur = 0; }
       g.fillStyle = f; g.fill();
     });
@@ -64,7 +64,7 @@ export class Scene {
     s = this.sprite(w + 2 * p, h + 2 * p, (g) => {
       g.beginPath(); g.roundRect(p, p, w, h, h / 2);
       if (!name) { g.setLineDash([5, 4]); g.strokeStyle = named('--bubble-line'); g.lineWidth = 1.5; g.fillStyle = named('--bubble'); g.fill(); g.stroke(); return; }
-      g.shadowColor = g.fillStyle = named(colour); g.shadowBlur = (theme.light ? 9 : 16) * this.k; if (theme.light) g.shadowOffsetY = 2 * this.k; g.fill(); g.shadowBlur = g.shadowOffsetY = 0; const l = g.createLinearGradient(0, p, 0, p + h); l.addColorStop(0, named('--pill-top')); l.addColorStop(.5, named('--pill-mid')); l.addColorStop(1, named('--pill-foot')); g.fillStyle = l; g.fill(); g.font = font; g.letterSpacing = near; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = named('--pill-text'); g.fillText(name, p + w / 2, p + h / 2 + .6);
+      g.shadowColor = g.fillStyle = named(colour); g.shadowBlur = (theme.light ? 6 : 16) * this.k; if (theme.light) { g.shadowColor = faded('--warm-shadow', 82); g.shadowOffsetX = this.k; g.shadowOffsetY = 2 * this.k; } g.fill(); g.shadowBlur = g.shadowOffsetX = g.shadowOffsetY = 0; const l = g.createLinearGradient(0, p, 0, p + h); l.addColorStop(0, named('--pill-top')); l.addColorStop(.5, named('--pill-mid')); l.addColorStop(1, named('--pill-foot')); g.fillStyle = l; g.fill(); g.font = font; g.letterSpacing = near; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = named('--pill-text'); g.fillText(name, p + w / 2, p + h / 2 + .6);
     }); this.pills.set(id, s); return s;
   }
 
@@ -100,7 +100,7 @@ export class Scene {
       g.strokeStyle = colour; g.lineJoin = 'round'; g.lineCap = 'round'; g.globalAlpha = lit * (theme.light ? .22 : .16); g.lineWidth = this.flat ? 8 : 6; path(0, l.len); g.stroke(); g.globalAlpha = lit * (theme.light ? .9 : .62); g.lineWidth = this.flat ? 2.2 : 1.8; g.stroke();
       const x = (u - a) / (b - a); if (x > 0 && x < 1.25) {
         if (theme.light) g.lineCap = 'butt'; const e = x < 1 ? x * x * (3 - 2 * x) * .6 + x * .4 : 1, head = e * l.len, tail = Math.min(this.flat ? 96 : 52, l.len * .7), gone = 1 - clamp((x - 1) / .25);
-        for (let k = 0; k < 6; k++) { const f = Math.max(0, head - tail * (1 - k / 6)), to = Math.max(0, head - tail * (1 - (k + 1) / 6)); if (to <= f) continue; g.globalAlpha = lit * gone * ((k + 1) / 6) ** 1.6; g.lineWidth = (this.flat ? 4.2 : 3.2) * (.45 + .55 * (k + 1) / 6) * (theme.light ? 2.1 : 1); g.strokeStyle = k > 3 && !theme.light ? named('--spark') : colour; path(f, to); g.stroke(); }
+        for (let k = 0; k < 6; k++) { const f = Math.max(0, head - tail * (1 - k / 6)), to = Math.max(0, head - tail * (1 - (k + 1) / 6)); if (to <= f) continue; g.globalAlpha = lit * gone * ((k + 1) / 6) ** 1.6; g.lineWidth = (this.flat ? 4.2 : 3.2) * (.45 + .55 * (k + 1) / 6) * (theme.light ? 1.8 : 1); g.strokeStyle = k > 3 && !theme.light ? named('--spark') : colour; path(f, to); g.stroke(); }
         if (theme.light) this.drop(this.on(l, head), colour, lit * gone); else this.put(this.spot!, ...this.on(l, head), lit * gone * .9, this.flat ? .75 : .55);
       }
     }
@@ -121,7 +121,7 @@ export class Scene {
     const from = before?.a ?? 0; this.fill(run, from + (c.a - from) * up(u, 0, .4)); g.globalAlpha = 1;
   }
   /** On a pale ground light does not show: there the head of a streak is a drop of its colour with a white core. */
-  private drop(at: P, colour: string, a: number) { const g = this.g, z = this.flat ? 1 : .74; g.globalAlpha = a; for (const [c, r] of [[colour, 8.5], [named('--spark'), 4]] as const) { g.fillStyle = c; g.beginPath(); g.arc(...at, r * z, 0, 7); g.fill(); } }
+  private drop(at: P, colour: string, a: number) { const g = this.g, z = this.flat ? 1 : .74; g.globalAlpha = a; for (const [c, r] of [[colour, 6.8], [named('--spark'), 3]] as const) { g.fillStyle = c; g.beginPath(); g.arc(...at, r * z, 0, 7); g.fill(); } }
   /** Through a stage in one cycle: in and out quickly, slowly past the middle. The speed at both ends is the same, so the stages join without a jerk. */
   private flow(u: number) { const v = 2 * u - 1; return .5 + .5 * (.36 * v + .64 * v ** 3); }
   private dust(at: P, seed: number, d: number, w: number) { if (d <= 0 || d >= 1) return; const g = this.g; g.fillStyle = named(COLOURS[seed - 1]); for (let k = 0; k < 22; k++) { const r = (n: number) => { const x = Math.sin((k + 1) * 12.99 * n + seed * 78.2) * 43758.5; return x - Math.floor(x); }, z = this.flat ? 1 : .7; g.globalAlpha = (1 - d) * .9; g.beginPath(); g.arc(at[0] + (r(1) - .5) * w * (1 + d * .5), at[1] + (r(2) - .5) * 20 * z + (r(3) - .75) * 46 * d * z, (1 + r(4) * 1.6) * z * (1 - d * .5), 0, 7); g.fill(); } }

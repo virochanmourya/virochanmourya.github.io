@@ -5,7 +5,7 @@ import { HIDE_FS, HIDE_VS, LINE_FS, LINE_VS, MASK_FS, MASK_VS, SHOW_FS, SHOW_VS,
 import { studio } from './studio';
 import { Shadow } from '../shadow';
 import { theme } from '../theme';
-import { DAY, NIGHT, cellFrame, cellGlow, cellLight, metals } from '../theme/scene';
+import { DAY, NIGHT, cellFrame, RIG, cast, cellGlow, cellLight, metals, placed } from '../theme/scene';
 
 interface Data { unit: number; size: number; origin: [number, number]; layers: Partial<Record<LayerName, number[] | number[][][]>>; cells: [string, number, number, number, number][] }
 
@@ -67,7 +67,7 @@ export class CellStack {
   private groups: Group[] = [];
   private base!: Part;
   private night: WebGLTexture; private bright: WebGLTexture | null = null; private shadow: Shadow | null = null; private blank: WebGLTexture;
-  private solid: WebGLProgram; private sill: WebGLProgram; private line: WebGLProgram; private show: WebGLProgram; private hide: WebGLProgram; private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private solidDay: WebGLProgram | null = null; private sillDay: WebGLProgram | null = null; private solid: WebGLProgram; private sill: WebGLProgram; private line: WebGLProgram; private show: WebGLProgram; private hide: WebGLProgram; private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private ms: ({ fbo: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; out: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; of: number } | null)[] = [null, null];
   private none: WebGLVertexArrayObject;
 
@@ -225,16 +225,18 @@ export class CellStack {
     const gl = this.gl, b = this.buffers(W, H, fine ? 2 : dpr < 1.5 && !over && this.rich > 0 ? 8 : 4), v: View = view(c, W, H, dpr, 1), n = GROUPS.length; let p = this.solid; const L = (k: string) => this.loc(p, k);
     const ox = this.centre[0] - c.x, oy = this.centre[1] - c.y, eye = [v.eye[0] - ox, v.eye[1] - oy, v.eye[2] + c.z], top = this.top(), a = c.turn + .34 * Math.sin(c.turn * 2 + .5), ca = Math.cos(a), sa = Math.sin(a);   // the lights lag and lead a little, so highlights slide while it turns
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.viewport(0, 0, W, H); const box = this.box(v, ox, oy, c.z, top, W, H, fine ? H : part, dpr); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...box);      // clearing all of it is quicker than a part
-    this.seen = { m: v.m, at: [ox, oy, -CellStack.BASE * this.slab - c.z], much: smooth((Math.cos(c.tilt) - .02) / .3) * smooth(this.slab * 1.6 - .6) };
+    this.seen = { m: v.m, at: [ox, oy, -CellStack.BASE * this.slab - c.z], much: smooth((Math.cos(c.tilt) - .02) / .3) * smooth(this.slab * 1.6 - .6), off: cast(c.turn, c.tilt).map((q) => q * this.size * .13) as [number, number] };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const under = smooth((.15 - Math.cos(c.tilt)) / .5), below = Math.cos(c.tilt) < 0;
     const room = theme.light ? this.bright ??= studio(gl, DAY) : this.night;
-    for (p of [this.sill, this.solid]) {
+    const day = theme.light, sill = day ? this.sillDay ??= this.program(SOLID_VS, SOLID_FS(true, true)) : this.sill, solid = day ? this.solidDay ??= this.program(SOLID_VS, SOLID_FS(false, true)) : this.solid, lamp = placed(RIG.key, 0, c.tilt), fill = placed(RIG.fill, 0, c.tilt);
+    for (p of [sill, solid]) {
     gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uOff'), ox, oy, -c.z); gl.uniform3f(L('uEye'), eye[0], eye[1], eye[2]); gl.uniform1f(L('uPx'), v.unit);
     gl.uniformMatrix2fv(L('uTurn'), false, [ca, sa, -sa, ca]); gl.uniform1f(L('uMid'), top * .5); gl.uniform1f(L('uRich'), this.rich);
     { const s = Math.sin(c.turn), k = Math.cos(c.turn), t = Math.cos(c.tilt); gl.uniform3f(L('uCamRight'), k, -s, 0); gl.uniform3f(L('uCamUp'), t * s, t * k, Math.sin(c.tilt)); }
     // the lamp stands left of the camera and moves with it: back from studio to stack coordinates
     const kx = -17, ky = -3, kz = 24; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, (top + kz) * (1 - under) - kz * under); gl.uniform1f(L('uBack'), .22 * under);
+    if (day) { const [x, y, z] = lamp.map((q) => q * 34), [i, j, k] = fill; gl.uniform3f(L('uKey'), ca * x + sa * y, -sa * x + ca * y, top * .5 + z); gl.uniform3f(L('uFill'), ca * i + sa * j, -sa * i + ca * j, k); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, room); gl.uniform1i(L('uEnv'), 0); gl.uniform4f(L('uAir'), ...cellLight());
     ['uUp1', 'uUp2', 'uUp3', 'uDn1', 'uDn2', 'uSelf'].forEach((k, i) => gl.uniform1i(L(k), i + 1));
     }
@@ -247,7 +249,7 @@ export class CellStack {
       gl.uniform2f(L('uDnZ'), down >= 0 ? this.level(down) : 0, down >= 1 ? this.level(down - 1) : 0);
     };
     const draw = (q: Part) => { gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); };
-    const base = () => { /* on a pale ground it stands under the wires, as a thin sheet, before the chip around them has gone */ const slab = Math.max(this.slab, .02 * theme.day), bed = smooth(this.rise / .6); if (slab < .01) return; p = this.sill; gl.useProgram(p); gl.uniform1f(L('uRise'), slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25) * (1 + (bed - 1) * theme.day)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); draw(this.base); p = this.solid; }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
+    const base = () => { /* on a pale ground it stands under the wires, as a thin sheet, before the chip around them has gone */ const slab = Math.max(this.slab, .02 * theme.day), bed = smooth(this.rise / .6); if (slab < .01) return; p = sill; gl.useProgram(p); gl.uniform1f(L('uRise'), slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25) * (1 + (bed - 1) * theme.day)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); draw(this.base); p = solid; }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
     // nearest first, so that metal hidden under other metal is never lit. See-through layers need the other order.
     const order = [...GROUPS.keys()]; if (clearly !== below) order.reverse();
     // hardly risen yet, they all lie at one height: each gets a slice of the depth, so the upper one wins and nothing hidden is lit
@@ -265,7 +267,8 @@ export class CellStack {
       if (a > .01) { gl.useProgram(this.line); const q = (k: string) => this.loc(this.line, k); gl.uniformMatrix4fv(q('uVP'), false, v.m); gl.uniform3f(q('uOff'), ox, oy, -c.z); gl.uniform1f(q('uRise'), this.rise); gl.uniform1f(q('uUp'), this.lift(i)); { const [r, g, b] = cellFrame(); gl.uniform4f(q('uC'), r, g, b, a); } gl.bindVertexArray(g.frame); gl.drawArrays(gl.LINE_LOOP, 0, 4); }
     }
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.out); { const [x, y, w, h] = box; gl.blitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.out); { let [x, y, w, h] = box; if (day && this.glow >= .004) { /* the tint around a picked layer reads a little beyond the box: take the empty border along, or older pictures show there */ const m = Math.ceil(27 * dpr), r = Math.min(W, x + w + m), t = Math.min(H, y + h + m); x = Math.max(0, x - m); y = Math.max(0, y - m); w = r - x; h = t - y; gl.scissor(x, y, w, h); }
+      gl.blitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); this.last = { tex: b.tex, W, H, dpr, box }; return true;
   }
@@ -286,10 +289,10 @@ export class CellStack {
     const gl = this.gl; if (!this.last || this.alpha < .999) return false; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, w, h); this.within(w); gl.bindVertexArray(this.none); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.useProgram(this.hide); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.last.tex); gl.uniform1i(this.loc(this.hide, 'uT'), 0); const pad = w < gl.drawingBufferWidth ? 2.5 : 0; gl.uniform2f(this.loc(this.hide, 'uPad'), pad / w, pad / h); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.colorMask(true, true, true, true); gl.depthMask(false); gl.depthFunc(gl.LESS); gl.disable(gl.SCISSOR_TEST); return true;
   }
   /** The soft shadow under the silicon, on a pale ground. */
-  private seen: { m: Float32Array; at: [number, number, number]; much: number } | null = null;
+  private seen: { m: Float32Array; at: [number, number, number]; much: number; off: [number, number] } | null = null;
   private ground() {
     const gl = this.gl, q = this.seen, h = this.size / 2; if (!q || q.much < .004) return; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    (this.shadow ??= new Shadow(gl)).draw(q.m, [h, h], q.at, this.size * .42, [this.size * .03, -this.size * .05], q.much * this.alpha); gl.disable(gl.BLEND);
+    (this.shadow ??= new Shadow(gl)).draw(q.m, [h, h], q.at, this.size * .42, q.off, q.much * this.alpha); gl.disable(gl.BLEND);
   }
   put() {
     const gl = this.gl, b = this.last; if (!b) return; const { W, H, dpr } = b; if (theme.day > 0) this.ground(); this.within(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.none);

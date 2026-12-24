@@ -3,17 +3,19 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { Pace } from '../pace';
 import { Shadow } from '../shadow';
 import { theme } from '../theme';
-import { boardFill, boardFit, boardPale, boardTone } from '../theme/scene';
+import { RIG, boardFill, boardFit, boardKey, boardMute, boardPale, boardTone } from '../theme/scene';
 import { DEPTH, EDGE, EDGE_VS, FS, VS, WIDE } from './shaders';
 
 type M4 = Float32Array; type V3 = [number, number, number];
 interface Head { lo: V3; span: number; max: number; room: number; mean: number; planar: Record<'top' | 'bottom', number[]>; palette: number[][]; draws: { name: string; n: number; i: number; v: [number, number]; x: [number, number] }[]; camera: number[][]; lights: { p: V3; u: V3; v: V3; d: V3; l: V3; size: number[]; disk: number; spread: number }[]; boxes: Record<string, [V3, V3]> }
 const mul = (a: M4, b: M4) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+/** Strong greens and reds of the parts lose a little of their colour in the light theme. In linear light, as the palette is. */
+const calm = ([r, g, b]: number[]): number[] => { const k = boardMute()[1] * (g > 1.6 * Math.max(r, b) || r > 2.5 * Math.max(g, b) ? 1 : 0), l = .25 * r + .6 * g + .15 * b; return k ? [r, g, b].map((q) => q + (l - q) * k) : [r, g, b]; };
 const PIVOT: V3 = [65, 6, 50], FOV = 2 * Math.atan(18 / 90);                               // mm. The render's lens: 90 mm on a 36 mm sensor, across
 
 export class BoardView {
   readonly steady = new Pace(() => this.gl); private gl: WebGL2RenderingContext; private kinds = new Map<string, WebGLProgram>(); private meshes: { name: string; vao: WebGLVertexArrayObject; n: number; big: number }[] = []; private pics: Record<string, WebGLTexture> = {};
-  private shadow: Shadow | null = null; turn = 0; tilt = 0; away = 0; shift = [0, 0]; pick: [V3, V3] | null = null; glow = 0; private m: M4 = new Float32Array(16); private eye: V3 = [0, 0, 0];
+  private shadow: Shadow | null = null; turn = 0; tilt = 0; away = 0; shift = [0, 0]; pick: [V3, V3] | null = null; glow = 0; private m: M4 = new Float32Array(16); private eye: V3 = [0, 0, 0]; private key: V3 = [0, 1, 0];
   private constructor(readonly canvas: HTMLCanvasElement, readonly head: Head, gl: WebGL2RenderingContext) { this.gl = gl; }
 
   static async load(canvas: HTMLCanvasElement, base: string, stop: AbortSignal, wait = () => false) {
@@ -41,7 +43,7 @@ export class BoardView {
     const T = [[ct + rx * rx * k, rx * ry * k - rz * st, rx * rz * k + ry * st], [ry * rx * k + rz * st, ct + ry * ry * k, ry * rz * k - rx * st], [rz * rx * k - ry * st, rz * ry * k + rx * st, ct + rz * rz * k]], Y = [[cs, 0, sn], [0, 1, 0], [-sn, 0, cs]];
     const Q = T.map((r) => [0, 1, 2].map((j) => r[0] * Y[0][j] + r[1] * Y[1][j] + r[2] * Y[2][j]));                         // board to world, around the pivot
     const V = new Float32Array(16); for (let r = 0; r < 3; r++) { let off = 0; for (let j = 0; j < 3; j++) { const m = R[r][0] * Q[0][j] + R[r][1] * Q[1][j] + R[r][2] * Q[2][j]; V[j * 4 + r] = m; off -= m * PIVOT[j]; } V[12 + r] = off - (R[r][0] * d[0] + R[r][1] * d[1] + R[r][2] * d[2]); } V[15] = 1;
-    const f = 1 / Math.tan(FOV / 2), P = new Float32Array(16), n = 120, z = 1600; P[0] = f; P[5] = f * W / H; P[10] = (z + n) / (n - z); P[11] = -1; P[14] = 2 * z * n / (n - z); P[8] = -this.shift[0]; P[9] = -this.shift[1]; this.m = mul(P, V);
+    const f = 1 / Math.tan(FOV / 2), P = new Float32Array(16), n = 120, z = 1600; P[0] = f; P[5] = f * W / H; P[10] = (z + n) / (n - z); P[11] = -1; P[14] = 2 * z * n / (n - z); P[8] = -this.shift[0]; P[9] = -this.shift[1]; this.m = mul(P, V); this.key = [0, 1, 2].map((j) => RIG.key.reduce((s, q, r) => s + q * V[j * 4 + r], 0)) as V3;
     this.eye = [0, 1, 2].map((j) => PIVOT[j] + Q[0][j] * d[0] + Q[1][j] * d[1] + Q[2][j] * d[2]) as V3;
   }
 
@@ -70,14 +72,15 @@ export class BoardView {
   }
   draw(less = 1) {
     const gl = this.gl, W = Math.round(this.canvas.width * less), H = Math.round(this.canvas.height * less), h = this.head, low = less < 1 ? this.lower(W, H) : null; this.look(W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, low?.fbo ?? null); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (theme.day > 0) { gl.depthMask(false); (this.shadow ??= new Shadow(gl)).draw(this.m, [65, 50], [65, -5, 50], 44, [5, 6], Math.max(0, Math.min(1, this.eye[1] / 60)), true, H * .16); gl.depthMask(true); }
+    if (theme.day > 0) { gl.depthMask(false); (this.shadow ??= new Shadow(gl)).draw(this.m, [65, 50], [65, -3, 50], 58, [-this.key[0], -this.key[2]].map((q) => q / Math.max(this.key[1], .55) * 13) as [number, number], Math.max(0, Math.min(1, this.eye[1] / 60)), true, H * .16); gl.depthMask(true); }
     // the side of the board that faces away is not drawn at all
     const shown = this.meshes.filter((m) => m.name !== (this.eye[1] > 1.6 ? 'bottom' : this.eye[1] < 0 ? 'top' : '')); { const p = this.kinds.get('depth')!, L = (n: string) => gl.getUniformLocation(p, n); gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, this.m); gl.uniform4f(L('uBox'), ...h.lo, h.span); gl.colorMask(false, false, false, false); gl.depthMask(true); for (const m of shown) if (m.name === 'flat') { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0); } gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL); }
     for (const m of shown) {
       const kind = m.name === 'solid' || m.name === 'marks' ? 'print' : m.name, p = this.kinds.get(kind)!, L = (n: string) => gl.getUniformLocation(p, n); gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, this.m); gl.uniform3f(L('uEye'), ...(this.eye.map((v) => v / 1000) as V3)); gl.uniform4f(L('uBox'), ...h.lo, h.span); gl.uniform1f(L('uMax'), h.max);
-      if (!this.set.has(p)) { this.set.add(p); gl.uniform4fv(L('uPal'), h.palette.flatMap((q) => [q[0], q[1], q[2], q[3], q[4], 0, 0, 0]));
+      if (this.dressed !== theme.day) { this.dressed = theme.day; this.set.clear(); }
+      if (!this.set.has(p)) { this.set.add(p); gl.uniform4fv(L('uPal'), h.palette.flatMap((q) => [...calm(q), q[3], q[4], 0, 0, 0]));
         gl.uniform1i(L('uPic'), 0); gl.uniform1i(L('uGroove'), 1); gl.uniform1i(L('uShade'), 2); gl.uniform1i(L('uRoom'), 3); gl.uniform1i(L('uTab'), 4); gl.uniform1i(L('uSeen'), 5); gl.uniform2f(L('uAir'), h.room, h.mean); if (kind === 'top' || kind === 'bottom') { const q = h.planar[kind]; gl.uniform4f(L('uPlan'), q[0], q[1], q[2], q[3]); } }
-      gl.uniform4fv(L('uTone'), boardTone()); gl.uniform4fv(L('uFit'), boardFit()); gl.uniform1f(L('uFill'), boardFill()); gl.uniform4f(L('uPale'), ...boardPale()); const far = Math.min(1, this.away / .2); gl.uniform2f(L('uReach'), 78 - 60 * far, 150 - 95 * far); const b = this.pick; gl.uniform4f(L('uPickA'), ...(b?.[0] ?? [0, 0, 0] as V3), b ? this.glow : 0); gl.uniform4f(L('uPickB'), ...(b?.[1] ?? [0, 0, 0] as V3), 0); gl.uniform1f(L('uLift'), m.name === 'marks' ? .03 : 0);
+      gl.uniform4fv(L('uTone'), boardTone()); gl.uniform4fv(L('uFit'), boardFit()); gl.uniform3f(L('uFill'), ...boardFill()); gl.uniform3f(L('uKeyC'), ...boardKey()); gl.uniform1f(L('uMute'), boardMute()[0]); gl.uniform4f(L('uPale'), ...boardPale()); const far = Math.min(1, this.away / .2); gl.uniform2f(L('uReach'), 78 - 60 * far, 150 - 95 * far); const b = this.pick; gl.uniform4f(L('uPickA'), ...(b?.[0] ?? [0, 0, 0] as V3), b ? this.glow : 0); gl.uniform4f(L('uPickB'), ...(b?.[1] ?? [0, 0, 0] as V3), 0); gl.uniform1f(L('uLift'), m.name === 'marks' ? .03 : 0);
       const use = (i: number, t: WebGLTexture) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }; use(0, this.pics[kind === 'top' ? 'top' : kind === 'bottom' ? 'under' : 'marks']); use(1, this.pics.groove); use(2, this.pics.light); use(3, this.pics.room); use(4, this.pics.tone); use(5, this.pics.seen);
       gl.depthMask(m.name !== 'marks' && m.name !== 'glass'); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
     }
@@ -94,7 +97,7 @@ export class BoardView {
     { const p = this.kinds.get('edge')!, w = Math.ceil(W * .05) + 1, t = Math.ceil(H * .07) + 1; gl.useProgram(p); gl.uniform2f(gl.getUniformLocation(p, 'uSize'), W, H); gl.bindVertexArray(this.none); gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.ZERO, gl.SRC_ALPHA); gl.enable(gl.SCISSOR_TEST);
       for (const [x, y, a, b] of [[0, 0, w, H], [W - w, 0, w, H], [w, H - t, W - 2 * w, t]]) { gl.scissor(x, y, a, b); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.disable(gl.SCISSOR_TEST); }
   }
-  private set = new Set<WebGLProgram>(); private none!: WebGLVertexArrayObject;
+  private dressed = -1; private set = new Set<WebGLProgram>(); private none!: WebGLVertexArrayObject;
 
   /** Place on the board (mm) to a place in the picture, 0 to 1. */
   project([x, y, z]: V3) { const m = this.m, w = m[3] * x + m[7] * y + m[11] * z + m[15]; return { x: ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2, y: (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2 }; }

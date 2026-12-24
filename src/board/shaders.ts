@@ -30,7 +30,7 @@ const f = (v: number) => { const s = v.toPrecision(9); return /[.e]/.test(s) ? s
 export const FS = (kind: 'flat' | 'top' | 'bottom' | 'print' | 'glass', lamps: Lamp[]) => `#version 300 es
 precision highp float; in vec3 vP, vN, vL; in vec4 vS; in vec2 vU; in float vO, vF; flat in vec3 vC; flat in vec2 vM; out vec4 o;
 uniform vec3 uEye; uniform vec4 uPlan, uPickA, uPickB; uniform vec2 uReach; uniform vec4 uTone; uniform float uMax;
-uniform vec4 uFit, uPale; uniform float uFill;       // on a pale ground: light from everywhere, and what the other parts fade towards while one is picked
+uniform vec4 uFit, uPale; uniform vec3 uFill, uKeyC; uniform float uMute;       // on a pale ground: light from everywhere, and what the other parts fade towards while one is picked
 uniform sampler2D uPic, uGroove, uShade, uRoom, uTab, uSeen; ${lamps.map((_, i) => `float see${i};`).join(' ')} uniform vec2 uAir;       // brightest of the room, mean light on the board
 /** The studio around it, in four grades of softness, log coded. */
 vec3 around(vec3 d, float rough){
@@ -69,7 +69,7 @@ float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.
 void main(){
   vec3 N = normalize(vN), P = vP * .001, V = normalize(uEye - P), base = vC, E = vL; float rough = vM.x, metal = vM.y, a = 1.; vec4 sn = vS; float open = vO, spec = .04;
   ${kind === 'flat' || kind === 'print' ? 'if (dot(N, V) < 0. && vM.y > .5) N = -N;' : ''}
-  ${kind === 'top' ? `vec2 u = vP.xz * uPlan.xz + uPlan.yw; base = pow(texture(uPic, u).rgb, vec3(2.2)); base = mix(base, vec3(dot(base, vec3(.33))), .10); vec3 g = texture(uGroove, u).xyz * 2. - 1.; N = normalize(vec3(g.x * .9, 1., -g.y * .9)); rough = uFit.x; metal = 0.; spec = uFit.y; sn = vec4(texture(uSeen, vP.xz / vec2(130., 100.)).rgb, 1.); vec3 s = texture(uShade, vP.xz / vec2(130., 100.)).rgb; E = s * s * uMax; open = clamp(dot(E, vec3(.33)) / (uAir.y * .8), .12, 1.);` : ''}
+  ${kind === 'top' ? `vec2 u = vP.xz * uPlan.xz + uPlan.yw; base = pow(texture(uPic, u).rgb, vec3(2.2)); base = mix(base, vec3(dot(base, vec3(.33))), .10); base = mix(base, vec3(dot(base, vec3(.33))), uMute); vec3 g = texture(uGroove, u).xyz * 2. - 1.; N = normalize(vec3(g.x * .9, 1., -g.y * .9)); rough = uFit.x; metal = 0.; spec = uFit.y; sn = vec4(texture(uSeen, vP.xz / vec2(130., 100.)).rgb, 1.); vec3 s = texture(uShade, vP.xz / vec2(130., 100.)).rgb; E = s * s * uMax; open = clamp(dot(E, vec3(.33)) / (uAir.y * .8), .12, 1.);` : ''}
   ${kind === 'bottom' ? 'vec2 u = vP.xz * uPlan.xz + uPlan.yw; vec4 t = texture(uPic, u); base = pow(t.rgb, vec3(2.2)); metal = clamp(t.a * 2. - 1., 0., 1.) * .3; rough = .38; E = mix(vec3(uAir.y * .8), E, .3); open = max(open, .6);' : ''}
   ${kind === 'print' ? 'vec4 t = texture(uPic, vU); base = pow(t.rgb, vec3(2.2)); a = t.a; if (a < .01) discard;' : ''}
   ${kind === 'glass' ? 'a = .16; base = vec3(.9); spec = .09; rough = .12; metal = 0.;' : ''}
@@ -79,7 +79,7 @@ void main(){
   vec3 room = mix(vec3(.40, .19, .10) * uAir.y * .3183 * uFit.z, around(R, rough), smoothstep(-.10, .10, N.y < -.5 ? 1. : R.y));
   // no lamp stands under the board in the render: a soft one is added there, so the soldered side can be read
   float below = smoothstep(.0, .5, -N.y); room += below * vec3(.52, .50, .48) * (.12 + .88 * smoothstep(-.2, .9, dot(R, vec3(-.31, -.80, .51)))) * smoothstep(-.1, .3, -V.y); open = mix(open, 1., below * .7);
-  vec3 c = base * (1. - metal) * (E + uFill * uAir.y * mix(.35, 1., open)) * .3183 + ((rough > .22 ? sheen(P, N, V, F0, rough) : mirrored(P, R, rough) * F) + room * F * mix(.25, 1., open));
+  vec3 c = base * (1. - metal) * (E * uKeyC + uFill * uAir.y * mix(.35, 1., open)) * .3183 + ((rough > .22 ? sheen(P, N, V, F0, rough) : mirrored(P, R, rough) * F) + room * F * mix(.25, 1., open));
   ${kind === 'glass' ? 'a = clamp(a + dot(F, vec3(.33)) * 1.2, 0., 1.);' : ''}
     c += uFit.w * F;
   vec3 out_ = max(abs(vP - vec3(65., 10., 50.)) - vec3(65., 60., 50.), 0.); a *= 1. - smoothstep(uReach.x, uReach.y, length(out_));      // the leads end in the dark

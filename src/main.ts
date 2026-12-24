@@ -1,6 +1,6 @@
 import { blend, clamp, mean, mix, ramp, smooth, type Camera } from './camera';
 import { CellStack, GROUPS } from './cells/stack';
-import { COLORS, type Box } from './die/viewer';
+import { type Box } from './die/viewer';
 import type { LayerName } from './die/format';
 import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
 import { cells, cellsBall, narrow, opening, region, sheet, STILLS, upright, whole, wholeBall, type Look } from './poses';
@@ -13,6 +13,7 @@ import { moves } from './glass';
 import { gloss } from './gloss';
 import { flight } from './nav';
 import { keeping, kept as turnedPage } from './keep';
+import { theme } from './theme';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -146,7 +147,7 @@ function start() {
     // scrolling opens the stack, on top of whatever a hand has done to it
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal
-    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); sh.setProperty('--on', narrow(size) ? '1' : over.toFixed(3)); sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
+    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); sh.setProperty('--on', theme.light ? (y < marks.die ? '0' : over.toFixed(3)) : narrow(size) ? '1' : over.toFixed(3)); sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
     const left = stage.getBoundingClientRect().bottom, off = left < 0, woke = asleep && !off; asleep = off; world.left = left; world.sleep(off || lost); if (woke) world.arrive(); world.wake();
   };
   addEventListener('scroll', () => { if (!flight.on) scrolled(); }, { passive: true });
@@ -172,7 +173,7 @@ function start() {
     button('Look around here', () => explore(true));
     if (p.off) {
       const lids = document.createElement('div'); lids.className = 'lids'; lids.setAttribute('role', 'group'); lids.setAttribute('aria-label', 'Metals over the pads'); row.append(lids);
-      for (const id of p.off) { const b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i>${SWITCHES.find((s) => s.id === id)!.name}`; b.style.setProperty('--c', COLORS[id]); b.setAttribute('aria-pressed', 'false'); b.onclick = () => { world.setLayer(id, !world.hasLayer(id)); b.setAttribute('aria-pressed', String(world.hasLayer(id))); syncPanel(); }; lids.append(b); }
+      for (const id of p.off) { const b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i>${SWITCHES.find((s) => s.id === id)!.name}`; b.style.setProperty('--c', `var(--l-${id})`); b.setAttribute('aria-pressed', 'false'); b.onclick = () => { world.setLayer(id, !world.hasLayer(id)); b.setAttribute('aria-pressed', String(world.hasLayer(id))); syncPanel(); }; lids.append(b); }
     }
     hush(); tip(null); chrome(); if (mode === 'flown') tellPlace(() => { $('.place h2').textContent = title; $('.place p').textContent = text; $('.place .row').replaceWith(row); });
   };
@@ -197,7 +198,7 @@ function start() {
   // ------------------------------------------------------------------ layers, tilt, pull apart
   const tilt = $<HTMLInputElement>('#tilt'), gap = $<HTMLInputElement>('#gap'), layerButtons = new Map<LayerName, HTMLButtonElement>();
   for (const s of [...SWITCHES].reverse()) {
-    const b = document.createElement('button'); b.style.setProperty('--c', COLORS[s.id]); b.innerHTML = `<i aria-hidden="true"></i><span>${s.name}</span>`; gloss(b.lastElementChild as HTMLElement, b, COLORS[s.id]);
+    const b = document.createElement('button'); b.style.setProperty('--c', `var(--l-${s.id})`); b.innerHTML = `<i aria-hidden="true"></i><span>${s.name}</span>`; gloss(b.lastElementChild as HTMLElement, b, `var(--l-${s.id})`);
     const lit = (on: boolean) => () => { if (on && !world.hasLayer(s.id)) return; world.lit = on ? s.id : null; world.wake(); }; b.onpointerenter = (e) => { if (e.pointerType !== 'touch') lit(true)(); }; b.onpointerleave = lit(false); b.onfocus = () => { if (b.matches(':focus-visible')) lit(true)(); }; b.onblur = lit(false);
     b.onclick = () => { world.stopAssembly(); world.setLayer(s.id, !world.hasLayer(s.id)); syncPanel(); }; layerButtons.set(s.id, b); $('.layers').append(b);
   }
@@ -254,7 +255,7 @@ function start() {
 
   // ------------------------------------------------------------------ the cell stack
   const list = $('.names'), names = [...GROUPS.keys()].reverse().map((i) => {
-    const g = GROUPS[i], li = document.createElement('li'), b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i><span>${g.name}</span><small>${g.what}</small>`; gloss(b.children[1] as HTMLElement, b, COLORS[g.id]); b.style.setProperty('--c', COLORS[g.id]); b.setAttribute('aria-pressed', 'false');
+    const g = GROUPS[i], li = document.createElement('li'), b = document.createElement('button'); b.innerHTML = `<i aria-hidden="true"></i><span>${g.name}</span><small>${g.what}</small>`; gloss(b.children[1] as HTMLElement, b, `var(--l-${g.id})`); b.style.setProperty('--c', `var(--l-${g.id})`); b.setAttribute('aria-pressed', 'false');
     b.onclick = () => isolate(world.cell.only === i ? -1 : i); b.onpointerenter = () => { glow(i); }; b.onpointerleave = () => { glow(-1); }; b.onfocus = () => { if (b.matches(':focus-visible')) glow(i); }; b.onblur = () => { glow(-1); }; li.append(b); list.append(li); return { i, li, b };
   });
   const grip = $('.grip'), note = $('.layer-note'), now = $('.now'), LAST = -2; let named = -1;
@@ -262,7 +263,7 @@ function start() {
   const tell = () => {
     const o = world.openNow, n = GROUPS.length, i = scene !== 'cells' ? -1 : world.cell.only >= 0 ? world.cell.only : o < .03 || still() ? -1 : o > .985 ? LAST : n - 1 - Math.min(n - 1, Math.floor((o - .03) / .955 * n));
     if (i === named) return; named = i; root.classList.toggle('naming', i !== -1); if (i === -1) return;
-    now.firstElementChild!.textContent = i === LAST ? 'Seven layers' : GROUPS[i].name; now.lastElementChild!.textContent = i === LAST ? 'Pick one to see it alone' : GROUPS[i].what; now.style.setProperty('--c', i === LAST ? 'var(--alu)' : COLORS[GROUPS[i].id]);
+    now.firstElementChild!.textContent = i === LAST ? 'Seven layers' : GROUPS[i].name; now.lastElementChild!.textContent = i === LAST ? 'Pick one to see it alone' : GROUPS[i].what; now.style.setProperty('--c', i === LAST ? 'var(--alu)' : `var(--l-${GROUPS[i].id})`);
   };
   const glow = (i: number) => { if (world.stack && world.stack.hover !== i) { world.stack.hover = i; for (const n of names) n.li.classList.toggle('hot', n.i === i); world.wake(); } };
   function isolate(i: number) {

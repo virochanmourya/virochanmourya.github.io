@@ -1,8 +1,9 @@
-import { BODY, DULL, SOFT, FULL_VS, RECT_FS, RECT_VS, SLAB_FS, SLAB_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
+import { BODY, DULL, DULL_DAY, SOFT, FULL_VS, RECT_FS, RECT_VS, SLAB_FS, SLAB_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
 import { apply, camera, clamp, mix, onPlane, smooth, view, type Camera, type View } from '../camera';
 import { Shadow } from '../shadow';
 import { theme } from '../theme';
-import { ground } from '../theme/scene';
+import { Ground } from '../ground';
+import { RIG, cast, chipLinear, placed } from '../theme/scene';
 import { CUTS, GRID, LAYERS, PARTS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
 
 /** Colours follow docs/assets/src/render_chip.py. Pads are pale aluminium: orange is kept for faults. */
@@ -80,9 +81,9 @@ export class DieViewer {
   onneeds: () => void = () => {};
   onerror: (m: string) => void = () => {};
 
-  private shadow: Shadow | null = null;
+  private shadow: Shadow | null = null; private back: Ground | null = null;
   private worker: Worker;
-  private slab: WebGLProgram; private rect: WebGLProgram; private slant: WebGLProgram; private compose = new Map<Mode, WebGLProgram>();
+  private slab: WebGLProgram; private slabDay: WebGLProgram | null = null; private rect: WebGLProgram; private slant: WebGLProgram; private compose = new Map<string, WebGLProgram>();
   private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private far: Mask[] = [];
   private near: Mask[] = [];
@@ -110,7 +111,7 @@ export class DieViewer {
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
     this.rect = this.program(RECT_VS, RECT_FS);
-    this.slant = this.program(SLANT_VS, SLANT_FS); this.slab = this.program(SLAB_VS, SLAB_FS);
+    this.slant = this.program(SLANT_VS, SLANT_FS); this.slab = this.program(SLAB_VS, SLAB_FS(false));
     this.empty = gl.createVertexArray()!;
     const M = Math.min(maskSize, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -282,10 +283,10 @@ export class DieViewer {
 
   /** The silicon body: its walls, its back, and its top where the layers have lifted off. Only faces that look at the eye, so none overlap. */
   private body(cam: Camera, v: View, lifted: number, over: boolean) {
-    const gl = this.gl, p = this.slab, L = (n: string) => this.loc(p, n), S = this.info!.size, x = -cam.x * 200, y = -cam.y * 200, top = (-2.6 * cam.gap - cam.z) * 200, h = SILICON * 200, f = this.focus?.amount ?? 0;
+    const gl = this.gl, day = theme.day > 0, p = day ? this.slabDay ??= this.program(SLAB_VS, SLAB_FS(true)) : this.slab, L = (n: string) => this.loc(p, n), S = this.info!.size, x = -cam.x * 200, y = -cam.y * 200, top = (-2.6 * cam.gap - cam.z) * 200, h = SILICON * 200, f = this.focus?.amount ?? 0;
     const ca = Math.cos(cam.turn), sa = Math.sin(cam.turn), ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt), local = clamp(Math.log2(cam.scale * cam.tone) / 3);
     gl.viewport(0, 0, ...this.now); gl.useProgram(p); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uEye'), ...v.eye); gl.uniform1f(L('uSize'), S); gl.uniform1f(L('uGrow'), 2 / v.unit); gl.uniform1f(L('uStack'), STACK);
-    gl.uniform3f(L('uRight'), ca, -sa, 0); gl.uniform3f(L('uUp'), ct * sa, ct * ca, st); gl.uniform3f(L('uTo'), -st * sa, -st * ca, ct);
+    gl.uniform3f(L('uRight'), ca, -sa, 0); gl.uniform3f(L('uUp'), ct * sa, ct * ca, st); gl.uniform3f(L('uTo'), -st * sa, -st * ca, ct); if (day) { gl.uniform3f(L('uKeyAt'), ...placed(RIG.key, cam.turn, cam.tilt)); gl.uniform3f(L('uFillAt'), ...placed(RIG.fill, cam.turn, cam.tilt)); }
     const faces: [at: number[], u: number[], v: number[], w: number, h: number, n: [number, number, number], lit: number][] = [
       [[x, y, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, -1, 0], 1], [[x + S, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [1, 0, 0], 1], [[x, y + S, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, 1, 0], 1], [[x, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [-1, 0, 0], 1],
       [[x, y, top - h], [1, 0, 0], [0, 1, 0], S, S, [0, 0, -1], 1], [[x, y, top], [1, 0, 0], [0, 1, 0], S, S, [0, 0, 1], lifted * .8],
@@ -362,15 +363,15 @@ export class DieViewer {
 
   /** Builds the programs of the views to come, one at a time while nothing happens, so the first flight does not wait for them. */
   async warm(idle: () => Promise<void>) {
-    for (const m of ['near', 'both', 'apart', 'below'] as Mode[]) { await idle(); if (this.gl.isContextLost()) return; if (!this.compose.has(m)) this.compose.set(m, this.program(FULL_VS, composeShader(m))); }
+    for (const m of ['near', 'both', 'apart', 'below'] as Mode[]) { await idle(); if (this.gl.isContextLost()) return; const day = theme.day > 0, name = day ? m + '-day' : m; if (!this.compose.has(name)) this.compose.set(name, this.program(FULL_VS, composeShader(m, day))); }
   }
 
   /** Stacks the layers and lights them. `at`: lower left corner and size on the canvas, device pixels. `round`: radius of the lens, or 0. */
   private stack(cam: Camera, v: View, mode: Mode, near: number, nearMasks: Mask[], shown: (l: LayerName) => number, at: [number, number, number, number], round: number) {
     const gl = this.gl, size = this.info!.size, cx = cam.x * 200, cy = cam.y * 200, pxPerUm = v.unit * 200, tone = cam.scale * cam.tone;
     gl.viewport(...at);
-    if (!this.compose.has(mode)) this.compose.set(mode, this.program(FULL_VS, composeShader(mode)));
-    const p = this.compose.get(mode)!; gl.useProgram(p); gl.bindVertexArray(this.empty);
+    const day = theme.day > 0, name = day ? mode + '-day' : mode; if (!this.compose.has(name)) this.compose.set(name, this.program(FULL_VS, composeShader(mode, day)));
+    const p = this.compose.get(name)!; gl.useProgram(p); gl.bindVertexArray(this.empty);
     const L = (n: string) => this.loc(p, n);
     [...this.far, ...nearMasks].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(L(['uFarA', 'uFarB', 'uFarC', 'uNear0', 'uNear1', 'uNear2', 'uNear3'][i]), i); });
     gl.activeTexture(gl.TEXTURE0);
@@ -378,12 +379,12 @@ export class DieViewer {
     // straps and wires fill the frame differently at each zoom, so opacity follows the zoom
     const k = clamp(Math.log2(tone / 1.2) / 3.2), pick = round ? 0 : Math.max(...this.lit), first = this.lit.findIndex((q) => q > .001);
     LAYERS.forEach((l, i) => {
-      onPlane(v.m, this.z(i, cam), invs, i * 9); const q = round ? 0 : this.lit[i], g = 1 + .55 * q - .3 * pick * (1 - q); col.set(lin(COLORS[l]).map((x) => x * g), i * 3);
+      onPlane(v.m, this.z(i, cam), invs, i * 9); const q = round ? 0 : this.lit[i], g = 1 + .55 * q - .3 * pick * (1 - q); col.set((day ? chipLinear[l] : lin(COLORS[l])).map((x) => x * g), i * 3);
       const cut = CUTS.has(l) ? clamp((pxPerUm / this.k - CUTS_FROM) / 6) : 1;
       al[i] = shown(l) * (l === 'nwell' ? .3 : ALPHA_FAR[l] + (ALPHA_NEAR[l] - ALPHA_FAR[l]) * k) * cut;
       if (pick) al[i] = q > .001 ? mix(al[i], Math.max(al[i], .85), q) : i > first ? al[i] * (1 - .5 * pick) : al[i];
     });
-    gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform3fv(L('uDull'), LAYERS.flatMap((_, i) => DULL(col.subarray(i * 3, i * 3 + 3)))); gl.uniform1fv(L('uAlpha'), al);
+    gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform3fv(L('uDull'), LAYERS.flatMap((_, i) => day ? DULL_DAY(col.subarray(i * 3, i * 3 + 3)) : DULL(col.subarray(i * 3, i * 3 + 3)))); gl.uniform1fv(L('uAlpha'), al);
     gl.uniform2f(L('uAt'), at[0], at[1]); gl.uniform1f(L('uRound'), round); gl.uniform1f(L('uFade'), this.lens?.on ?? 1); if (mode === 'lens') gl.uniform1fv(L('uStep'), this.steps);
     gl.uniform2f(L('uRes'), at[2], at[3]); gl.uniform2f(L('uCentre'), cx, cy); gl.uniform1f(L('uSize'), size);
     // the light is placed in the picture the perspective belongs to, so a cropped view is lit like the whole one
@@ -391,7 +392,7 @@ export class DieViewer {
     gl.uniform1f(L('uNear'), near); gl.uniform1f(L('uRich'), round ? 1 : this.rich); gl.uniform1f(L('uPxUnits'), 1 / v.unit);
     // edge and shade widths grow with the zoom, as if every wire had a fixed thickness
     gl.uniform1f(L('uLift'), clamp(pxPerUm / this.k * .055, 1, 5) * this.k); gl.uniform1f(L('uCast'), clamp(pxPerUm / this.k * .3, 2, 26) * this.k);
-    const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.bright * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSolid'), round ? 1 : this.solidity); gl.uniform1f(L('uSpot'), round ? 0 : this.spot); gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
+    const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.bright * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSolid'), round ? 1 : this.solidity); gl.uniform1f(L('uSpot'), round ? 0 : day ? this.spot * .4 : this.spot); if (day) { gl.uniform4f(L('uKey'), Math.cos(cam.turn), Math.sin(cam.turn), 0, 0); gl.uniform2f(L('uSide'), -1.05, 1.5); } gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
     { const part = Math.min(1, cam.gap / 120); gl.uniform1f(L('uPart'), part); gl.uniform1fv(L('uBody'), BODY(local, part)); gl.uniform4f(L('uSoft'), ...SOFT(local, part)); }
     gl.uniform1f(L('uQuiet'), round ? 0 : Math.min(this.quiet, 1 - .5 * clamp(Math.log2(tone / .9) / 1.4)));
     gl.uniform3f(L('uLight'), this.light.x, this.light.y, this.light.z);
@@ -402,6 +403,7 @@ export class DieViewer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  private ground(W: number, H: number) { if (theme.day > 0) (this.back ??= new Ground(this.gl)).draw(.5 + this.camera.ox / this.css.w, .5 - this.camera.oy / this.css.h, W, H); }
   /** What dimming does: in the dark theme it takes light away, on a pale ground it lets the ground through. */
   private get bright() { return theme.day > 0 ? mix(this.dim, Math.min(1, this.dim / Math.max(this.there, .002)), theme.day) : this.dim; }
   private get solidity() { return theme.day > 0 ? mix(1, this.there, theme.day) : 1; }
@@ -452,7 +454,7 @@ export class DieViewer {
     let more = this.info ? this.build(this.ready ? 4 : 10) : false;
     if (!this.ready) return more || this.masksLeft > 0 && this.queue.length > 0;
     this.stats.rects = 0; this.stats.tiles = 0; this.stats.near = 0;
-    const back = ground(), solid = this.solidity; if (this.dim <= .002) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(...back, 1); gl.clear(gl.COLOR_BUFFER_BIT); return more; }
+    const solid = this.solidity; if (this.dim <= .002) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); this.ground(this.canvas.width, this.canvas.height); return more; }
     const low = k < 1 ? this.lower(W, H) : null, to = low?.fbo ?? null, masks = low?.near ?? this.near; this.dpr = this.css.dpr * k;
     const size = this.info!.size, v = view(cam, W, H, this.dpr, 200), pxPerUm = v.unit * 200, deep = smooth((this.dim - .2) / .4), shown = (l: LayerName) => this.show[l] * (this.under && LOW.has(l) ? deep : 1);
     // polygons take over from the masks where a mask pixel would be larger than a screen pixel
@@ -464,11 +466,11 @@ export class DieViewer {
     if (near > 0) this.polygons(cam, v, masks, shown);
     this.stats.near = near;
     gl.bindFramebuffer(gl.FRAMEBUFFER, to);
-    gl.depthMask(true); gl.clearColor(...back, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); this.ground(W, H);
     const veiled = this.veil?.(more || this.queue.length > 0, to, W, H) ?? false; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, W, H);
     // farthest first: usually the silicon and then the layers. From underneath the silicon is in front, and hides layers that lie on it.
     const last = below && v.eye[2] < (-2.6 * cam.gap - cam.z) * 200, lifted = smooth(Math.max(cam.gap / 40, ...LAYERS.map((l) => this.drop[l] / 60)));
-    if (theme.day > 0 && near < 1) { const S = size / 2, h = 200 * SILICON; (this.shadow ??= new Shadow(gl)).draw(v.m, [S, S], [S - cam.x * 200, S - cam.y * 200, (-2.6 * cam.gap - cam.z) * 200 - h], size * .3, [size * .02, -size * .035], smooth((flat - .02) / .3) * solid); }
+    if (theme.day > 0 && near < 1) { const S = size / 2, h = 200 * SILICON; (this.shadow ??= new Shadow(gl)).draw(v.m, [S, S], [S - cam.x * 200, S - cam.y * 200, (-2.6 * cam.gap - cam.z) * 200 - h], size * .34, cast(cam.turn, cam.tilt).map((q) => q * size * .085) as [number, number], smooth((flat - .02) / .3) * solid); }
     if (!last) this.body(cam, v, lifted, theme.day > 0);
     if (!below || apart) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

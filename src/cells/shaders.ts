@@ -1,5 +1,7 @@
 import { SILICON_GLSL } from '../die/shaders';
+import { CHIP, RIG, SRGB } from '../theme/scene';
 import { ROOM } from './studio';
+const v3 = (c: number[]) => `vec3(${c.map((v) => v.toFixed(5)).join(', ')})`;
 
 export const SOLID_VS = `#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN;
@@ -12,14 +14,14 @@ void main(){ vec3 p = vec3(aP.xy, aP.z * uRise + uUp); vP = p; vN = aN.xyz; gl_P
  * outlines are kept as masks), otherwise out to the softboxes. So wires shade and mirror each other, close ones sharply.
  */
 /** `base`: for the silicon under the metal. On its own, so that no metal carries its code along. */
-export const SOLID_FS = (base: boolean) => `#version 300 es
+export const SOLID_FS = (base: boolean, day = false) => `#version 300 es
 precision highp float; precision highp samplerCube;
 centroid in vec3 vP; centroid in vec3 vN; out vec4 o;
 uniform samplerCube uEnv; uniform sampler2D uUp1, uUp2, uUp3, uDn1, uDn2, uSelf;
 uniform vec3 uUpZ, uEye, uF0, uUpC1, uUpC2, uUpC3, uDnC1, uDnC2, uKey;
 uniform vec2 uDnZ, uSpan; uniform vec4 uMat;       // roughness, sheen, grain, mirror
-uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uLitUp; uniform vec4 uAir; uniform vec3 uCamUp, uCamRight;
-${base ? SILICON_GLSL : ''}
+uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uLitUp; uniform vec4 uAir; uniform vec3 uFill; uniform vec3 uCamUp, uCamRight;
+${base ? SILICON_GLSL : ''}${day ? '\n' + SRGB : ''}
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
 float cov(sampler2D t, vec2 q, float blur){
@@ -38,6 +40,11 @@ ${base ? `  if (N.z < .5) {
     if (N.z > -.5) { float sheen = smoothstep(-.35, .75, climb) * (.30 + .45 * smoothstep(.9, -.5, side_)) * (.35 + .65 * pow(1. - nv, 2.)) * smoothstep(1.15, .1, down / T) + .05; c = sawn(vec2(along.x * 60., down * 60.), nl, sheen, smoothstep(.1, .02, w));
       float s = T * .16; c = mix(c, stackEdge(clamp(1. - down / s, 0., 1.), s / max(w, 1e-5) / 5.) * (.55 + .6 * nl), smoothstep(-.5, .5, (s - down) / max(w, 1e-5))); }
     else c = ground(P.xy * 100., H2.xy / max(length(H2.xy), 1e-4) * min(1., length(H2.xy) * 3.), pow(nh2, 60.) * .9 + pow(nh2, 9.) * .22 + .2 * smoothstep(.1, .95, climb), 100. * max(fwidth(P.x), fwidth(P.y)), nl);
+    ${day ? `// graphite in the same studio as the whole chip, in linear light
+    float key = max(dot(N, normalize(uKey - P)), 0.), fill = max(dot(N, uFill), 0.); vec3 light = ${v3(RIG.warm)} * (key * 1.5) + ${v3(RIG.cool)} * (fill * .55) + .30;
+    if (N.z > -.5) { float s = T * .16; vec3 rows = stackEdge(clamp(1. - down / s, 0., 1.), s / max(w, 1e-5) / 5.); c = mix(${CHIP.side} * light + light * .035 * smoothstep(1., 0., down / T), rows * rows * light * .8, smoothstep(-.5, .5, (s - down) / max(w, 1e-5))); }
+    else c = ${CHIP.under} * light;
+    c = srgb(c);` : ''}
     o = vec4((c + (hash(gl_FragCoord.xy) - .5) / 255.) * uFade, uFade); return;
   }
 ` : ''}  // the room, looked up from where the ray really hits it
@@ -65,12 +72,12 @@ ${base ? `  if (N.z < .5) {
   // light is also lost straight above, more so the closer the next layer is
   vec3 dz = max(uUpZ - P.z, .05); float roof = 1. - max(N.z, 0.) * clamp(.75 * cov(uUp1, P.xy, .12 + dz.x * .7) / (1. + dz.x * dz.x * .22) + .35 * cov(uUp2, P.xy, .3 + dz.y * .7) / (1. + dz.y * dz.y * .1), 0., .92) * uAir.z;
   vec3 F = uF0 + (1. - uF0) * pow(1. - nv, 5.) * .7;
-  vec3 c = seen * F * uMat.w * nook * mix(1., roof, .55) + uF0 * (nl * uMat.y + lobe * nl) * lit * vec3(1., .95, .86) * uAir.y * nook * roof + uF0 * uAir.x * roof * nook;
+  vec3 c = seen * F * uMat.w * nook * mix(1., roof, .55) + uF0 * (nl * uMat.y + lobe * nl) * lit * ${day ? v3(RIG.warm) : 'vec3(1., .95, .86)'} * uAir.y * nook * roof + uF0 * uAir.x * roof * nook;
   c += uF0 * uBack * max(-N.z, 0.) * (.5 + .5 * max(dot(N, L), 0.));            // undersides get a soft light of their own
   c = c * (1. + .55 * uLitUp) + uF0 * .16 * uLitUp * nook;
-  float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
+  ${day ? 'c *= 1. - .32 * side;            // walls stay darker than tops\n  ' : ''}float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
   c = mix(c, vec3(dot(c, vec3(.33))), clamp((m - 1.6) * .22, 0., .55));       // the brightest glints lose their colour, as on a photograph
-  c = pow(max(c, 0.), vec3(1. / 2.2)) + (hash(gl_FragCoord.xy) - .5) / 255.;
+  c = ${day ? 'srgb(c)' : 'pow(max(c, 0.), vec3(1. / 2.2))'} + (hash(gl_FragCoord.xy) - .5) / 255.;
   o = vec4(c * uFade, uFade);
 }`;
 
