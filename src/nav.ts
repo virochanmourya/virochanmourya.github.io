@@ -19,16 +19,16 @@ export const flight = {
   begin: (_leap: boolean) => {}, moved: () => {}, end: () => {},
   /** Copies the scene as it is now. False: there is none. */
   snap: (_to: HTMLCanvasElement): boolean => false,
-  /** The link to the cells: all layers, and apart, whatever a hand has done to them. */
-  unfold: () => {},
+  /** The link to the cells: all layers, and assembled, whatever a hand has done to them. */
+  fold: () => {},
   /** The page stands somewhere else now: draw that at once. */
   leapt: () => {},
 };
 
 const last = () => root.scrollHeight - innerHeight, limit = (y: number) => Math.max(0, Math.min(y, last()));
-/** The cell scene starts empty and opens as the page scrolls. Its link goes on to where all seven layers stand apart. */
-const STANDS = .22, OPEN = .8, goal = (e: HTMLElement, into = OPEN) => {
-  const inside = e.id === 'cells' && root.classList.contains('is-live') && !calm.matches ? (e.offsetHeight - innerHeight) * into : 0;
+/** The cell scene starts empty. Its link goes on to where the stack stands assembled and Metal 5 is about to lift: scrolling on opens it. */
+const goal = (e: HTMLElement) => {
+  const inside = e.id === 'cells' && root.classList.contains('is-live') && !calm.matches ? (e.offsetHeight - innerHeight) * .22 : 0;
   return e.id === 'top' ? 0 : limit(e.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(e).scrollMarginTop) || 0) + inside);
 };
 
@@ -45,7 +45,7 @@ function survey() {
 }
 const look = (from: number[], to: number[], v: number) => { let a = 0, b = from.length - 1; if (v <= from[0]) return to[0]; if (v >= from[b]) return to[b]; while (b - a > 1) { const m = (a + b) >> 1; if (from[m] <= v) a = m; else b = m; } return to[a] + (to[b] - to[a]) * (v - from[a]) / (from[b] - from[a] || 1); };
 /** 2.5 = half way between the third and the fourth section. */
-const section = (y: number) => { const g = stops.map((e) => goal(e)); let i = 0; while (i < g.length - 2 && y >= g[i + 1]) i++; return i + Math.max(0, Math.min(1, (y - g[i]) / Math.max(1, g[i + 1] - g[i]))); };
+const section = (y: number) => { const g = stops.map(goal); let i = 0; while (i < g.length - 2 && y >= g[i + 1]) i++; return i + Math.max(0, Math.min(1, (y - g[i]) / Math.max(1, g[i + 1] - g[i]))); };
 
 // ---- one loop for both ways of travelling: `move` flies along the page, `hop` dissolves from one place to another
 let settle = 0, run = 0, tick = 0, pos = 0, speed = 0, push = 0, rising: Animation[] = [], landed = true, move: ((now: number) => boolean) | null = null;
@@ -158,7 +158,7 @@ addEventListener('click', (ev: MouseEvent) => {
   if (!to || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
   ev.preventDefault();
   if (location.hash !== a.hash) { keep(); history.pushState(null, '', a.hash); }
-  if (to.id === 'cells') flight.unfold(); fly(to, goal(to), to.id === 'die' && !!a.closest('.bar')); to.tabIndex = -1; to.focus({ preventScroll: true });
+  if (to.id === 'cells') flight.fold(); fly(to, goal(to), to.id === 'die' && !!a.closest('.bar')); to.tabIndex = -1; to.focus({ preventScroll: true });
 });
 
 // ---- mail links open the mail program as always, and leave the address on the clipboard for those who have none
@@ -194,6 +194,6 @@ function clear() {
 function place() {
   root.classList.toggle('past', scrollY > innerHeight * .9); looked ||= requestAnimationFrame(clear);
   root.classList.toggle('at-work', main.getBoundingClientRect().top < 60);
-  if (!flight.on) current(stops.filter((e) => scrollY >= goal(e, STANDS) - innerHeight * .4 && (e.id !== 'contact' || e.getBoundingClientRect().top < innerHeight * .6 || scrollY + innerHeight > root.scrollHeight - 4)).at(-1)?.id ?? 'top');
+  if (!flight.on) current(stops.filter((e) => scrollY >= goal(e) - innerHeight * .4 && (e.id !== 'contact' || e.getBoundingClientRect().top < innerHeight * .6 || scrollY + innerHeight > root.scrollHeight - 4)).at(-1)?.id ?? 'top');
 }
 addEventListener('scroll', place, { passive: true }); addEventListener('resize', place, { passive: true }); place();

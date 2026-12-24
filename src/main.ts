@@ -85,7 +85,7 @@ function start() {
   const front = () => Math.cos(world.cam.tilt) > .12, upstanding = () => Math.cos(world.cam.tilt) > -.05 && Math.sin(world.cam.tilt) > .3;
   flight.view = (at) => scrollCam(at, ramp(through(at), .14, .56));
   // a link was pressed: whatever was open closes, and from here the camera keeps up with the page
-  flight.unfold = () => { stackView.hand = false; if (scene !== 'cells') return; isolate(-1); if (stackView.from > .99) { world.cell.open = 1; gripValue(); world.follow(9); } };
+  flight.fold = () => { stackView.hand = false; if (scene !== 'cells') return; isolate(-1); world.cell.open = stackView.from; gripValue(); world.follow(9); };
   flight.end = () => { world.rush = false; world.wake(); };
   flight.snap = (to) => !asleep && world.die.ready && world.copy(to);
   flight.leapt = () => { if (mode !== 'scroll') leave(true); orbit.clear(); clockOff(); world.stopAssembly(); Object.assign(look, LOOK); world.lens.on = 0; scrolled(); if (!asleep) { world.arrive(); world.paint(); } };
