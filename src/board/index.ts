@@ -5,6 +5,7 @@ import { glide, moves } from '../glass';
 import { flight } from '../nav';
 import { turned, type Turned } from '../orbit';
 import { clamp, smooth } from '../camera';
+import { guard, rotor, wants } from '../touch';
 import type { BoardView } from './view';
 
 const PARTS: [string, string, string, string][] = [
@@ -26,7 +27,7 @@ const bow = (x: number) => (4 * x * (1 - x)) ** 3;
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 export function board(base: string) {
-  const fig = document.querySelector<HTMLElement>('.photo.board')!, stage = fig.querySelector<HTMLElement>('.bench')!, list = fig.querySelector<HTMLElement>('.parts')!, line = fig.querySelector<HTMLElement>('.says')!, reset = fig.querySelector<HTMLButtonElement>('.back')!;
+  const fig = document.querySelector<HTMLElement>('.photo.board')!, stage = fig.querySelector<HTMLElement>('.bench')!, list = fig.querySelector<HTMLElement>('.parts')!, line = fig.querySelector<HTMLElement>('.says')!, reset = fig.querySelector<HTMLButtonElement>('.back')!, turns = fig.querySelector<HTMLButtonElement>('.turns')!;
   const net = (navigator as { connection?: { saveData?: boolean } }).connection, small = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 || (navigator.hardwareConcurrency || 8) < 4;
   if (net?.saveData || small || document.documentElement.classList.contains('flat')) { list.remove(); line.remove(); return; }
 
@@ -92,7 +93,7 @@ export function board(base: string) {
   }
   /** A phone took the graphics away while another app was in front. The render stood in: load the model again once somebody looks. */
   const again = () => { if (near && !document.hidden) void load(); }; document.addEventListener('visibilitychange', again);
-  function drop() { stop?.abort(); stop = null; cancelAnimationFrame(run); run = 0; if (!view) return; const v = view; view = null; choose(''); fig.classList.remove('is-live'); reset.classList.remove('on'); box?.remove(); box = canvas = null; v.free(); }
+  function drop() { spinner.off(); stop?.abort(); stop = null; cancelAnimationFrame(run); run = 0; if (!view) return; const v = view; view = null; choose(''); fig.classList.remove('is-live'); reset.classList.remove('on'); box?.remove(); box = canvas = null; v.free(); }
 
   function choose(id: string) {
     chosen = id && id !== chosen ? id : ''; const p = PARTS.find((q) => q[0] === chosen); for (const b of list.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.part === chosen)); pill.mark(list.querySelector<HTMLElement>('[aria-pressed=true]'));
@@ -102,21 +103,23 @@ export function board(base: string) {
   const pill = glide(list, [...list.querySelectorAll('button')]);
   reset.onclick = () => { choose(''); goHome(); canvas?.focus({ preventScroll: true }); wake(); };
 
+  const spinner = rotor(turns, '.turns,.back', () => canvas, () => true);
   // ---- the same hands as on the chip: left, middle or Ctrl + left turns, right or Shift moves, one finger sideways turns, two fingers do both
   function controls(c: HTMLCanvasElement) {
     const pts = new Map<number, { x: number; y: number }>(); let down = { x: 0, y: 0, t: 0, moved: false }, way = '', slide = false, mid = { x: 0, y: 0, a: 0 }, pasted = -1e9;
-    const at = (e: PointerEvent) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }, hold = () => { trip = null; orbit.grab(CAMERA - world.cam.tilt); }, two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: Math.atan2(b.y - a.y, b.x - a.x) }; };
-    c.addEventListener('pointerdown', (e) => { const p = at(e); pts.set(e.pointerId, p); if (pts.size === 1) down = { ...p, t: performance.now(), moved: false }; else { down.moved = true; mid = two(); } if (e.pointerType === 'mouse' || pts.size > 1) c.setPointerCapture(e.pointerId); slide = e.pointerType === 'mouse' && (e.shiftKey || e.button === 2); way = ''; hold(); });
+    const at = (e: { clientX: number; clientY: number }) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }, hold = () => { trip = null; orbit.grab(CAMERA - world.cam.tilt); }, two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+    c.addEventListener('pointerdown', (e) => { const p = at(e); pts.set(e.pointerId, p); if (pts.size === 1) down = { ...p, t: performance.now(), moved: false }; else { down.moved = true; mid = two(); } if (e.pointerType === 'mouse' || pts.size > 1) c.setPointerCapture(e.pointerId); slide = e.pointerType === 'mouse' && (e.shiftKey || e.button === 2); way = pts.size > 1 || e.pointerType !== 'mouse' && spinner.on ? 'turn' : ''; hold(); });
+    const lean = (q: { x: number; y: number }) => { if (pts.size === 1) way ||= wants(q.x - down.x, q.y - down.y); };
     c.addEventListener('pointermove', (e) => {
       const q = at(e), p = pts.get(e.pointerId); if (!p) { if (view && e.pointerType === 'mouse') c.classList.toggle('part', !!view.hit(q.x / size.w, q.y / size.h)); return; } pts.set(e.pointerId, q);
       if (pts.size === 2) { const m = two(); let a = m.a - mid.a; if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; orbit.turn(m.x - mid.x - (Math.abs(a) < .4 ? a / orbit.SPEED : 0), m.y - mid.y); mid = m; return; }
-      if (Math.hypot(q.x - down.x, q.y - down.y) > (e.pointerType === 'mouse' ? 4 : 9)) down.moved = true; if (!down.moved) return; if (e.pointerType !== 'mouse') { way ||= Math.abs(q.x - down.x) > Math.abs(q.y - down.y) ? 'turn' : 'page'; if (way === 'page') return; }
+      if (e.pointerType !== 'mouse') lean(q); if (Math.hypot(q.x - down.x, q.y - down.y) > (e.pointerType === 'mouse' ? 4 : 9)) down.moved = true; if (!down.moved || way === 'page') return;
       c.classList.add('held'); if (slide) orbit.pan(q.x - p.x, q.y - p.y); else orbit.turn(q.x - p.x, q.y - p.y);
     });
     const up = (e: PointerEvent) => { const had = pts.delete(e.pointerId), q = at(e); if (!pts.size) { c.classList.remove('held'); if (had) orbit.drop(down.moved && !slide && e.type !== 'pointercancel'); } if (!had || e.type === 'pointercancel' || down.moved || e.button > 0 || performance.now() - down.t > 600 || !view) return; const id = view.hit(q.x / size.w, q.y / size.h); if (id !== chosen) choose(id ?? ''); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', (e) => { if (e.ctrlKey || down.moved) e.preventDefault(); });
     for (const n of ['mousedown', 'mouseup', 'auxclick'] as const) c.addEventListener(n, (e) => { if (e.button === 1) { e.preventDefault(); pasted = e.timeStamp; } }); c.addEventListener('paste', (e) => { if (e.timeStamp - pasted < 400) e.preventDefault(); });
-    for (const n of ['touchstart', 'touchmove'] as const) c.addEventListener(n, (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+    guard(c, (e) => { if (e.type === 'touchmove') lean(at(e.touches[0])); return way === 'turn'; });
     c.addEventListener('keydown', (e) => { const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]; if (d && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.shiftKey) orbit.pan(d[0] * size.w * .08, d[1] * size.h * .08); else { hold(); orbit.turn(d[0] * 28, d[1] * 24, 11); orbit.drop(false); } } else if (e.key === 'Escape' && (orbit.off || chosen)) { choose(''); goHome(); } });
   }
 

@@ -5,6 +5,7 @@ import type { LayerName } from './die/format';
 import { cellText, padAt, padText, place, placeAt, PLACES, type Place } from './places';
 import { cells, cellsBall, narrow, opening, region, sheet, STILLS, upright, whole, wholeBall, type Look } from './poses';
 import { turned } from './orbit';
+import { guard, rotor, wants } from './touch';
 import { board } from './board';
 import { bars } from './bars';
 import { pipeline } from './pipeline';
@@ -102,7 +103,7 @@ function start() {
     canvas.setAttribute('aria-label', { open: 'My chip, live. Arrow keys move the lens, Enter flies in.', die: 'The whole chip. Arrow keys rotate it.', dive: 'Flying down into the core.', cells: 'Twenty by twenty micrometres of the core. Arrow keys rotate it.' }[s]!);
     if (s !== 'die' && s !== 'dive') { clockOff(); }
     if (was && still()) { stage.classList.add('fading'); setTimeout(() => { world.jump(); stage.classList.remove('fading'); }, 170); }
-    isolate(-1); tip(null); hintFor(s); help(false); tellTurn(); chrome();
+    isolate(-1); tip(null); hintFor(s); help(false); spinner.off(); tellTurn(); chrome();
   };
   // ---- the words change hands: what is there goes first, then the new ones come in, while the camera is still on its way. Both ways, and however fast it is clicked
   const OUT = 170, card = $('.place'); let turnOver = 0, telling = false;
@@ -114,7 +115,7 @@ function start() {
   function chrome() {
     const exploring = mode === 'explore', panel = exploring || mode === 'scroll' && scene === 'die';
     $('#panel').hidden = !panel; $('.topbar').hidden = !exploring; $('.stack-ui').hidden = !(scene === 'cells' && world.stack && mode !== 'explore');
-    if (mode !== 'scroll' || scene !== 'die') results(false); root.classList.toggle('exploring', exploring); root.classList.toggle('flown', mode === 'flown'); if (mode !== 'flown') tellPlace(null);
+    if (mode !== 'scroll' || scene !== 'die') results(false); root.classList.toggle('exploring', exploring); if (exploring) spinner.off(); root.classList.toggle('flown', mode === 'flown'); if (mode !== 'flown') tellPlace(null);
     const names = panel + '' + mode + scene; if (names !== shown) { shown = names; syncPanel(); }
   }
   // ---- on a phone the sign-off results are a sheet over the controls, and the chip moves up above it. Elsewhere the table stands beside the chip
@@ -334,10 +335,12 @@ function start() {
     spread = d; bearing = ang; centre2 = m;
   }
 
+  /** One finger: sideways turns, up and down is the page's. The first move decides. */
+  const lean = (q: { x: number; y: number }) => { if (pts.size === 1 && !way && !playing() && mode !== 'explore') way = wants(q.x - down.x, q.y - down.y); };
   canvas.addEventListener('pointerdown', (e) => {
     const p = at(e); pts.set(e.pointerId, p); if (pts.size === 1) down = { ...p, t: performance.now(), moved: false }; else down.moved = true; spread = 0;
     if (e.pointerType === 'mouse' || mode === 'explore' || pts.size > 1) canvas.setPointerCapture(e.pointerId);
-    if (pts.size === 1) { slide = e.pointerType === 'mouse' && (e.shiftKey || e.button === 2); way = ''; orbit.grab(world.cam.tilt); canvas.classList.toggle('sliding', slide); }
+    if (pts.size === 1) { slide = e.pointerType === 'mouse' && (e.shiftKey || e.button === 2); way = e.pointerType !== 'mouse' && spinner.on ? 'turn' : ''; orbit.grab(world.cam.tilt); canvas.classList.toggle('sliding', slide); }
     two = { spread: 0, move: 0 }; help(false); if (root.classList.contains('signing')) { results(false); down.moved = true; }
     if (pts.size === 2) { way = ''; orbit.grab(world.cam.tilt); pair(); }
     if (pts.size === 1 && e.pointerType !== 'mouse') hover(p, true);
@@ -345,11 +348,10 @@ function start() {
   canvas.addEventListener('pointermove', (e) => {
     const q = at(e), p = pts.get(e.pointerId); hoverAt = { ...q, on: true };
     if (!p) { if (e.pointerType === 'mouse') hover(q, false); return; }
-    const dx = q.x - p.x, dy = q.y - p.y; pts.set(e.pointerId, q); if (Math.hypot(q.x - down.x, q.y - down.y) > (e.pointerType === 'mouse' ? 4 : 9)) down.moved = true; if (!down.moved) return;
+    const dx = q.x - p.x, dy = q.y - p.y; pts.set(e.pointerId, q); if (e.pointerType !== 'mouse') lean(q); if (Math.hypot(q.x - down.x, q.y - down.y) > (e.pointerType === 'mouse' ? 4 : 9)) down.moved = true; if (!down.moved) return;
     if (pts.size === 2) { pairing ||= requestAnimationFrame(pair); return; }
     if (playing() && e.pointerType !== 'mouse') { hush(); hover(q, true); return; }
-    // one finger: sideways turns, up and down is the page's. The first move decides
-    if (e.pointerType !== 'mouse' && mode !== 'explore') { way ||= Math.abs(q.x - down.x) > Math.abs(q.y - down.y) ? 'turn' : 'page'; if (way === 'page') return; }
+    if (way === 'page') return;
     root.classList.add('dragging'); tip(null); world.focusOn = 0; world.lens.on = 0; hush();
     if (slide) move(dx, dy); else { orbit.turn(dx, dy); toldTurn(); }
   });
@@ -369,7 +371,7 @@ function start() {
   let pasted = -1e9; for (const n of ['mousedown', 'mouseup', 'auxclick'] as const) canvas.addEventListener(n, (e) => { if (e.button === 1) { e.preventDefault(); pasted = e.timeStamp; } });
   document.addEventListener('paste', (e) => { if (e.timeStamp - pasted < 400) e.preventDefault(); }, true);
   // two fingers belong to the model, one finger up or down to the page
-  canvas.addEventListener('touchstart', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false }); canvas.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+  guard(canvas, (e) => { if (e.type === 'touchmove') lean(at(e.touches[0])); return !!way && way !== 'page'; });
   canvas.addEventListener('wheel', (e) => { if (mode !== 'explore') return; e.preventDefault(); const p = at(e); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0018) * (e.deltaMode ? 24 : 1)), p.x, p.y); }, { passive: false });
   $('#in').onclick = () => zoom(1.9, size.w / 2 + world.cam.ox, size.h / 2 + world.cam.oy); $('#out').onclick = () => zoom(1 / 1.9, size.w / 2 + world.cam.ox, size.h / 2 + world.cam.oy);
   canvas.addEventListener('keydown', (e) => {
@@ -379,14 +381,23 @@ function start() {
     if (used) { e.preventDefault(); hush(); }
   });
   // ------------------------------------------------------------------ reset, help, and the one hint about turning
-  const resetButton = $('#reset'), helpButton = $('#help'), helpBox = $('#how'); let two = { spread: 0, move: 0 }, slide = false, way: '' | 'turn' | 'pinch' | 'page' = '', tellTimer = 0, told = false;
+  const resetButton = $('#reset'), helpButton = $('#help'), helpBox = $('#how'); let two = { spread: 0, move: 0 }, slide = false, way: '' | 'turn' | 'pinch' | 'page' = '', tellTimer = 0, told = false; const TURN = coarse() ? 'Drag sideways to rotate, or tap Rotate' : 'Drag to rotate';
+  /** Whether a finger is on the model: within its outline and 16 px around it, or near its middle, where it may stand edge on. */
+  const onModel = (x: number, yy: number) => {
+    const p = at({ clientX: x, clientY: yy }), c = world.cam, s = scene === 'cells' ? world.stack : null, out: { x: number; y: number }[] = [];
+    if (Math.hypot(p.x - size.w / 2 - c.ox, p.y - size.h / 2 - c.oy) < (s ? 10 : 1000.5) * c.scale * .8) return true;
+    for (const i of [0, 1]) for (const j of [0, 1]) if (s) for (const z of [0, s.top()]) out.push(s.project(c, size.w, size.h, i * 20 - 10, j * 20 - 10, z)); else for (const l of ['m1', 'm5'] as const) out.push(world.die.project(i * 2001, j * 2001, l));
+    for (let a = 0; a < 24; a++) { const X = Math.cos(a * Math.PI / 12), Y = Math.sin(a * Math.PI / 12); if (X * p.x + Y * p.y > 16 + Math.max(...out.map((q) => X * q.x + Y * q.y))) return false; }
+    return true;
+  };
+  const spinner = rotor($('#turns'), '.hold,.grip', () => canvas, onModel, (on) => { if (on) toldTurn(); });
   resetButton.onclick = () => { if (mode === 'explore') { Object.assign(look, LOOK); user = whole(size, look, true); syncPanel(); world.fly(5); } else if (scene === 'die' && look.tilt !== LOOK.tilt) { look.tilt = LOOK.tilt; world.fly(5); } orbit.release(); if (keys) canvas.focus({ preventScroll: true }); };
   function help(on: boolean) { if (on) hint(''); helpBox.hidden = !on; helpButton.setAttribute('aria-expanded', String(on)); }
   helpButton.onclick = () => help(!!helpBox.hidden);
   addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.hold')) help(false); });
-  function toldTurn() { told = true; clearTimeout(tellTimer); if ($('#hint').textContent === 'Drag to rotate') hint(''); }
+  function toldTurn() { told = true; clearTimeout(tellTimer); if ($('#hint').textContent === TURN) hint(''); }
   /** Said once, at the first model that stands still. */
-  function tellTurn() { clearTimeout(tellTimer); if (told || mode !== 'scroll' || scene !== 'die' && scene !== 'cells') return; tellTimer = window.setTimeout(() => { if (told || flight.on || root.classList.contains('signing') || mode !== 'scroll' || !(scene === 'die' || scene === 'cells' && world.stack && world.stack.rise > .9)) return tellTurn(); told = true; hint('Drag to rotate', 4500); }, 900); }
+  function tellTurn() { clearTimeout(tellTimer); if (told || mode !== 'scroll' || scene !== 'die' && scene !== 'cells') return; tellTimer = window.setTimeout(() => { if (told || flight.on || root.classList.contains('signing') || mode !== 'scroll' || !(scene === 'die' || scene === 'cells' && world.stack && world.stack.rise > .9)) return tellTurn(); told = true; hint(TURN, coarse() ? 6000 : 4500); }, 900); }
   window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (!helpBox.hidden) { help(false); helpButton.focus(); return; } if (root.classList.contains('signing')) { results(false); return; } if (mode !== 'scroll') leave(); else if (world.cell.only >= 0) isolate(-1); });
 
   // ------------------------------------------------------------------ every frame
