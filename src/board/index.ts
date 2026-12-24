@@ -3,7 +3,7 @@
 import { TIGHT } from '../pace';
 import { glide, moves } from '../glass';
 import { flight } from '../nav';
-import { turned, type Turned } from '../orbit';
+import { EASE, turned, type Turned } from '../orbit';
 import { clamp, smooth } from '../camera';
 import { guard, rotor, wants } from '../touch';
 import { theme } from '../theme';
@@ -19,12 +19,12 @@ const PARTS: [string, string, string, string][] = [
 const CAMERA = Math.asin(.45399);                            // how far the render's camera stands above the board
 const HIGH = .82;                                            // and how high above it a chosen part is looked at
 const SECONDS = 1.4;                                         // to a part, from part to part, and back
-/** Turn, tilt, sideways, up and down, distance: one movement, so all of them start and end together. */
-interface Trip { t: number; from: number[]; v: number[]; a: number[]; to: number[]; arc: number; glow: number; home: boolean }
+/** The page turns the board by this much at most, either way. */
+const SWAY = .75 * .62;
+/** Turn, tilt, sideways, up and down: one movement, so all of them start and end together. */
+interface Trip { t: number; from: number[]; v: number[]; a: number[]; to: number[]; glow: number; home: boolean }
 /** From any place at any speed to rest at another, without a jerk at either end. */
-const along = (m: Trip, t = m.t) => { const x = clamp(t / SECONDS); return m.from.map((p, i) => { const d = m.to[i] - p, w = m.v[i] * SECONDS, q = m.a[i] * SECONDS ** 2; return p + x * (w + x * (q / 2 + x * (10 * d - 6 * w - 1.5 * q + x * (-15 * d + 8 * w + 1.5 * q + x * (6 * d - 3 * w - q / 2))))) + (i === 4 ? m.arc * bow(x) : 0); }); };
-/** How far out the arc is, 0 at both ends. */
-const bow = (x: number) => (4 * x * (1 - x)) ** 3;
+const along = (m: Pick<Trip, 't' | 'from' | 'to' | 'v' | 'a'>, t = m.t, secs = SECONDS) => { const x = clamp(t / secs); return m.from.map((p, i) => { const d = m.to[i] - p, w = m.v[i] * secs, q = m.a[i] * secs ** 2; return p + x * (w + x * (q / 2 + x * (10 * d - 6 * w - 1.5 * q + x * (-15 * d + 8 * w + 1.5 * q + x * (6 * d - 3 * w - q / 2))))); }); };
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 export function board(base: string) {
@@ -32,27 +32,32 @@ export function board(base: string) {
   const net = (navigator as { connection?: { saveData?: boolean } }).connection, small = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 || (navigator.hardwareConcurrency || 8) < 4;
   if (net?.saveData || small || document.documentElement.classList.contains('flat')) { list.remove(); line.remove(); return; }
 
-  let near = false, lost = 0, view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', trip: Trip | null = null, lead = 0, spare = 0, handed = false, less = 1, weak = false, scrolledTo = 0, pace = [0, 0, 0, 0, 0], size = { w: 1, h: 1, top: 0 };
+  let near = false, lost = 0, view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', trip: Trip | null = null, lead = 0, less = 1, weak = false, scrolledTo = 0, pace = [0, 0, 0, 0], size = { w: 1, h: 1, top: 0 };
   const still = () => calm.matches, wake = () => { if (!run && view && seen) { last = performance.now(); run = requestAnimationFrame(frame); } };
   const world: Turned = { cam: { x: 0, y: 0, z: 0, scale: 1, tilt: 0, turn: 0, gap: 0, ox: 0, oy: 0, vh: 1, tone: 1 } as Turned['cam'], busy: false, follow: (r = 9) => { rate = r; wake(); }, wake };
   const orbit = turned({ world, still, frame: () => size, fade: () => { Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); wake(); }, changed: () => {} });
 
+  /** How far the camera stands back. There are three distances, each fits the board at every angle it is used at (view.ts). It goes from one to the other in one movement when a turn, a choice or the way home begins, and then stays: it never follows the angle. */
+  let away = 0, fits: [number, number, number] = [0, 0, 0], shape = 0, stood = -1, step: { t: number; secs: number; from: number[]; to: number[]; v: number[]; a: number[] } | null = null;
+  function stand(which: 0 | 1 | 2, secs: number) {
+    stood = which; const to = fits[which]; if ((step ? step.to[0] : away) === to) return; if (still()) { step = null; away = to; return; }
+    const at = (t: number) => along(step!, t, step!.secs)[0]; step = { t: 0, secs, from: [away], to: [to], v: [step ? (at(step.t + .004) - at(step.t - .004)) / .008 : 0], a: [0] };
+  }
   /** The page turns it a little: straight on, as in the render, when it was swapped in. */
   const planned = () => { const at = (size.top - scrollY + size.h / 2) / innerHeight; return still() ? 0 : clamp(.5 - at, -.75, .75) * .62; };
   function frame(now: number) {
     run = 0; const v = view, c = world.cam; if (!v || !canvas) return; if (!v.steady.due(now)) { run = requestAnimationFrame(frame); return; } const dt = clamp((now - last) / 1000, .001, .05); const late = now - last; if (frames > 3 && late > (sharp > .6 ? 36 : 62)) slow++; else slow = Math.max(0, slow - .5); frames++; last = now; orbit.step(dt);
-    const k = still() ? 0 : smooth((now - since) / 1600), turn = (planned() - start * (1 - k)) * (since ? 1 : 0), to = orbit.on({ ...c, turn, tilt: 0, ox: 0, oy: 0 }, 1), q = still() ? 1 : 1 - Math.exp(-dt * rate), aspect = size.w / size.h, was = pose(); let busy = world.busy || k < 1 && since > 0, away = 0;
+    const k = still() ? 0 : smooth((now - since) / 1600), turn = (planned() - start * (1 - k)) * (since ? 1 : 0), to = orbit.on({ ...c, turn, tilt: 0, ox: 0, oy: 0 }, 1), q = still() ? 1 : 1 - Math.exp(-dt * rate), was = pose(); let busy = world.busy || k < 1 && since > 0;
     if (trip) {
       // the page may still turn the board a little meanwhile: `lead` follows that, the rest is the movement itself
-      busy = true; trip.t += clamp(late / 1000, .001, .1); const [a, b, x, y, z] = along(trip); lead += (turn - lead) * q; Object.assign(orbit.at, { turn: a, tilt: b, x, y }); Object.assign(c, { turn: lead + a, tilt: b, ox: x, oy: y }); away = z; handed = true;
+      busy = true; trip.t += clamp(late / 1000, .001, .1); const [a, b, x, y] = along(trip); lead += (turn - lead) * q; Object.assign(orbit.at, { turn: a, tilt: b, x, y }); Object.assign(c, { turn: lead + a, tilt: b, ox: x, oy: y });
     } else { lead = turn; for (const n of ['turn', 'tilt', 'ox', 'oy'] as const) { const d = to[n] - c[n]; c[n] += d * q; if (Math.abs(d) > (n[0] === 'o' ? .2 : .0004)) busy = true; else c[n] = to[n]; } }
     // the old part gives its light back in the first third of the way, the new one gets it in the last
     const box3 = chosen ? v.head.boxes[chosen] : null, x = trip ? clamp(trip.t / SECONDS) * 3 : 3;
     if (trip && x < 2) { v.glow = trip.glow * (1 - smooth(x)); if (!v.glow) v.pick = null; } else if (trip && box3) { v.pick = box3; v.glow = smooth(x - 2); }
     else { const g = box3 && (v.pick === box3 || !v.pick) ? 1 : 0; if (g) v.pick = box3; v.glow += (g - v.glow) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(g - v.glow) > .01) busy = true; else { v.glow = g; if (!g) { v.pick = null; if (box3) busy = true; } } }
     v.turn = c.turn; v.tilt = -c.tilt; v.shift = [c.ox / size.w * 2, -c.oy / size.h * 2];
-    // a hand that takes over on the way finds the board at another distance than it would stand at: that difference melts away
-    if (!trip) { away = v.reach(aspect); if (handed) spare = v.away - away; handed = false; away += spare; spare *= Math.exp(-dt * 5); if (Math.abs(spare) < .0005) spare = 0; else busy = true; }
+    if (step) { step.t += clamp(late / 1000, .001, .1); away = along(step, step.t, step.secs)[0]; if (step.t >= step.secs) step = null; else busy = true; }
     // while the page scrolls faster than 3 px per picture, and pictures come late: see `less` in world.ts
     { const px = Math.abs(scrollY - scrolledTo) * (devicePixelRatio || 1) * Math.min(1, 14 / Math.max(7, late)); scrolledTo = scrollY; if (TIGHT && v.steady.strained) weak = true; less = weak && !still() && px > (less < 1 ? 2 : 3) ? .75 : 1; if (less < 1) busy = true; }
     v.away = away; v.draw(less); v.steady.drawn(); pace = pose().map((p, i) => (p - was[i]) / dt); if (trip && trip.t >= SECONDS) trip = null;
@@ -62,16 +67,15 @@ export function board(base: string) {
     if (busy) { moves(); run = requestAnimationFrame(frame); } else { rate = 9; frames = 0; }
   }
   /** How it is turned by hand or by a choice, without what the page adds. */
-  const pose = () => { const c = world.cam; return [c.turn - lead, c.tilt, c.ox, c.oy, view?.away ?? 0]; };
+  const pose = () => { const c = world.cam; return [c.turn - lead, c.tilt, c.ox, c.oy]; };
   /** To an angle, or home. Starts from where the board is and as fast as it is moving, and takes the shorter way round. */
   function travel(turn: number, tilt: number, home = false) {
     const v = view; if (!v) return; const m = trip, e = .004, a = m && along(m, m.t - e), b = m && along(m), d = m && along(m, m.t + e), spun = world.busy; orbit.yield(); trip = null;
-    const from = pose(), near = (g: number, p: number) => g + Math.round((p - g) / (2 * Math.PI)) * 2 * Math.PI, to = [near(turn, from[0]), near(tilt, from[1]), 0, 0, 0];
+    const from = pose(), near = (g: number, p: number) => g + Math.round((p - g) / (2 * Math.PI)) * 2 * Math.PI, to = [near(turn, from[0]), near(tilt, from[1]), 0, 0];
+    stand(home ? 0 : 1, home ? SECONDS : SECONDS * .7);
     if (still()) { Object.assign(orbit.at, { turn: to[0], tilt: to[1], x: 0, y: 0 }); wake(); return; }
-    const aspect = size.w / size.h, plan = since ? planned() : 0; to[4] = v.reach(aspect, plan + to[0], -to[1]); const none = [0, 0, 0, 0, 0];
-    trip = { t: 0, from, to, v: a && d ? d.map((p, i) => (p - a[i]) / 2 / e) : spun ? pace : none, a: a && b && d ? d.map((p, i) => (p - 2 * b[i] + a[i]) / e / e) : none, arc: 0, glow: v.glow, home };
-    // corners reach further out half way round: the camera swings out just far enough for them
-    let arc = 0; for (let i = 3; i <= 13; i++) { const x = i / 16, p = along(trip, x * SECONDS); arc = Math.max(arc, (v.reach(aspect, lead + p[0], -p[1]) - p[4]) / bow(x)); } trip.arc = Math.min(arc, .6); spare = 0; wake();
+    const none = [0, 0, 0, 0];
+    trip = { t: 0, from, to, v: a && d ? d.map((p, i) => (p - a[i]) / 2 / e) : spun ? pace : none, a: a && b && d ? d.map((p, i) => (p - 2 * b[i] + a[i]) / e / e) : none, glow: v.glow, home }; wake();
   }
   const goHome = () => { if (orbit.off && !trip?.home) travel(0, 0, true); };
   /** The words change over in place: the new ones come up while the old ones go. */
@@ -79,7 +83,8 @@ export function board(base: string) {
     const old = line.querySelector<HTMLElement>('span:not(.old)'); for (const e of line.querySelectorAll('.old')) e.remove(); if (old) { old.classList.add('old'); old.setAttribute('aria-hidden', 'true'); if (still()) old.remove(); else old.animate({ opacity: [getComputedStyle(old).opacity, 0] }, { duration: 300, easing: 'linear', fill: 'forwards' }).onfinish = () => old.remove(); }
     if (!b) return; const e = document.createElement('span'), n = document.createElement('b'); n.textContent = b; e.append(n, `: ${text}`); line.append(e); if (!still()) e.animate({ opacity: [0, 1] }, { duration: 300, delay: old ? 60 : 0, easing: 'linear', fill: 'backwards' });
   }
-  function measure() { const r = stage.getBoundingClientRect(); size = { w: r.width, h: r.height, top: r.top + scrollY }; if (!canvas || !view) return; const d = Math.min(devicePixelRatio || 1, 2, 1800 / r.width) * sharp, w = Math.round(r.width * d), h = Math.round(r.height * d); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } wake(); }
+  function measure() { const r = stage.getBoundingClientRect(); size = { w: r.width, h: r.height, top: r.top + scrollY }; if (!canvas || !view) return; const f = +(r.width / r.height).toFixed(2); if (f !== shape) { shape = f; fits = view.distances(f, SWAY, HIGH - CAMERA); if (stood >= 0) { step = null; away = fits[stood]; } }
+    const d = Math.min(devicePixelRatio || 1, 2, 1800 / r.width) * sharp, w = Math.round(r.width * d), h = Math.round(r.height * d); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } wake(); }
 
   async function load() {
     if (view || stop || failed) return; const s = stop = new AbortController();
@@ -87,9 +92,9 @@ export function board(base: string) {
       while (flight.on) { await new Promise((r) => setTimeout(r, 120)); if (s.signal.aborted) return; }                  // a move across the page keeps its frames
       const b = document.createElement('div'), c = document.createElement('canvas'); b.className = 'model'; c.tabIndex = 0; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'My circuit board in 3D. Turn it with the arrow keys. The buttons below name its main parts.'); b.append(c);
       const { BoardView } = await import('./view'), v = await BoardView.load(c, base, s.signal, () => flight.on); if (s.signal.aborted) { v.free(); return; }
-      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = spare = 0; trip = null; handed = false; controls(c); stage.insertBefore(b, reset); measure(); v.draw();
+      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = away = 0; trip = step = null; shape = 0; stood = -1; controls(c); stage.insertBefore(b, reset); measure(); v.draw();
       c.addEventListener('webglcontextlost', () => { if (view === v) { drop(); failed = ++lost > 3; setTimeout(again, 600); } });
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (view !== v) return; fig.classList.add('is-live'); b.classList.add('on'); setTimeout(() => { if (view !== v) return; since = performance.now(); start = planned(); wake(); }, still() ? 0 : 650); }));
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (view !== v) return; fig.classList.add('is-live'); b.classList.add('on'); setTimeout(() => { if (view !== v) return; since = performance.now(); start = planned(); stand(0, 1.6); wake(); }, still() ? 0 : 650); }));
     } catch (e) { if (!s.signal.aborted) { failed = true; if (import.meta.env.DEV) console.error(e); fig.classList.remove('is-live'); } } finally { if (stop === s && !view) stop = null; }
   }
   /** A phone took the graphics away while another app was in front. The render stood in: load the model again once somebody looks. */
@@ -104,6 +109,8 @@ export function board(base: string) {
   const pill = glide(list, [...list.querySelectorAll('button')]);
   reset.onclick = () => { choose(''); goHome(); canvas?.focus({ preventScroll: true }); wake(); };
 
+  /** Turned by hand: the first of it makes the camera step back, once. */
+  const spin = (dx: number, dy: number, rate?: number) => { orbit.turn(dx, dy, rate); if (orbit.off) stand(2, EASE); };
   const spinner = rotor(turns, '.turns,.back', () => canvas, () => true);
   // ---- the same hands as on the chip: left, middle or Ctrl + left turns, right or Shift moves, one finger sideways turns, two fingers do both
   function controls(c: HTMLCanvasElement) {
@@ -113,20 +120,20 @@ export function board(base: string) {
     const lean = (q: { x: number; y: number }) => { if (pts.size === 1) way ||= wants(q.x - down.x, q.y - down.y); };
     c.addEventListener('pointermove', (e) => {
       const q = at(e), p = pts.get(e.pointerId); if (!p) { if (view && e.pointerType === 'mouse') c.classList.toggle('part', !!view.hit(q.x / size.w, q.y / size.h)); return; } pts.set(e.pointerId, q);
-      if (pts.size === 2) { const m = two(); let a = m.a - mid.a; if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; orbit.turn(m.x - mid.x - (Math.abs(a) < .4 ? a / orbit.SPEED : 0), m.y - mid.y); mid = m; return; }
+      if (pts.size === 2) { const m = two(); let a = m.a - mid.a; if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; spin(m.x - mid.x - (Math.abs(a) < .4 ? a / orbit.SPEED : 0), m.y - mid.y); mid = m; return; }
       if (e.pointerType !== 'mouse') lean(q); if (Math.hypot(q.x - down.x, q.y - down.y) > (e.pointerType === 'mouse' ? 4 : 9)) down.moved = true; if (!down.moved || way === 'page') return;
-      c.classList.add('held'); if (slide) orbit.pan(q.x - p.x, q.y - p.y); else orbit.turn(q.x - p.x, q.y - p.y);
+      c.classList.add('held'); if (slide) orbit.pan(q.x - p.x, q.y - p.y); else spin(q.x - p.x, q.y - p.y);
     });
     const up = (e: PointerEvent) => { const had = pts.delete(e.pointerId), q = at(e); if (!pts.size) { c.classList.remove('held'); if (had) orbit.drop(down.moved && !slide && e.type !== 'pointercancel'); } if (!had || e.type === 'pointercancel' || down.moved || e.button > 0 || performance.now() - down.t > 600 || !view) return; const id = view.hit(q.x / size.w, q.y / size.h); if (id !== chosen) choose(id ?? ''); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', (e) => { if (e.ctrlKey || down.moved) e.preventDefault(); });
     for (const n of ['mousedown', 'mouseup', 'auxclick'] as const) c.addEventListener(n, (e) => { if (e.button === 1) { e.preventDefault(); pasted = e.timeStamp; } }); c.addEventListener('paste', (e) => { if (e.timeStamp - pasted < 400) e.preventDefault(); });
     guard(c, (e) => { if (e.type === 'touchmove') lean(at(e.touches[0])); return way === 'turn'; });
-    c.addEventListener('keydown', (e) => { const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]; if (d && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.shiftKey) orbit.pan(d[0] * size.w * .08, d[1] * size.h * .08); else { hold(); orbit.turn(d[0] * 28, d[1] * 24, 11); orbit.drop(false); } } else if (e.key === 'Escape' && (orbit.off || chosen)) { choose(''); goHome(); } });
+    c.addEventListener('keydown', (e) => { const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]; if (d && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.shiftKey) orbit.pan(d[0] * size.w * .08, d[1] * size.h * .08); else { hold(); spin(d[0] * 28, d[1] * 24, 11); orbit.drop(false); } } else if (e.key === 'Escape' && (orbit.off || chosen)) { choose(''); goHome(); } });
   }
 
   new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; if (near) load(); else if (!view) stop?.abort(); }, { rootMargin: '80% 0px' }).observe(stage);
   new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; if (seen) { measure(); wake(); } }, { rootMargin: '4% 0px' }).observe(stage);
   addEventListener('scroll', () => { if (view && Math.abs(size.top + size.h / 2 - scrollY - innerHeight / 2) > innerHeight * 2.5) drop(); if (seen && view) { if (orbit.off && Math.abs(scrollY - orbit.from) > innerHeight * .9) goHome(); wake(); } }, { passive: true }); new ResizeObserver(measure).observe(stage); calm.addEventListener('change', wake);
   theme.onset(() => { view?.draw(); wake(); });
-  if (import.meta.env.DEV) Object.assign(window, { pcb: { orbit, world, get view() { return view; }, get size() { return size; }, get trip() { return trip; }, drop } });
+  if (import.meta.env.DEV) Object.assign(window, { pcb: { orbit, world, get view() { return view; }, get size() { return size; }, get trip() { return trip; }, get fits() { return fits; }, drop } });
 }
