@@ -19,7 +19,7 @@ import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
-const words = document.querySelectorAll<HTMLElement>('#die .words,#cells .intro');
+const about = $('#die .words');
 const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); pictures(); }); };
 
 function start() {
@@ -149,7 +149,9 @@ function start() {
     // scrolling opens the stack, on top of whatever a hand has done to it
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal. In light the metal fills the window and the text stands on a card
-    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); sh.setProperty('--on', theme.light ? '0' : narrow(size) ? '1' : over.toFixed(3)); if (theme.light) { const far = marks.cells - marks.dive, card = y < marks.die ? (narrow(size) ? over : 0) : y < marks.cells ? ramp(y, marks.dive + far * .015, marks.dive + far * .065) : over; for (const w of words) w.style.setProperty('--over', card.toFixed(3)); } sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
+    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); const far = marks.cells - marks.dive, down = (y - marks.dive) / far; sh.setProperty('--on', theme.light ? (narrow(size) || c > .055 ? 0 : ramp(down, .5, .72)).toFixed(3) : narrow(size) ? '1' : over.toFixed(3));
+    // in light the words about the chip are only there while the chip stands clear of them, and those about the cells are pale until the metal is gone
+    if (theme.light) { const seen = narrow(size) ? ramp(y / marks.die, .8, .97) : 1 - ramp(down, .04, .1); about.style.setProperty('--seen', seen.toFixed(3)); about.classList.toggle('gone', seen < .02); root.classList.toggle('on-metal', y > marks.dive && c < .055); } sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
     const left = stage.getBoundingClientRect().bottom, off = left < 0, woke = asleep && !off; asleep = off; world.left = left; world.sleep(off || lost); if (woke) world.arrive(); world.wake();
   };
   addEventListener('scroll', () => { if (!flight.on) scrolled(); }, { passive: true });
