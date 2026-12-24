@@ -208,7 +208,7 @@
       </div>
       <div class="time" role="group" aria-label="Timing chart: the stage of every instruction in every cycle"></div>
       <p class="key"><span><b class="s wait">ID</b> stall: stays in its stage</span><span><b class="s lost">IF</b> dropped</span><span><i class="arrow"></i> result forwarded to EX</span></p>
-      <figcaption><span id="pipe-t">The five pipeline stages, with the MAC unit and the TCM.</span> Every cycle and every value is from a recording of the RTL in simulation. A wire or block lights up only in the cycles that use it. Pick a cycle in the chart to go to it. Simplified: the hazard and forwarding logic is drawn as one block, the bus, DMA, traps and multiply/divide are left out, and so are the nops before and after each program.</figcaption>
+      <figcaption><span id="pipe-t">The five pipeline stages, with the MAC unit and the TCM.</span> Every cycle and every value is from a recording of the RTL in simulation. A wire or block lights up only in the cycles that use it. Pick a cycle in the chart to go to it. Simplified: the hazard and forwarding logic is drawn as one block, the bypass from WB to ID is not drawn, the bus, DMA, traps and multiply/divide are left out, and so are the nops before and after each program.</figcaption>
     </figure>
   </section>
 
