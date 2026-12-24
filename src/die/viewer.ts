@@ -1,6 +1,6 @@
-import { FULL_VS, RECT_FS, RECT_VS, SLAB_FS, SLAB_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
+import { BODY, DULL, SOFT, FULL_VS, RECT_FS, RECT_VS, SLAB_FS, SLAB_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
 import { apply, camera, clamp, mix, onPlane, smooth, view, type Camera, type View } from '../camera';
-import { CUTS, GRID, LAYERS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
+import { CUTS, GRID, LAYERS, PARTS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
 
 /** Colours follow docs/assets/src/render_chip.py. Pads are pale aluminium: orange is kept for faults. */
 export const COLORS: Record<LayerName, string> = {
@@ -21,7 +21,7 @@ export const SILICON = 100, STACK = 9;
 
 export type Box = [number, number, number, number];
 type Mask = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number };
-type GpuTile = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; first: Uint32Array; used: number };
+type GpuTile = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; first: Uint32Array; part: Uint32Array; box: Uint16Array; used: number };
 
 const N = LAYERS.length;
 // where each layer lives in the far masks: texture 0..2, channel 0..3
@@ -38,6 +38,11 @@ const STEP: Partial<Record<LayerName, number>> = { m1: -.64, via1: -.64, m2: -.3
 const LOW = new Set<LayerName>(['nwell', 'comp', 'poly', 'contact', 'm1', 'via1']);
 
 const EXPOSE: [LayerName, number][] = [['comp', 3.6], ['poly', 3.4], ['m1', 1.8], ['m2', 1.3], ['m3', 1.2], ['m4', 1], ['m5', 1]];
+
+/** The four edges of the picture as lines on the plane at height `z`: a, b, c with a x + b y + c > 0 inside. */
+const edges = (m: Float32Array, z: number, margin: number) => [[0, 1], [0, -1], [1, 1], [1, -1]].flatMap(([k, s]) => { const a = m[3] + s * m[k], b = m[7] + s * m[4 + k]; return [a, b, m[15] + s * m[12 + k] + (m[11] + s * m[8 + k]) * z + (Math.abs(a) + Math.abs(b)) * margin]; });
+/** Does any of this upright rectangle reach inside all four? */
+const inside = (e: number[], x0: number, y0: number, x1: number, y1: number) => { for (let i = 0; i < 12; i += 3) if (e[i] * (e[i] > 0 ? x1 : x0) + e[i + 1] * (e[i + 1] > 0 ? y1 : y0) + e[i + 2] < 0) return false; return true; };
 
 export class DieViewer {
   readonly gl: WebGL2RenderingContext;
@@ -185,17 +190,18 @@ export class DieViewer {
     const gl = this.gl, vao = gl.createVertexArray()!, buf = gl.createBuffer()!;
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, t.data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribIPointer(0, 4, gl.UNSIGNED_SHORT, 8, 0); gl.vertexAttribDivisor(0, 1);
-    return { vao, buf, first: t.first, used: this.frame };
+    return { vao, buf, first: t.first, part: t.part, box: t.box, used: this.frame };
   }
 
   /** Draw one layer of one tile. The instance offset is set through the pointer, since WebGL2 has no base instance. */
-  private drawRects(t: GpuTile, layer: number) {
-    const gl = this.gl, a = t.first[layer], n = t.first[layer + 1] - a;
-    if (!n) return 0;
+  private drawRects(t: GpuTile, layer: number, see: number[] | null, ox: number, oy: number) {
+    const gl = this.gl; let sum = 0; if (t.first[layer] === t.first[layer + 1]) return 0;
     gl.bindVertexArray(t.vao); gl.bindBuffer(gl.ARRAY_BUFFER, t.buf);
-    gl.vertexAttribIPointer(0, 4, gl.UNSIGNED_SHORT, 8, a * 8);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-    return n;
+    const run = (a: number, n: number) => { if (!n) return; gl.vertexAttribIPointer(0, 4, gl.UNSIGNED_SHORT, 8, a * 8); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); sum += n; };
+    if (!see) { run(t.first[layer], t.first[layer + 1] - t.first[layer]); return sum; }
+    // only the squares of the tile that reach into the picture, neighbours together
+    let from = -1; for (let k = layer * PARTS, z = k + PARTS; k <= z; k++) { const b = k * 4, in_ = k < z && t.part[k] < t.part[k + 1] && inside(see, t.box[b] + ox, t.box[b + 1] + oy, t.box[b + 2] + ox, t.box[b + 3] + oy); if (in_ && from < 0) from = t.part[k]; else if (!in_ && from >= 0) { run(from, t.part[k] - from); from = -1; } }
+    return sum;
   }
 
   private drawSlants(layer: number) {
@@ -207,7 +213,7 @@ export class DieViewer {
   }
 
   private maskPass(channelsOf: (li: number) => [number, number] | null, targets: Mask[], vp: (m: Mask) => Float32Array, grow: (m: Mask) => number,
-                   z: (li: number) => number, tiles: [GpuTile, number][], slants: boolean, cx: number, cy: number) {
+                   z: (li: number) => number, tiles: [GpuTile, number][], slants: boolean, cx: number, cy: number, margin = -1) {
     const gl = this.gl; let n = 0;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (const prog of slants ? [this.rect, this.slant] : [this.rect]) {
@@ -221,11 +227,11 @@ export class DieViewer {
           gl.uniformMatrix4fv(this.loc(prog, 'uVP'), false, vp(m)); gl.uniform1f(this.loc(prog, 'uGrow'), grow(m));
         }
         gl.colorMask(c[1] === 0, c[1] === 1, c[1] === 2, c[1] === 3);
-        gl.uniform1f(this.loc(prog, 'uZ'), z(li));
+        gl.uniform1f(this.loc(prog, 'uZ'), z(li)); const see = margin < 0 ? null : edges(vp(m), z(li), margin);
         if (prog === this.slant) { gl.uniform2f(this.loc(prog, 'uOrigin'), -cx, -cy); this.drawSlants(li); }
         else for (const [t, id] of tiles) {
-          gl.uniform2f(this.loc(prog, 'uOrigin'), (id % GRID) * TILE - cx, Math.floor(id / GRID) * TILE - cy);
-          n += this.drawRects(t, li);
+          const ox = (id % GRID) * TILE, oy = Math.floor(id / GRID) * TILE; gl.uniform2f(this.loc(prog, 'uOrigin'), ox - cx, oy - cy);
+          n += this.drawRects(t, li, see, ox - cx, oy - cy);
         }
       }
     }
@@ -272,7 +278,7 @@ export class DieViewer {
   private body(cam: Camera, v: View, lifted: number, over: boolean) {
     const gl = this.gl, p = this.slab, L = (n: string) => this.loc(p, n), S = this.info!.size, x = -cam.x * 200, y = -cam.y * 200, top = (-2.6 * cam.gap - cam.z) * 200, h = SILICON * 200, f = this.focus?.amount ?? 0;
     const ca = Math.cos(cam.turn), sa = Math.sin(cam.turn), ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt), local = clamp(Math.log2(cam.scale * cam.tone) / 3);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.useProgram(p); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uEye'), ...v.eye); gl.uniform1f(L('uSize'), S); gl.uniform1f(L('uGrow'), 2 / v.unit); gl.uniform1f(L('uStack'), STACK);
+    gl.viewport(0, 0, ...this.now); gl.useProgram(p); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uEye'), ...v.eye); gl.uniform1f(L('uSize'), S); gl.uniform1f(L('uGrow'), 2 / v.unit); gl.uniform1f(L('uStack'), STACK);
     gl.uniform3f(L('uRight'), ca, -sa, 0); gl.uniform3f(L('uUp'), ct * sa, ct * ca, st); gl.uniform3f(L('uTo'), -st * sa, -st * ca, ct);
     const faces: [at: number[], u: number[], v: number[], w: number, h: number, n: [number, number, number], lit: number][] = [
       [[x, y, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, -1, 0], 1], [[x + S, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [1, 0, 0], 1], [[x, y + S, top - h], [1, 0, 0], [0, 0, 1], S, h, [0, 1, 0], 1], [[x, y, top - h], [0, 1, 0], [0, 0, 1], S, h, [-1, 0, 0], 1],
@@ -311,6 +317,7 @@ export class DieViewer {
     if (w === this.canvas.width && h === this.canvas.height && this.near.length) return;
     this.canvas.width = w; this.canvas.height = h;
     this.near = this.remake(this.near, w, h);
+    for (const o of this.low) { this.gl.deleteFramebuffer(o.fbo); this.gl.deleteTexture(o.tex); this.gl.deleteRenderbuffer(o.depth); for (const m of o.near) { this.gl.deleteTexture(m.tex); this.gl.deleteFramebuffer(m.fbo); } } this.low = [];
   }
 
   private remake(old: Mask[], w: number, h: number) {
@@ -328,7 +335,7 @@ export class DieViewer {
         const [x, y] = apply(inv, a, b); x0 = Math.min(x0, x + cx); x1 = Math.max(x1, x + cx); y0 = Math.min(y0, y + cy); y1 = Math.max(y1, y + cy);
       }
     }
-    const c = (q: number) => clamp(Math.floor(q / TILE), 0, GRID - 1), tiles: [GpuTile, number][] = [], cuts: [GpuTile, number][] = [], wantCuts = pxPerUm > CUTS_FROM;
+    const c = (q: number) => clamp(Math.floor(q / TILE), 0, GRID - 1), tiles: [GpuTile, number][] = [], cuts: [GpuTile, number][] = [], wantCuts = pxPerUm / this.k > CUTS_FROM;
     for (let ty = c(y0); ty <= c(y1); ty++) for (let tx = c(x0); tx <= c(x1); tx++) {
       const id = ty * GRID + tx, s = this.solid.get(id);
       if (s) tiles.push([s, id]);
@@ -339,9 +346,9 @@ export class DieViewer {
       }
     }
     for (const t of targets) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
-    const on = (li: number, cut: boolean): [number, number] | null => CUTS.has(LAYERS[li]) === cut && shown(LAYERS[li]) > 0 ? [li >> 2, li & 3] : null, grow = () => 1 / v.unit;
-    this.stats.rects += this.maskPass((li) => on(li, false), targets, () => v.m, grow, (li) => this.z(li, cam), tiles, true, cx, cy);
-    if (cuts.length) this.stats.rects += this.maskPass((li) => on(li, true), targets, () => v.m, grow, (li) => this.z(li, cam), cuts, false, cx, cy);
+    const on = (li: number, cut: boolean): [number, number] | null => CUTS.has(LAYERS[li]) === cut && shown(LAYERS[li]) > 0 ? [li >> 2, li & 3] : null, grow = () => 1 / v.unit, margin = 4 / v.unit + 200;
+    this.stats.rects += this.maskPass((li) => on(li, false), targets, () => v.m, grow, (li) => this.z(li, cam), tiles, true, cx, cy, margin);
+    if (cuts.length) this.stats.rects += this.maskPass((li) => on(li, true), targets, () => v.m, grow, (li) => this.z(li, cam), cuts, false, cx, cy, margin);
     if (this.rich > 0 || targets === this.glass) for (const t of targets) { gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.generateMipmap(gl.TEXTURE_2D); }
     this.stats.tiles += tiles.length;
     if (this.cuts.size > 24) for (const [id, t] of this.cuts) if (t.used < this.frame - 240) { gl.deleteBuffer(t.buf); gl.deleteVertexArray(t.vao); this.cuts.delete(id); }
@@ -366,20 +373,20 @@ export class DieViewer {
     const k = clamp(Math.log2(tone / 1.2) / 3.2), pick = round ? 0 : Math.max(...this.lit), first = this.lit.findIndex((q) => q > .001);
     LAYERS.forEach((l, i) => {
       onPlane(v.m, this.z(i, cam), invs, i * 9); const q = round ? 0 : this.lit[i], g = 1 + .55 * q - .3 * pick * (1 - q); col.set(lin(COLORS[l]).map((x) => x * g), i * 3);
-      const cut = CUTS.has(l) ? clamp((pxPerUm - CUTS_FROM) / 6) : 1;
+      const cut = CUTS.has(l) ? clamp((pxPerUm / this.k - CUTS_FROM) / 6) : 1;
       al[i] = shown(l) * (l === 'nwell' ? .3 : ALPHA_FAR[l] + (ALPHA_NEAR[l] - ALPHA_FAR[l]) * k) * cut;
       if (pick) al[i] = q > .001 ? mix(al[i], Math.max(al[i], .85), q) : i > first ? al[i] * (1 - .5 * pick) : al[i];
     });
-    gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform1fv(L('uAlpha'), al);
+    gl.uniformMatrix3fv(L('uInv'), false, invs); gl.uniform3fv(L('uColor'), col); gl.uniform3fv(L('uDull'), LAYERS.flatMap((_, i) => DULL(col.subarray(i * 3, i * 3 + 3)))); gl.uniform1fv(L('uAlpha'), al);
     gl.uniform2f(L('uAt'), at[0], at[1]); gl.uniform1f(L('uRound'), round); gl.uniform1f(L('uFade'), this.lens?.on ?? 1); if (mode === 'lens') gl.uniform1fv(L('uStep'), this.steps);
     gl.uniform2f(L('uRes'), at[2], at[3]); gl.uniform2f(L('uCentre'), cx, cy); gl.uniform1f(L('uSize'), size);
     // the light is placed in the picture the perspective belongs to, so a cropped view is lit like the whole one
     const H = cam.vh * this.dpr / 2; gl.uniform4f(L('uFrame'), at[2] / 2 / H, at[3] / 2 / H, -cam.ox * this.dpr / H, cam.oy * this.dpr / H);
     gl.uniform1f(L('uNear'), near); gl.uniform1f(L('uRich'), round ? 1 : this.rich); gl.uniform1f(L('uPxUnits'), 1 / v.unit);
     // edge and shade widths grow with the zoom, as if every wire had a fixed thickness
-    gl.uniform1f(L('uLift'), clamp(pxPerUm * .055, 1, 5)); gl.uniform1f(L('uCast'), clamp(pxPerUm * .3, 2, 26));
+    gl.uniform1f(L('uLift'), clamp(pxPerUm / this.k * .055, 1, 5) * this.k); gl.uniform1f(L('uCast'), clamp(pxPerUm / this.k * .3, 2, 26) * this.k);
     const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.dim * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSpot'), round ? 0 : this.spot); gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
-    gl.uniform1f(L('uPart'), Math.min(1, cam.gap / 120));
+    { const part = Math.min(1, cam.gap / 120); gl.uniform1f(L('uPart'), part); gl.uniform1fv(L('uBody'), BODY(local, part)); gl.uniform4f(L('uSoft'), ...SOFT(local, part)); }
     gl.uniform1f(L('uQuiet'), round ? 0 : Math.min(this.quiet, 1 - .5 * clamp(Math.log2(tone / .9) / 1.4)));
     gl.uniform3f(L('uLight'), this.light.x, this.light.y, this.light.z);
     gl.uniform3f(L('uEye'), ((cx + v.eye[0]) / size * 2 - 1) * (1 - local), ((cy + v.eye[1]) / size * 2 - 1) * (1 - local), 2.6);
@@ -420,13 +427,24 @@ export class DieViewer {
   }
 
   /** Draws one frame. Returns true if another is needed (work left or a fade running). */
+  /** Called when the chip is about to be drawn: may mark in the depth buffer what will be hidden by something in front of it. True if it did. */
+  veil: ((more: boolean, to: WebGLFramebuffer | null, w: number, h: number) => boolean) | null = null;
+  /** Below 1: fewer pixels for the chip, on their own surface, then spread over the picture. Only for a chip that moves faster than a screen can show it sharp. */
+  less = 1; private k = 1; private now: [number, number] = [1, 1]; private low: { w: number; h: number; fbo: WebGLFramebuffer; tex: WebGLTexture; depth: WebGLRenderbuffer; near: Mask[] }[] = [];
+  private lower(w: number, h: number) {
+    const gl = this.gl, o = this.low.find((q) => q.w === w && q.h === h); if (o) return o;
+    const fbo = gl.createFramebuffer()!, tex = gl.createTexture()!, depth = gl.createRenderbuffer()!; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const made = { w, h, fbo, tex, depth, near: this.remake([], w, h) }; this.low.push(made); return made;
+  }
   render(): boolean {
-    const gl = this.gl, cam = this.camera, W = this.canvas.width, H = this.canvas.height;
+    const gl = this.gl, cam = this.camera, k = this.less < 1 && !(this.lens && this.lens.on > 0) ? this.less : 1, W = Math.round(this.canvas.width * k), H = Math.round(this.canvas.height * k); this.now = [W, H]; this.k = k;
     this.frame++;
     let more = this.info ? this.build(this.ready ? 4 : 10) : false;
     if (!this.ready) return more || this.masksLeft > 0 && this.queue.length > 0;
     this.stats.rects = 0; this.stats.tiles = 0; this.stats.near = 0;
     if (this.dim <= .002) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return more; }
+    const low = k < 1 ? this.lower(W, H) : null, to = low?.fbo ?? null, masks = low?.near ?? this.near; this.dpr = this.css.dpr * k;
     const size = this.info!.size, v = view(cam, W, H, this.dpr, 200), pxPerUm = v.unit * 200, deep = smooth((this.dim - .2) / .4), shown = (l: LayerName) => this.show[l] * (this.under && LOW.has(l) ? deep : 1);
     // polygons take over from the masks where a mask pixel would be larger than a screen pixel
     const maskPx = this.far[1].w / (size / 200), apart = cam.gap !== 0 || LAYERS.some((l) => this.drop[l] !== 0);
@@ -434,20 +452,24 @@ export class DieViewer {
     const flat = Math.cos(cam.tilt), below = flat < 0;
     // seen almost edge on, the picture reaches to the horizon and holds the whole chip: the masks do that better
     const near = apart || below ? 0 : clamp((pxPerUm / from - 1) / .35) * smooth((flat - .24) / .12);
-    if (near > 0) this.polygons(cam, v, this.near, shown);
+    if (near > 0) this.polygons(cam, v, masks, shown);
     this.stats.near = near;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to);
+    gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const veiled = this.veil?.(more || this.queue.length > 0, to, W, H) ?? false; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, W, H);
     // farthest first: usually the silicon and then the layers. From underneath the silicon is in front, and hides layers that lie on it.
     const last = below && v.eye[2] < (-2.6 * cam.gap - cam.z) * 200, lifted = smooth(Math.max(cam.gap / 40, ...LAYERS.map((l) => this.drop[l] / 60)));
     if (!last) this.body(cam, v, lifted, false);
     if (!below || apart) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.clip(cam, v, W, H);
-      this.stack(cam, v, near >= 1 ? 'near' : near > 0 ? 'both' : apart ? (below ? 'below' : 'apart') : 'far', near, this.near, shown, [0, 0, W, H], 0); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+      this.stack(cam, v, near >= 1 ? 'near' : near > 0 ? 'both' : apart ? (below ? 'below' : 'apart') : 'far', near, masks, shown, [0, 0, W, H], 0); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
     }
     if (last) this.body(cam, v, lifted, apart);
-    if (!below) this.over?.(v, W, H, this.dpr);
+    if (veiled) { gl.disable(gl.DEPTH_TEST); gl.depthMask(true); }
+    this.dpr = this.css.dpr;
+    if (low) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, low.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, W, H, 0, 0, this.canvas.width, this.canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    if (!below) { const w = this.canvas.width, h = this.canvas.height; this.over?.(low ? view(cam, w, h, this.dpr, 200) : v, w, h, this.dpr); }
     if (this.lens && this.lens.on > 0 && !apart && flat > .3) this.loupe();
     more ||= this.queue.length > 0;
     return more;

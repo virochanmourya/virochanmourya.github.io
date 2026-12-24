@@ -111,42 +111,56 @@ const NEAR_AT = (i: number) => `N${i >> 2}.${'rgba'[i & 3]}`;
  *
  * The code is written out layer by layer, one program per situation: loops over arrays are slow on small GPUs.
  */
+/** A colour as it looks outside the core: nearly grey, a little cold. */
+export const DULL = (c: ArrayLike<number>) => { const g = c[0] * .3 + c[1] * .55 + c[2] * .15; return [.86, .97, 1.12].map((k, i) => g * k * .78 + c[i] * .22); };
+/** Brightness of each layer's metal, for a zoom and a gap. */
+export const BODY = (local: number, part: number) => Float32Array.from({ length: 14 }, (_, i) => { const y = i / 13, a = +(.34 + .46 * y).toFixed(3) * (1 + (+(.9 + .5 * y).toFixed(3) - 1) * local); return a + (1.15 - a) * part; });
+/** Outside the core: low layers, high layers, brightness. Then how far a flare stands out. */
+export const SOFT = (local: number, part: number): [number, number, number, number] => [1 - .55 * part, .3 - .1 * part, .5 + .3 * part, 1 - .68 * local];
+const WHITE = `mix(vec3(${DULL([1, .96, .9]).map((v) => v.toFixed(6)).join(', ')}), vec3(1., .96, .9), inCore)`;
 export function composeShader(mode: Mode): string {
   const far = mode === 'far' || mode === 'both', lens = mode === 'lens', near = mode === 'near' || mode === 'both' || lens, apart = mode === 'apart' || mode === 'below', order = Array.from({ length: 14 }, (_, i) => mode === 'below' ? 13 - i : i);
   const cov = (i: number, k: 0 | 1 | 2) => {
     const f = FAR_AT[i] ? `f${k}${FAR_AT[i]}` : '0.', n = `n${k}${NEAR_AT(i)}`;
-    return i === 0 ? '0.' : mode === 'both' ? `mix(${f}, ${n}, uNear)` : near ? n : f;
+    return i === 0 ? '0.' : near ? n : f;
   };
   const layer = (i: number) => {
     if (i === 0 || (!near && FAR_AT[i] === null)) return '';
-    const flare = i === 13 ? '.5 * gloss' : i < 4 ? '.2 * gloss' : [4, 5, 8, 9, 12].includes(i) ? 'flareH' : 'flareV';
-    const y = i / 13, body = `mix(${(.34 + .46 * y).toFixed(3)} * mix(1., ${(.9 + .5 * y).toFixed(3)}, uLocal), 1.15, uPart)`;
-    const ring = i === 13 ? '1.' : i >= 6 ? 'mix(mix(.3, .2, uPart), 1., inCore)' : 'mix(mix(1., .45, uPart), 1., inCore)';
-    const dim = i === 13 ? '.72' : 'mix(mix(.5, .8, uPart), 1., inCore)';
+    const flare = i === 13 ? '.5 * flareG' : i < 4 ? '.2 * flareG' : [4, 5, 8, 9, 12].includes(i) ? 'flareH' : 'flareV', ring = i === 13 ? '1.' : i >= 6 ? 'ringHigh' : 'ringLow', dim = i === 13 ? '.72' : 'dim';
     const read = apart
       ? `vec3 w = uInv[${i}] * vec3(ndc, 1.); vec2 u = (w.xy / w.z + uCentre) / uSize; float in01 = inside(u); if (in01 > 0.) { light(u, ndc);
          float c = texture(uFar${FAR_AT[i]![0]}, u).${FAR_AT[i]![2]} * in01, e = texture(uFar${FAR_AT[i]![0]}, u + dir * uPxUnits / uSize * uLift).${FAR_AT[i]![2]} * in01, k = 0.;`
       : `float c = ${cov(i, 0)}, e = ${cov(i, 1)}, k = ${i < 2 ? '0.' : cov(i, 2)};${lens && i > 3 ? ` c *= smoothstep(-.004, .004, s.x * 2. - 1. - uStep[${i}]); e *= smoothstep(-.004, .004, sa.x * 2. - 1. - uStep[${i}]); k *= smoothstep(-.05, .05, sb.x * 2. - 1. - uStep[${i}]);` : ''}`;
     // where a layer neither covers, borders nor shades the pixel it changes nothing, so its light is not worked out
+    // `t`: what is left of everything below. White light is the same for all layers, so it is carried along as one number (`pale`: greyed with the metal, `plain`), but pulled apart each layer has its own
     return `if (uAlpha[${i}] > .001) { ${read} if (c + e + k > .002) {
-      float al = uAlpha[${i}] * ${ring}, edge = c - e, fl = ${flare} * mix(1., .32, uLocal), a = mix(c, 1. - (1. - c) * (1. - c), uPart) * al, dim = ${dim};
-      float shade = 1. - al * (.6 * max(-edge, 0.) + .5 * k * (1. - c)); rgb *= shade;${apart ? ' thru *= shade * (1. - a);' : ''}
-      vec3 col = uColor[${i}] * (${body} * (.3 + .95 * fall) + 1.25 * fl * fall) + vec3(1., .96, .9) * fl * fall * .12;
-      ${i < 13 ? 'col = mix(mix(vec3(dot(col, vec3(.3, .55, .15))) * vec3(.86, .97, 1.12), col, .22), col, inCore);' : ''}
-      rgb = mix(rgb, col * dim, a) + mix(uColor[${i}], vec3(1.), .25) * max(edge, 0.) * al * dim * fall * (.28 + 1.1 * fl); } }${apart ? ' }' : ''}`;
+      float al = uAlpha[${i}] * ${ring}, edge = c - e, fl = ${flare}, a = ${apart ? 'mix(c, 1. - (1. - c) * (1. - c), uPart)' : 'c'} * al, shade = 1. - al * (.6 * max(-edge, 0.) + .5 * k * (1. - c)), t = shade - shade * a, m = a * ${dim}, on = m * (uBody[${i}] * lamp + fl), rim = max(edge, 0.) * al * ${dim} * (.28 * fall + .88 * fl);
+      ${i === 13 ? `rgb = rgb * t + uColor[13] * (on + .75 * rim) + vec3(1., .96, .9) * (m * .096 * fl); pale *= t;` : `rgb = rgb * t + uColor[${i}] * (on * inCore + .75 * rim) + uDull[${i}] * (on - on * inCore); ${apart ? `rgb += ${WHITE} * (m * .096 * fl);` : 'pale = pale * t + m * .096 * fl;'}`} plain = plain * t + .25 * rim;${apart ? ' thru *= t;' : ''} } }${apart ? ' }' : ''}`;
+  };
+  // Each mask is read just before the first layer that needs it, and only if one of its layers is on. Read all together at the top they fill
+  // the registers of a small GPU, which then has to run the whole program at half its width.
+  const had = new Set<string>(), any = (l: number[]) => l.map((i) => `uAlpha[${i}]`).reduce((x, y) => `max(${x}, ${y})`), fill = (v: string, on: number[], code: string) => `vec4 ${[0, 1, 2].map((k) => v.replace('#', String(k)) + ' = vec4(0.)').join(', ')}; if (${any(on)} > .001) { ${code} }\n  `;
+  const farAt = (f: string, k: number) => `texture(uFar${f}, ${['q0', 'qa', 'qb, 1.5'][k]})`, nearAt = (t: number, k: number) => ['texture(uNear#, s)', 'texture(uNear#, sa)', '(uRich > 0. ? textureLod(uNear#, sb, lod) * uRich : vec4(0.))'][k].replace('#', String(t));
+  const reads = (i: number) => {
+    const t = i >> 2, f = FAR_AT[i]?.[0], key = near ? `N${t}` : f; if (apart || !i || !key || had.has(key)) return ''; had.add(key);
+    const four = [0, 1, 2, 3].map((k) => t * 4 + k).filter((k) => k && k < 14);
+    if (mode !== 'both') return near ? fill('n#' + key, four, [0, 1, 2].map((k) => `n${k}${key} = ${nearAt(t, k)};`).join(' ')) : fill('f#' + key, FAR_AT.flatMap((q, k) => (q?.[0] === key ? [k] : [])), [0, 1, 2].map((k) => `f${k}${key} = ${farAt(key, k)};`).join(' '));
+    // both at once: the four layers of a near mask, faded over from the far ones on the spot
+    const from = [...new Set(four.flatMap((k) => (FAR_AT[k] ? [FAR_AT[k]![0]] : [])))], pick = [0, 1, 2, 3].map((c) => { const q = t * 4 + c, w = q ? FAR_AT[q] : null; return w ? `g${w}` : '0.'; }).join(', ');
+    return fill('n#' + key, four, [0, 1, 2].map((k) => `{ vec4 ${from.map((q) => `g${q} = ${farAt(q, k)}`).join(', ')}; n${k}${key} = mix(vec4(${pick}), ${nearAt(t, k)}, uNear); }`).join(' '));
   };
   return `#version 300 es
 precision highp float; precision highp sampler2D;
 uniform sampler2D uFarA, uFarB, uFarC, uNear0, uNear1, uNear2, uNear3;
 uniform mat3 uInv[14];           // screen to layer plane, one per layer because each sits at its own height
 uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uRich, uFocusOn, uGlow, uPart, uQuiet, uSpot, uBed;
-uniform vec3 uColor[14]; uniform float uAlpha[14];
+uniform vec3 uColor[14], uDull[14]; uniform float uAlpha[14], uBody[14]; uniform vec4 uSoft;      // uBody, uSoft: what depends on the zoom and on the gap, worked out once and not for every pixel
 uniform vec3 uLight, uEye;
 uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound, uFade;${lens ? '\nuniform float uStep[14];     // across the lens each layer begins at its own place: a cutaway in steps, lowest layer on the left' : ''}
 out vec4 o;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float inside(vec2 u){ vec2 a = step(0., u) * step(u, vec2(1.)); return a.x * a.y; }
-vec2 dir; float fall, flareH, flareV, gloss, inCore;
+vec2 dir; float fall, flareH, flareV, flareG, gloss, inCore, ringLow, ringHigh, dim, lamp;
 /** Light at one point of one layer. A wire is a tiny ridge: it flares where the half vector is square to it, so the two routing directions light up apart. */
 void light(vec2 q, vec2 ndc){
   vec3 P = vec3(mix(q * 2. - 1., (ndc * uFrame.xy + uFrame.zw) * .85, uLocal), 0.);
@@ -154,27 +168,23 @@ void light(vec2 q, vec2 ndc){
   vec3 H = normalize(Lv + normalize(uEye - P)); vec2 h = H.xy / H.z; h *= h;
   dir = normalize(Lv.xy + 1e-5); fall = 1. / (.55 + d2 * .42); fall *= pow((.55 + uLight.z * uLight.z * .42) * fall, uSpot);
   vec3 f = exp(-vec3(h.x * 30. + h.y * 2.2, h.y * 30. + h.x * 2.2, (h.x + h.y) * 11.));
-  flareH = f.x; flareV = f.y; gloss = f.z;
+  gloss = f.z; f *= 1.25 * uSoft.w * fall; flareH = f.x; flareV = f.y; flareG = f.z; lamp = .3 + .95 * fall;
   // the pad ring is solid metal on every layer: from afar it is kept thinner and darker than the core
-  inCore = max(1. - uQuiet, smoothstep(-.006, .006, min(min(q.x - uCore.x, uCore.z - q.x), min(q.y - uCore.y, uCore.w - q.y))));
+  inCore = max(1. - uQuiet, smoothstep(-.006, .006, min(min(q.x - uCore.x, uCore.z - q.x), min(q.y - uCore.y, uCore.w - q.y)))); vec3 g = mix(uSoft.xyz, vec3(1.), inCore); ringLow = g.x; ringHigh = g.y; dim = g.z;
 }
 void main(){
   vec2 at = gl_FragCoord.xy - uAt, s = at / uRes, ndc = s * 2. - 1.;
-  float away = length(at - uRes * .5) - uRound, alpha = 1.;                // the loupe: a disc with a thin metal rim and a soft shadow around it
-  if (uRound > 0.) { if (away > 22.) discard; alpha = clamp(.5 - away, 0., 1.); }
+  ${lens ? 'float away = length(at - uRes * .5) - uRound; if (away > 22.) discard; float alpha = clamp(.5 - away, 0., 1.);                // the loupe: a disc with a thin metal rim and a soft shadow around it' : ''}
   vec3 g = uInv[4] * vec3(ndc, 1.);
   vec2 q0 = (g.xy / g.z + uCentre) / uSize;               // 0..1 on the die
   vec3 rgb = vec3(0.);
-  float cut = 1., thru = 1.;
-  ${apart ? '' : `vec2 rim = min(q0, 1. - q0) / max(fwidth(q0), 1e-9); cut = clamp(min(rim.x, rim.y) + .5, 0., 1.);
+  float cut = 1., thru = 1., pale = 0., plain = 0.;
+  ${apart ? '' : `vec2 rim = min(q0, 1. - q0) / max(fwidth(q0), 1e-9); cut = clamp(min(rim.x, rim.y) + .5, 0., 1.); if (min(rim.x, rim.y) < -6.) { o = vec4(0.); return; }      // well beside the die there is nothing
   light(q0, ndc); rgb = vec3(.052, .058, .068) * (.35 + .9 * fall + .5 * gloss) * uBed * (1. - inCore);          // oxide over silicon, where no metal lies`}
-  ${far ? `vec2 off = dir * uPxUnits / uSize, qa = q0 + off * uLift, qb = q0 + off * uCast;
-  vec4 f0A = texture(uFarA, q0), f1A = texture(uFarA, qa), f2A = texture(uFarA, qb, 1.5);
-  vec4 f0B = texture(uFarB, q0), f1B = texture(uFarB, qa), f2B = texture(uFarB, qb, 1.5);
-  vec4 f0C = texture(uFarC, q0), f1C = texture(uFarC, qa), f2C = texture(uFarC, qb, 1.5);` : ''}
-  ${near ? `vec2 sa = s + dir * uLift / uRes, sb = s + dir * uCast / uRes; float lod = log2(max(uCast * .55, 1.));
-  ${[0, 1, 2, 3].map((t) => `vec4 n0N${t} = texture(uNear${t}, s), n1N${t} = texture(uNear${t}, sa), n2N${t} = uRich > 0. ? textureLod(uNear${t}, sb, lod) * uRich : vec4(0.);`).join('\n  ')}` : ''}
-  ${order.map(layer).join('\n  ')}
+  ${far ? 'vec2 off = dir * uPxUnits / uSize, qa = q0 + off * uLift, qb = q0 + off * uCast;' : ''}
+  ${near ? 'vec2 sa = s + dir * uLift / uRes, sb = s + dir * uCast / uRes; float lod = log2(max(uCast * .55, 1.));' : ''}
+  ${order.map((i) => reads(i) + layer(i)).join('\n  ')}
+  rgb += ${apart ? '' : `${WHITE} * pale + `}plain;
   if (uFocusOn > 0.) {
     vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw), h = max(uHole.xy - q0, q0 - uHole.zw); float e = max(d.x, d.y); if (uHole.z > 0.) e = max(e, -max(h.x, h.y));
     rgb *= mix(1.12, .3, smoothstep(-.0015, .0015, e)) * uFocusOn + 1. - uFocusOn;
@@ -183,10 +193,8 @@ void main(){
   rgb *= uGlow * cut;
   float m = max(rgb.r, max(rgb.g, rgb.b)); rgb *= m > .75 ? (.75 + (1. - exp(-(m - .75) * 2.2)) * .25) / m : 1.;   // roll off highlights, keep the hue
   rgb += (hash(gl_FragCoord.xy) - .5) / 255.;
-  if (uRound > 0.) {
-    float rim = clamp(1.6 - abs(away + 1.6), 0., 1.), up = .55 + .45 * normalize(at - uRes * .5 + 1e-4).y;
+  ${lens ? `{ float rim = clamp(1.6 - abs(away + 1.6), 0., 1.), up = .55 + .45 * normalize(at - uRes * .5 + 1e-4).y;
     rgb *= mix(.35, 1., smoothstep(0., 16., -away)); rgb = mix(rgb, vec3(.82, .84, .87) * up, rim);
-    o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away))) * uFade;
-  } else o = vec4(rgb, ${apart ? '1. - thru' : 'cut'});     // what is left open shows the silicon
+    o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away))) * uFade; }` : `o = vec4(rgb, ${apart ? '1. - thru' : 'cut'});     // what is left open shows the silicon`}
 }`;
 }

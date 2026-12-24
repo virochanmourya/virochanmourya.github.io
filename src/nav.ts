@@ -3,7 +3,7 @@
 // so the view dissolves into the new one instead.
 // The wheel, a touch or a key stops either at once. Another link bends it towards the new place without a stop.
 import { clamp, mix, type Camera } from './camera';
-import { current } from './glass';
+import { current, PAGED } from './glass';
 
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion:reduce)'), main = document.querySelector<HTMLElement>('main')!;
 const texts = [document.querySelector<HTMLElement>('.scenes')!, ...main.children] as HTMLElement[], stops = ['top', 'die', 'cells', 'grid', 'coreaccel', 'contact'].map((id) => document.getElementById(id)!);
@@ -67,7 +67,8 @@ const seen = (p: HTMLElement) => { const r = p.getBoundingClientRect(); return r
 /** The heading and what follows it wait out of sight, and rise once on arrival. What is already on screen stays. */
 function wait(e: HTMLElement) {
   const out = (e.id === 'top' ? [...e.querySelectorAll<HTMLElement>('.who>*,.cap')] : pieces(e)).filter((p) => !seen(p) && p.tagName !== 'IMG');
-  return out.map((p, i) => { const a = p.animate([{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }], { duration: 900, delay: Math.min(i, 5) * 70, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); a.pause(); return a; });
+  // Firefox: along with the page, not in its compositor (see --o in style.css)
+  return out.map((p, i) => { if (PAGED) p.classList.add('rises'); const a = p.animate((PAGED ? [{ '--o': 0, '--up': '24px' }, { '--o': 1, '--up': '0px' }] : [{ opacity: 0, translate: '0 24px' }, { opacity: 1, translate: '0 0' }]) as Keyframe[], { duration: 900, delay: Math.min(i, 5) * 70, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); if (PAGED) a.onfinish = a.oncancel = () => { if (p.getAnimations().every((q) => q === a || q.playState === 'finished' || q.playState === 'idle')) p.classList.remove('rises'); }; a.pause(); return a; });
 }
 const land = () => { if (landed) return; landed = true; root.classList.remove('flying'); for (const a of rising) a.play(); rising = []; };
 /** The visitor takes over. A flight ends where it is. A dissolve that has not moved the page yet runs backwards, one that has finishes quickly. */

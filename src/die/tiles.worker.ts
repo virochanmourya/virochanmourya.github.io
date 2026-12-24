@@ -1,6 +1,6 @@
 // Unpacks die.bin (see scripts/die_pack.py) and expands it into 128 um tiles of plain rectangles.
 import { gunzip, unpack, type Column } from './columns';
-import { CUTS, GRID, LAYERS, TILE, type FromWorker, type LayerName, type ToWorker } from './format';
+import { CUTS, GRID, LAYERS, PARTS, TILE, type FromWorker, type LayerName, type ToWorker } from './format';
 
 interface Header {
   size: number;
@@ -118,8 +118,15 @@ function expand(tile: number, cutsOnly: boolean) {
     for (const i of wireOf[li][tile]) put(tx[i], ty[i], tx[i] + (S || tw[i]), ty[i] + (S || th[i]));
   });
   first[L] = n / 4;
-  const data = scratch.slice(0, n);
-  post({ type: 'tile', tile: { tile, cuts: cutsOnly, data, first } }, [data.buffer]);
+  // sort every layer's shapes by square, row by row and back again, so neighbours in the picture are neighbours in the list
+  const data = new Uint16Array(n), part = new Uint32Array(L * PARTS + 1), box = new Uint16Array(L * PARTS * 4), side = Math.sqrt(PARTS), sub = TILE / side, of = (i: number) => { const x = Math.min(side - 1, Math.floor((scratch[i] + scratch[i + 2]) / 2 / sub)), y = Math.min(side - 1, Math.floor((scratch[i + 1] + scratch[i + 3]) / 2 / sub)); return y * side + (y & 1 ? side - 1 - x : x); };
+  for (let li = 0; li < L; li++) {
+    const count = new Uint32Array(PARTS), at = new Uint32Array(PARTS); for (let i = first[li] * 4; i < first[li + 1] * 4; i += 4) count[of(i)]++;
+    for (let k = 0, a = first[li]; k < PARTS; k++) { part[li * PARTS + k] = at[k] = a; a += count[k]; box[(li * PARTS + k) * 4] = box[(li * PARTS + k) * 4 + 1] = 65535; }
+    for (let i = first[li] * 4; i < first[li + 1] * 4; i += 4) { const k = of(i), o = at[k]++ * 4, b = (li * PARTS + k) * 4; for (let q = 0; q < 4; q++) { const v = data[o + q] = scratch[i + q]; box[b + q] = q < 2 ? Math.min(box[b + q], v) : Math.max(box[b + q], v); } }
+  }
+  part[L * PARTS] = first[L];
+  post({ type: 'tile', tile: { tile, cuts: cutsOnly, data, first, part, box } }, [data.buffer, part.buffer, box.buffer]);
 }
 
 function pick(id: number, x: number, y: number) {

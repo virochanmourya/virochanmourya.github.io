@@ -66,7 +66,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .exploring .stage canvas{touch-action:none}
 .scenes{position:relative;z-index:2;pointer-events:none}
 .scenes :is(h1,h2,p,a,button,table,.cap){pointer-events:auto}
-.shade{--on:0;position:absolute;inset:0;pointer-events:none;opacity:var(--on);background:linear-gradient(90deg,#000d 0,#000b 22%,#0006 38%,#0000 54%)}
+/* only as wide as it is visible: Firefox blends all of it again for every picture */.shade{--on:0;position:absolute;inset:0 46% 0 0;pointer-events:none;opacity:var(--on);background:linear-gradient(90deg,#000d 0,#000b 40.74%,#0006 70.37%,#0000)}
 .flown .shade{opacity:1;transition:opacity .4s}.exploring .shade{opacity:0;transition:opacity .4s}
 
 /* ---- opening */
@@ -153,6 +153,20 @@ th{text-align:left;font-weight:400;color:var(--quiet);padding-right:12px}th a{te
 .layer-note{position:absolute;left:0;top:0;pointer-events:none;opacity:0}
 .at-cells .stack-ui{opacity:1}.stack-ui{opacity:0;transition:opacity .25s}.stack-ui.off{opacity:0;pointer-events:none}.stack-ui.off *{pointer-events:none!important}
 
+/* Firefox fades in its compositor, which then puts the page together at every refresh of the screen, in between the pictures of the models, and makes them late. These fade beside or over a model that moves,
+   so there they fade through a number of their own (--o, and --gx, --gy in glass.ts), which goes along with the page. The same values and times as above */
+@property --o{syntax:"<number>";inherits:false;initial-value:1}@property --gx{syntax:"<length>";inherits:false;initial-value:0px}@property --gy{syntax:"<length>";inherits:false;initial-value:0px}@property --up{syntax:"<length>";inherits:false;initial-value:0px}
+.rises{opacity:var(--o)!important;translate:0 var(--up)!important}
+@supports(-moz-appearance:none){@media(min-width:900px) and (min-aspect-ratio:9/10){
+  .stage :is(.hold,.scale,.hint,.stack-ui,.names,.grip,.panel){opacity:var(--o)!important}
+  .hold{--o:0;transition:--o .25s,visibility .25s}:is(.at-die,.at-cells,.exploring) .hold,.hold:has(#reset.on){--o:1}
+  .scale{--o:0;transition:--o .3s}:is(.at-die,.at-cells,.exploring,.flown) .scale{--o:1}
+  .hint{--o:0;transition:--o .4s}.hint.on{--o:1}.saying .hint{--o:0}
+  .stack-ui{--o:0;transition:--o .25s}.at-cells .stack-ui{--o:1}.stack-ui.off{--o:0}
+  .names{transition:--o .2s,visibility .2s}.stack-ui.turned .names{--o:0}.grip{--o:0;transition:--o .3s}.grip.on{--o:1}.panel{transition:--o .35s}
+  .flying .stage :is(.panel,.hold,.stack-ui,.hint,.scale){--o:0;transition:--o .16s!important}
+}}
+
 /* said beside the mail link that was pressed */
 .copied{position:fixed;left:0;top:0;z-index:30;pointer-events:none;font-size:15px;line-height:20px;padding:7px 14px;border-radius:17px;color:#fff;background:#1b1e21;box-shadow:inset 0 1px 0 #ffffff59,inset 0 0 0 1px #ffffff1f,0 6px 20px #000a;opacity:0;transition:opacity .2s}.copied.on{opacity:1}
 
@@ -163,7 +177,7 @@ main{position:relative;z-index:3;background:#000;padding:clamp(56px,6vw,96px) va
 h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-height:1.2}.story{display:grid;grid-template-columns:minmax(0,min(34em,47%)) minmax(0,1fr);gap:0 clamp(36px,6vw,96px);margin-top:clamp(40px,5vw,72px);border-top:1px solid var(--line);padding-top:clamp(28px,3vw,44px)}.story>*{grid-column:1}.story .bars{grid-area:1/2/span 5/auto;align-self:start;margin:0}
 .photo img{display:block;width:100%;height:auto}
 .bench{position:relative}.model{position:absolute;inset:0;opacity:0;transition:opacity .6s linear}.model.on{opacity:1}.model canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}.model canvas.part{cursor:pointer}.model canvas.held{cursor:grabbing}.model canvas:focus-visible{outline-offset:-3px}
-/* only the loose wires run out of the picture, and fade there */.model canvas{-webkit-mask:linear-gradient(90deg,#0000,#000 5%,#000 95%,#0000),linear-gradient(#0000,#000 7%);-webkit-mask-composite:source-in;mask-composite:intersect}.board.is-live .bench img{opacity:0;transition:opacity 0s .7s}
+.board.is-live .bench img{opacity:0;transition:opacity 0s .7s}
 .back{position:absolute;right:0;bottom:4px;font-size:15px;line-height:20px;border:1px solid #6d7277;border-radius:17px;background:#000a;padding:6px 14px;transition:border-color .15s,background .15s,opacity .2s,visibility .2s}.back:hover{border-color:#b4babf;background:#26292c}.back:not(.on){opacity:0;visibility:hidden}
 .parts{display:flex;flex-wrap:wrap;gap:0 22px;margin-top:6px;font-size:15px;line-height:20px;transition:opacity .3s,visibility .3s}.parts button{padding:8px 0;color:var(--quiet)}.parts button[aria-pressed=true]{color:#fff}.board:not(.is-live) .parts{opacity:0;visibility:hidden}.says{min-height:24px;font-size:15px;line-height:24px;color:var(--ink)}.says{overflow-wrap:anywhere}@media(max-width:420px){.parts{gap:0 15px}.says{font-size:14px}}.says{position:relative}.says .old{position:absolute;inset:0}.says b{font-weight:600;color:#fff}.board figcaption{margin-top:6px}
 .photo figcaption a{color:var(--ink);white-space:nowrap}figcaption{margin-top:12px;font-size:15px;line-height:1.5;color:var(--quiet);max-width:58em}
@@ -221,7 +235,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .place{width:auto;left:20px;right:20px;margin:0 -12px -10px;padding:12px;max-width:29em}.flown:not(.at-open) .scale{bottom:calc(100lvh - 100svh + 310px)}
   /* the controls fill the lower part, so the words of the clock and the assembly take the place of the heading */
   .say{top:62px;bottom:auto;width:calc(100vw - 40px)}.exploring .say{top:78px}.saying .intro{opacity:0;visibility:hidden}
-  .shade{background:linear-gradient(#0000 80%,rgb(0 0 0/calc(var(--foot)*.7)) 94%),linear-gradient(#000e 0,#000b var(--deep),#0000 var(--clear))}.flown .shade{background:linear-gradient(#000e 0,#000b 36%,#0000 52%,#0000 60%,#000d 78%)}.flown:not(.at-open) .shade{background:linear-gradient(#0000 56%,#000d 80%)}
+  .shade{right:0;background:linear-gradient(#0000 80%,rgb(0 0 0/calc(var(--foot)*.7)) 94%),linear-gradient(#000e 0,#000b var(--deep),#0000 var(--clear))}.flown .shade{background:linear-gradient(#000e 0,#000b 36%,#0000 52%,#0000 60%,#000d 78%)}.flown:not(.at-open) .shade{background:linear-gradient(#0000 56%,#000d 80%)}
   .bars td{white-space:normal}.cols,.story{grid-template-columns:minmax(0,1fr)}.story .bars{grid-area:auto;margin-top:26px}.pipe{max-width:520px;margin-inline:auto;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}.pipe>*{grid-column:1/-1}.head,.player{display:contents}.pipe .chip>svg[class^=wide]{display:none}.pipe:not(.detailed) .chip>.tall,.pipe.detailed .chip>.tall-more{display:block}.pick{gap:0 18px}.pick button{font-size:15px}.title{grid-column:1;grid-row:2;font-size:16px;line-height:24px}.count{grid-area:2/2;line-height:24px;font-size:14px}.chip{grid-row:3}.step{grid-area:4/1/auto/-1;margin:0;min-height:4.5em}.keys{grid-area:5/1/auto/-1;gap:6px}.speeds{gap:6px}.keys button{padding:0 11px;font-size:14.5px;gap:5px}.keys .play{min-width:70px}.code{grid-area:6/1/auto/-1;margin-top:6px;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:0 8px;min-height:72px;font-size:12.5px;letter-spacing:-.02em}.time{grid-row:7}.key{grid-row:8;font-size:13.5px}.pipe figcaption{grid-row:9}.row{min-width:0;padding-right:8px}.row .rest{display:none}.pick .level button{padding:11px 9px}.s{margin:3px 5px}
   .end h2{max-width:16em}.end nav{gap:8px}.end nav a{padding:10px 13px;font-size:15px}.end img{width:100%;opacity:.13}.end .tools{margin-top:28px}
   .hint{right:20px;left:20px;text-align:center;width:max-content;max-width:calc(100vw - 40px);margin:auto;bottom:calc(100lvh - 100svh + 74px)}

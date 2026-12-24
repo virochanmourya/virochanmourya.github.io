@@ -146,7 +146,7 @@ function start() {
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // text sits on a dark side while it passes over the metal
     const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); sh.setProperty('--on', narrow(size) ? '1' : over.toFixed(3)); sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
-    const off = stage.getBoundingClientRect().bottom < 0, woke = asleep && !off; asleep = off; world.sleep(off || lost); if (woke) world.arrive(); world.wake();
+    const left = stage.getBoundingClientRect().bottom, off = left < 0, woke = asleep && !off; asleep = off; world.left = left; world.sleep(off || lost); if (woke) world.arrive(); world.wake();
   };
   addEventListener('scroll', () => { if (!flight.on) scrolled(); }, { passive: true });
 

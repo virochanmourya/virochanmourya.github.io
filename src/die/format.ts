@@ -3,6 +3,8 @@
 /** Tile side in 5 nm units (128 um). Tile-local coordinates fit 16 bits. */
 export const TILE = 25600;
 export const GRID = 16;
+/** Squares in a tile, so that only what is in view is drawn. A shape belongs to the one its centre lies in. */
+export const PARTS = 16;
 
 /** Layers drawn as rectangles, and the square cuts between them, bottom to top. */
 export const LAYERS = ['nwell', 'comp', 'poly', 'contact', 'm1', 'via1', 'm2', 'via2', 'm3', 'via3', 'm4', 'via4', 'm5', 'pad'] as const;
@@ -21,6 +23,8 @@ export interface TileData {
   cuts: boolean;
   data: Uint16Array;            // x0 y0 x1 y1, tile-local, grouped by layer
   first: Uint32Array;           // start of each layer's group; length LAYERS.length + 1
+  part: Uint32Array;            // within a layer's group, start of each of the PARTS squares of the tile; length LAYERS.length * PARTS + 1
+  box: Uint16Array;             // what the shapes of a square cover together, x0 y0 x1 y1
 }
 
 export type ToWorker =

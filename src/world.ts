@@ -1,4 +1,5 @@
 // Everything that is drawn, and the one loop that draws it. Nothing runs while nothing moves.
+import { Pace, TIGHT } from './pace';
 import { blend, camera, clamp, close, type Camera } from './camera';
 import { CellStack, GROUPS } from './cells/stack';
 import { ClockTree } from './die/clock';
@@ -98,7 +99,10 @@ export class World {
     this.die.resize(w, h, this.size.dpr); this.lens.r = Math.round(clamp(Math.min(w, h) * .17, 84, 168)); this.wake(); }
   wake() { if (!this.running && !this.hidden) { this.running = true; this.last = performance.now(); requestAnimationFrame(this.tick); } }
   /** Off screen: stop drawing. */
-  sleep(on: boolean) { this.hidden = on; if (!on) this.wake(); }
+  sleep(on: boolean) { this.hidden = on; if (!on) this.wake(); else if (this.cut) this.paint(); }
+  /** How much of the picture is still on the page, from below. While the cells leave it, only that part is drawn, and a bit more for a page that scrolls ahead. */
+  private was: Camera = { ...this.cam }; private dimmed = 1; private weak: Partial<Record<string, boolean>> = {};
+  left = Infinity; private cut = false; readonly steady = new Pace(() => this.die.gl);
 
   /** Start a flight: it gathers speed first, like something heavy. */
   fly(rate = 3.6) { this.rate = rate; this.pace = 0; this.wake(); }
@@ -106,10 +110,15 @@ export class World {
   follow(rate = 16) { this.rate = rate; if (this.pace < .3) this.pace = .3; this.wake(); }
   /** Back on screen after a while: start from the right picture, not from the one that was left. */
   arrive() { const s = this.stack, c = this.cell; this.cam = { ...this.goal() }; this.die.dim = c.dieDim; this.openAt = c.open; if (s) { s.alpha = c.alpha; s.rise = c.rise; s.slab = c.slab; s.spread(c.open); } }
+  /** The chip and the cells. While both show, the cells come first, so the chip is not lit where they hide it. */
+  private both(fine: (more: boolean) => boolean, over: boolean, part = Infinity) {
+    const v = this.die, s = this.stack, on = !!s && s.alpha > 0, cells = (more: boolean) => s!.render(this.cam, v.canvas.width, v.canvas.height, this.size.dpr, fine(more), over, part);
+    v.under = on; v.camera = this.cam; let drawn = false; v.veil = on && over ? (more, to, w, h) => (drawn = cells(more)) && s!.cover(to, w, h) : null; const more = v.render();
+    if (on && v.ready && (drawn || cells(more))) s!.put(); this.cut = part < v.canvas.height; return more;
+  }
   /** One picture, now. True if there is more to do. */
   paint() {
-    const v = this.die, s = this.stack; v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();
-    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr, false, v.dim > .002); return more;
+    return this.both(() => false, this.die.dim > .002);
   }
   copy(to: HTMLCanvasElement) { this.paint(); const c = this.die.canvas; if (to.width !== c.width || to.height !== c.height) { to.width = c.width; to.height = c.height; } const g = to.getContext('2d', { alpha: false }); g?.drawImage(c, 0, 0); return !!g; }
   jump() { this.cam = { ...this.goal() }; this.wake(); }
@@ -141,6 +150,7 @@ export class World {
   private tick = (now: number) => {
     if (document.hidden || this.hidden) { this.running = false; return; }
     if (this.lazy && this.phone && (this.odd = !this.odd)) { requestAnimationFrame(this.tick); return; }
+    if (!this.steady.due(now)) { requestAnimationFrame(this.tick); return; }
     const raw = now - this.last, dt = Math.min(.05, Math.max(0, raw / 1000)), v = this.die, still = reduced.matches; this.last = now;
     let moving = false; const near = (a: number, b: number, k: number, eps: number) => { if (Math.abs(b - a) < eps) return b; moving = true; return a + (b - a) * k; }, kk = (r: number) => (still ? 1 : 1 - Math.exp(-dt * r));
     this.onframe(dt); if (this.busy) moving = true;
@@ -171,6 +181,12 @@ export class World {
     }
     v.dim = near(v.dim, dim, kk(12), .003); v.quiet = near(v.quiet, this.ring ? .12 : 1, kk(4), .004);
     if (v.focus) { v.focus.amount = near(v.focus.amount, this.focusOn, kk(10), .004); if (!v.focus.amount && !this.focusOn) v.focus = null; }
+    // How far the picture moves from one frame to the next, about 300 px from its middle. A screen shows a thing that moves 3 px per picture as a smear of 3 px:
+    // while pictures come late the chip may then have three quarters of its pixels in each direction, which is a loss of 1.3. Slower than 2, and at rest, it always has all of them.
+    // Behind the cells it is only the background and fades out: two thirds do there, from half that speed on, and at any speed once it is nearly black.
+    // In a menu flight, at more than 6 px per picture, half of them.
+    { const a = this.was, b = this.cam, px = this.size.dpr * (Math.hypot(b.x - a.x, b.y - a.y) * b.scale + 300 * (Math.abs(Math.log(b.scale / a.scale)) + Math.abs(b.tilt - a.tilt) + Math.abs(b.turn - a.turn))) * Math.min(1, 14 / Math.max(7, raw)) + (this.kind === 'both' ? 60 * Math.abs(v.dim - this.dimmed) : 0); this.was = { ...b }; this.dimmed = v.dim;
+      if (TIGHT && this.steady.strained && moving && !this.lazy) this.weak[this.kind] = this.weak.both = true; v.less = moving && !still && this.weak[this.kind] && (this.kind === 'both' ? px > (v.less < 1 ? 1 : 1.5) || v.dim < .12 : px > (v.less < 1 ? 2 : 3)) ? (this.rush && px > 6 ? .5 : this.kind === 'both' ? .66 : .75) : 1; }
     // cells
     const s = this.stack, c = this.cell;
     if (s) {
@@ -184,9 +200,8 @@ export class World {
       if (this.phone) { this.behind = Math.max(0, this.behind + (raw > 30 ? 1 : -.6)); if (this.behind > 24 && this.sharp > .65) { this.behind = 0; this.sharp = Math.max(.64, this.sharp * .8); this.resize(this.size.w, this.size.h); } } }
     this.kind = s && s.alpha > 0 ? (v.dim > .002 ? 'both' : 'cells') : v.stats.near > 0 ? 'near' : this.cam.gap > 0 ? 'apart' : 'far';
     const soft = this.rush || moving && this.lean[this.kind] ? 0 : 1; this.rich = still ? 1 : clamp(this.rich + Math.sign(soft - this.rich) * dt * (soft ? 4 : 9)); v.rich = this.rich; if (s) s.rich = this.rich; const settling = !moving && this.rich < 1;
-    v.under = !!s && s.alpha > 0; v.camera = this.cam; const more = v.render();
-    if (s && s.alpha > 0 && v.ready) s.draw(this.cam, v.canvas.width, v.canvas.height, this.size.dpr, !moving && !more && !settling && this.size.dpr < 1.5, this.kind === 'both');
-    this.drawn?.();
+    const more = this.both((more) => !moving && !more && !settling && this.size.dpr < 1.5, this.kind === 'both', moving && this.kind === 'cells' ? Math.ceil((this.left + 320) * this.size.dpr) : Infinity);
+    this.steady.drawn(); this.drawn?.();
     if (moving || more || settling) requestAnimationFrame(this.tick); else this.running = false;
   };
   /** After each frame: move the labels that are pinned to the model. */

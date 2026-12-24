@@ -1,5 +1,6 @@
 // The circuit board in the Grid ASIC section. The render is there first. When it comes near, the real model is loaded, drawn from the
 // same camera in the same light and laid over it. Far away it is thrown out again. Without a good GPU the render simply stays.
+import { TIGHT } from '../pace';
 import { glide, moves } from '../glass';
 import { flight } from '../nav';
 import { turned, type Turned } from '../orbit';
@@ -29,7 +30,7 @@ export function board(base: string) {
   const net = (navigator as { connection?: { saveData?: boolean } }).connection, small = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 || (navigator.hardwareConcurrency || 8) < 4;
   if (net?.saveData || small || document.documentElement.classList.contains('flat')) { list.remove(); line.remove(); return; }
 
-  let near = false, lost = 0, view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', trip: Trip | null = null, lead = 0, spare = 0, handed = false, pace = [0, 0, 0, 0, 0], size = { w: 1, h: 1, top: 0 };
+  let near = false, lost = 0, view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', trip: Trip | null = null, lead = 0, spare = 0, handed = false, less = 1, weak = false, scrolledTo = 0, pace = [0, 0, 0, 0, 0], size = { w: 1, h: 1, top: 0 };
   const still = () => calm.matches, wake = () => { if (!run && view && seen) { last = performance.now(); run = requestAnimationFrame(frame); } };
   const world: Turned = { cam: { x: 0, y: 0, z: 0, scale: 1, tilt: 0, turn: 0, gap: 0, ox: 0, oy: 0, vh: 1, tone: 1 } as Turned['cam'], busy: false, follow: (r = 9) => { rate = r; wake(); }, wake };
   const orbit = turned({ world, still, frame: () => size, fade: () => { Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); wake(); }, changed: () => {} });
@@ -37,7 +38,7 @@ export function board(base: string) {
   /** The page turns it a little: straight on, as in the render, when it was swapped in. */
   const planned = () => { const at = (size.top - scrollY + size.h / 2) / innerHeight; return still() ? 0 : clamp(.5 - at, -.75, .75) * .62; };
   function frame(now: number) {
-    run = 0; const v = view, c = world.cam; if (!v || !canvas) return; const dt = clamp((now - last) / 1000, .001, .05); const late = now - last; if (frames > 3 && late > (sharp > .6 ? 36 : 62)) slow++; else slow = Math.max(0, slow - .5); frames++; last = now; orbit.step(dt);
+    run = 0; const v = view, c = world.cam; if (!v || !canvas) return; if (!v.steady.due(now)) { run = requestAnimationFrame(frame); return; } const dt = clamp((now - last) / 1000, .001, .05); const late = now - last; if (frames > 3 && late > (sharp > .6 ? 36 : 62)) slow++; else slow = Math.max(0, slow - .5); frames++; last = now; orbit.step(dt);
     const k = still() ? 0 : smooth((now - since) / 1600), turn = (planned() - start * (1 - k)) * (since ? 1 : 0), to = orbit.on({ ...c, turn, tilt: 0, ox: 0, oy: 0 }, 1), q = still() ? 1 : 1 - Math.exp(-dt * rate), aspect = size.w / size.h, was = pose(); let busy = world.busy || k < 1 && since > 0, away = 0;
     if (trip) {
       // the page may still turn the board a little meanwhile: `lead` follows that, the rest is the movement itself
@@ -50,7 +51,9 @@ export function board(base: string) {
     v.turn = c.turn; v.tilt = -c.tilt; v.shift = [c.ox / size.w * 2, -c.oy / size.h * 2];
     // a hand that takes over on the way finds the board at another distance than it would stand at: that difference melts away
     if (!trip) { away = v.reach(aspect); if (handed) spare = v.away - away; handed = false; away += spare; spare *= Math.exp(-dt * 5); if (Math.abs(spare) < .0005) spare = 0; else busy = true; }
-    v.away = away; v.draw(); pace = pose().map((p, i) => (p - was[i]) / dt); if (trip && trip.t >= SECONDS) trip = null;
+    // while the page scrolls faster than 3 px per picture, and pictures come late: see `less` in world.ts
+    { const px = Math.abs(scrollY - scrolledTo) * (devicePixelRatio || 1) * Math.min(1, 14 / Math.max(7, late)); scrolledTo = scrollY; if (TIGHT && v.steady.strained) weak = true; less = weak && !still() && px > (less < 1 ? 2 : 3) ? .75 : 1; if (less < 1) busy = true; }
+    v.away = away; v.draw(less); v.steady.drawn(); pace = pose().map((p, i) => (p - was[i]) / dt); if (trip && trip.t >= SECONDS) trip = null;
     const off = orbit.off && !trip?.home; if (reset.classList.contains('on') !== off) reset.classList.toggle('on', off);
     // a GPU that cannot keep up gets fewer pixels, then the render back
     if (slow > 18) { slow = 0; frames = 0; if (sharp > .6) { sharp *= .7; measure(); } else { failed = true; drop(); return; } }

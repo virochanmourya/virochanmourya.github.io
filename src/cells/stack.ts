@@ -1,7 +1,7 @@
 import Earcut from 'three/src/extras/lib/earcut.js';
 import { ray, smooth, view, type Camera, type View } from '../camera';
 import type { LayerName } from '../die/format';
-import { LINE_FS, LINE_VS, MASK_FS, MASK_VS, SHOW_FS, SHOW_VS, SOLID_FS, SOLID_VS } from './shaders';
+import { HIDE_FS, HIDE_VS, LINE_FS, LINE_VS, MASK_FS, MASK_VS, SHOW_FS, SHOW_VS, SOLID_FS, SOLID_VS } from './shaders';
 import { studio } from './studio';
 
 interface Data { unit: number; size: number; origin: [number, number]; layers: Partial<Record<LayerName, number[] | number[][][]>>; cells: [string, number, number, number, number][] }
@@ -61,7 +61,7 @@ export class CellStack {
   private groups: Group[] = [];
   private base!: Part;
   private env: WebGLTexture; private blank: WebGLTexture;
-  private solid: WebGLProgram; private line: WebGLProgram; private show: WebGLProgram; private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private solid: WebGLProgram; private sill: WebGLProgram; private line: WebGLProgram; private show: WebGLProgram; private hide: WebGLProgram; private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private ms: ({ fbo: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; out: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; of: number } | null)[] = [null, null];
   private none: WebGLVertexArrayObject;
 
@@ -69,7 +69,7 @@ export class CellStack {
 
   private constructor(private gl: WebGL2RenderingContext, d: Data) {
     this.size = d.size; this.centre = [d.origin[0] + d.size / 2, d.origin[1] + d.size / 2]; this.cells = d.cells;
-    this.solid = this.program(SOLID_VS, SOLID_FS); this.line = this.program(LINE_VS, LINE_FS); this.show = this.program(SHOW_VS, SHOW_FS);
+    this.solid = this.program(SOLID_VS, SOLID_FS(false)); this.sill = this.program(SOLID_VS, SOLID_FS(true)); this.line = this.program(LINE_VS, LINE_FS); this.show = this.program(SHOW_VS, SHOW_FS); this.hide = this.program(HIDE_VS, HIDE_FS);
     this.none = gl.createVertexArray()!; this.env = studio(gl);
     this.blank = this.texture(1, 1, gl.R8, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
     const mask = this.program(MASK_VS, MASK_FS); for (const g of GROUPS) this.groups.push(this.group(d, g, mask));
@@ -202,8 +202,9 @@ export class CellStack {
     return { x: ((m[0] * X + m[4] * Y + m[8] * Q + m[12]) / k + 1) / 2 * w, y: (1 - (m[1] * X + m[5] * Y + m[9] * Q + m[13]) / k) / 2 * h };
   }
 
+  /** One set for each number of samples: making them anew whenever a movement starts or ends costs a late picture. */
   private buffers(w: number, h: number, samples: number) {
-    const gl = this.gl, slot = samples === 2 ? 1 : 0, had = this.ms[slot]; if (had?.w === w && had.h === h && had.of === samples) return had;
+    const gl = this.gl, slot = samples === 2 ? 1 : samples === 8 ? 2 : 0, had = this.ms[slot]; if (had?.w === w && had.h === h && had.of === samples) return had;
     if (had) { gl.deleteFramebuffer(had.fbo); gl.deleteFramebuffer(had.out); gl.deleteRenderbuffer(had.color); gl.deleteRenderbuffer(had.depth); gl.deleteTexture(had.tex); }
     const n = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES)), color = gl.createRenderbuffer()!, depth = gl.createRenderbuffer()!, fbo = gl.createFramebuffer()!, out = gl.createFramebuffer()!, tex = this.texture(w, h, gl.RGBA8, 1);
     gl.bindRenderbuffer(gl.RENDERBUFFER, color); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA8, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, depth); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h);
@@ -212,20 +213,23 @@ export class CellStack {
     return this.ms[slot] = { fbo, color, depth, out, tex, w, h, of: samples };
   }
 
-  /** Draws the stack over whatever is on the canvas. `fine`: twice the size, scaled down, because the lit edges are thinner than a pixel. */
-  draw(c: Camera, W: number, H: number, dpr: number, fine = false, over = false) {
-    if (this.alpha < .004) return; if (fine) { W *= 2; H *= 2; dpr *= 2; }
-    const gl = this.gl, b = this.buffers(W, H, fine ? 2 : dpr < 1.5 && !over && this.rich > 0 ? 8 : 4), v: View = view(c, W, H, dpr, 1), n = GROUPS.length, p = this.solid, L = (k: string) => this.loc(p, k);
+  /** Draws the picture aside. `fine`: twice the size, scaled down, because the lit edges are thinner than a pixel. `put` lays it over what is there. In between, `cover` keeps the chip from being lit where the cells hide it. */
+  render(c: Camera, W: number, H: number, dpr: number, fine = false, over = false, part = Infinity) {
+    this.last = null; if (this.alpha < .004) return false; if (fine) { W *= 2; H *= 2; dpr *= 2; }
+    const gl = this.gl, b = this.buffers(W, H, fine ? 2 : dpr < 1.5 && !over && this.rich > 0 ? 8 : 4), v: View = view(c, W, H, dpr, 1), n = GROUPS.length; let p = this.solid; const L = (k: string) => this.loc(p, k);
     const ox = this.centre[0] - c.x, oy = this.centre[1] - c.y, eye = [v.eye[0] - ox, v.eye[1] - oy, v.eye[2] + c.z], top = this.top(), a = c.turn + .34 * Math.sin(c.turn * 2 + .5), ca = Math.cos(a), sa = Math.sin(a);   // the lights lag and lead a little, so highlights slide while it turns
-    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.viewport(0, 0, W, H); const box = this.box(v, ox, oy, c.z, top, W, H, fine ? H : part, dpr); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...box);      // clearing all of it is quicker than a part
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const under = smooth((.15 - Math.cos(c.tilt)) / .5), below = Math.cos(c.tilt) < 0;
+    for (p of [this.sill, this.solid]) {
     gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uOff'), ox, oy, -c.z); gl.uniform3f(L('uEye'), eye[0], eye[1], eye[2]); gl.uniform1f(L('uPx'), v.unit);
     gl.uniformMatrix2fv(L('uTurn'), false, [ca, sa, -sa, ca]); gl.uniform1f(L('uMid'), top * .5); gl.uniform1f(L('uRich'), this.rich);
     { const s = Math.sin(c.turn), k = Math.cos(c.turn), t = Math.cos(c.tilt); gl.uniform3f(L('uCamRight'), k, -s, 0); gl.uniform3f(L('uCamUp'), t * s, t * k, Math.sin(c.tilt)); }
     // the lamp stands left of the camera and moves with it: back from studio to stack coordinates
-    const kx = -17, ky = -3, kz = 24, under = smooth((.15 - Math.cos(c.tilt)) / .5), below = Math.cos(c.tilt) < 0; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, (top + kz) * (1 - under) - kz * under); gl.uniform1f(L('uBack'), .22 * under);
+    const kx = -17, ky = -3, kz = 24; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, (top + kz) * (1 - under) - kz * under); gl.uniform1f(L('uBack'), .22 * under);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.env); gl.uniform1i(L('uEnv'), 0);
     ['uUp1', 'uUp2', 'uUp3', 'uDn1', 'uDn2', 'uSelf'].forEach((k, i) => gl.uniform1i(L(k), i + 1));
+    }
     const bind = (slot: number, i: number) => { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, i >= 0 && i < n && this.fade[i] > .3 ? this.groups[i].mask : this.blank); };
     const tint = (k: string, i: number, by: number) => { const f = i >= 0 && i < n ? METAL[GROUPS[i].id].f0 : [0, 0, 0]; gl.uniform3f(L(k), f[0] * by, f[1] * by, f[2] * by); };
     const set = (m: (typeof METAL)[string]) => { gl.uniform3f(L('uF0'), m.f0[0], m.f0[1], m.f0[2]); gl.uniform4f(L('uMat'), ...m.mat); };
@@ -235,25 +239,48 @@ export class CellStack {
       gl.uniform2f(L('uDnZ'), down >= 0 ? this.level(down) : 0, down >= 1 ? this.level(down - 1) : 0);
     };
     const draw = (q: Part) => { gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); };
-    const base = () => { if (this.slab < .01) return; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); gl.uniform1f(L('uFill'), 1); draw(this.base); gl.uniform1f(L('uBack'), .22 * under); gl.uniform1f(L('uFill'), 0); }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
+    const base = () => { if (this.slab < .01) return; p = this.sill; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); draw(this.base); p = this.solid; }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
     // nearest first, so that metal hidden under other metal is never lit. See-through layers need the other order.
     const order = [...GROUPS.keys()]; if (clearly !== below) order.reverse();
+    // hardly risen yet, they all lie at one height: each gets a slice of the depth, so the upper one wins and nothing hidden is lit
+    const flat = this.rise < .5 && clearly && !below;
     for (const i of order) {
-      const g = this.groups[i], f = this.fade[i]; if (f < .01) continue;
+      const g = this.groups[i], f = this.fade[i]; if (f < .01) continue; if (flat) gl.depthRange((n - 1 - i) / n * .99, (n - i) / n * .99);
       gl.useProgram(p); gl.uniform1f(L('uRise'), this.rise); gl.uniform1f(L('uUp'), this.lift(i)); gl.uniform1f(L('uFade'), f);
       if (g.cuts) { set(METAL.plug); around(i, i - 1, -1); gl.uniform2f(L('uSpan'), this.level(i, 0) - 1, this.level(i, 0)); draw(g.cuts); }
       gl.uniform1f(L('uLitUp'), this.lit[i]); set(METAL[GROUPS[i].id]); around(i + 1, i - 1, i); gl.uniform2f(L('uSpan'), this.level(i, 0), this.level(i)); draw(g.metal); gl.uniform1f(L('uLitUp'), 0);
     }
-    if (clearly !== below) base();
+    if (flat) gl.depthRange(.99, 1);
+    if (clearly !== below) base(); gl.depthRange(0, 1);
     for (let i = 0; i < n; i++) {
       const g = this.groups[i], f = this.fade[i], a = (this.hover === i ? .85 : .13 * smooth(this.open[Math.max(1, i)] * 1.5)) * f;
       if (a > .01) { gl.useProgram(this.line); const q = (k: string) => this.loc(this.line, k); gl.uniformMatrix4fv(q('uVP'), false, v.m); gl.uniform3f(q('uOff'), ox, oy, -c.z); gl.uniform1f(q('uRise'), this.rise); gl.uniform1f(q('uUp'), this.lift(i)); gl.uniform4f(q('uC'), .8, .86, .93, a); gl.bindVertexArray(g.frame); gl.drawArrays(gl.LINE_LOOP, 0, 4); }
     }
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.out); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.out); { const [x, y, w, h] = box; gl.blitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); this.last = { tex: b.tex, W, H, dpr, box }; return true;
+  }
+  /** The part of the picture the cells can reach, in pixels from the lower left. All else stays as it is. */
+  private box(v: View, ox: number, oy: number, z: number, top: number, W: number, H: number, rows: number, dpr: number): [number, number, number, number] {
+    const m = v.m, s = this.size / 2 + .5, more = 3 + (this.glow < .004 ? 0 : 27 * dpr); let x0 = 1, y0 = 1, x1 = -1, y1 = -1;
+    for (const X of [ox - s, ox + s]) for (const Y of [oy - s, oy + s]) for (const Z of [-CellStack.BASE - .5 - z, top + .5 - z]) {
+      const k = m[3] * X + m[7] * Y + m[11] * Z + m[15]; if (k <= 0) return [0, 0, W, Math.min(H, rows)];
+      const a = (m[0] * X + m[4] * Y + m[8] * Z + m[12]) / k, b = (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / k; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
+    }
+    const px = (q: number, n: number, to: number) => Math.min(to, Math.max(0, Math.round((q + 1) / 2 * n))), x = px(x0 - 2 * more / W, W, W), y = px(y0 - 2 * more / H, H, Math.min(H, rows)); return [x, y, px(x1 + 2 * more / W, W, W) - x, px(y1 + 2 * more / H, H, Math.min(H, rows)) - y];
+  }
+  /** Keeps to that part on the page's picture, which may have half as many pixels. */
+  private within(wide = this.gl.drawingBufferWidth) { const gl = this.gl, b = this.last!, k = wide / b.W, [x, y, w, h] = b.box, l = Math.ceil(x * k), t = Math.ceil(y * k); gl.enable(gl.SCISSOR_TEST); gl.scissor(l, t, Math.max(0, Math.floor((x + w) * k) - l), Math.max(0, Math.floor((y + h) * k) - t)); }      // inwards: beside it lies an older picture
+  private last: { tex: WebGLTexture; W: number; H: number; dpr: number; box: [number, number, number, number] } | null = null;
+  /** Marks in the depth buffer of the page's picture where the cells hide everything. */
+  cover(to: WebGLFramebuffer | null, w: number, h: number) {
+    const gl = this.gl; if (!this.last || this.alpha < .999) return false; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, w, h); this.within(w); gl.bindVertexArray(this.none); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.useProgram(this.hide); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.last.tex); gl.uniform1i(this.loc(this.hide, 'uT'), 0); const pad = w < gl.drawingBufferWidth ? 2.5 : 0; gl.uniform2f(this.loc(this.hide, 'uPad'), pad / w, pad / h); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.colorMask(true, true, true, true); gl.depthMask(false); gl.depthFunc(gl.LESS); gl.disable(gl.SCISSOR_TEST); return true;
+  }
+  put() {
+    const gl = this.gl, b = this.last; if (!b) return; const { W, H, dpr } = b; this.within(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.none);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.useProgram(this.show); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.uniform1i(this.loc(this.show, 'uT'), 0); gl.uniform1f(this.loc(this.show, 'uA'), this.alpha);
     { const g = this.glow, f = METAL[GROUPS[Math.max(0, this.picked)].id].f0; gl.uniform4f(this.loc(this.show, 'uGlow'), f[0] ** .45, f[1] ** .45, f[2] ** .45, g < .004 ? 0 : g * .34); const r = 26 * dpr; gl.uniform2f(this.loc(this.show, 'uReach'), r / W, r / H); }
-    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
   }
 }
