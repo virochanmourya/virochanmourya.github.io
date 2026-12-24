@@ -154,6 +154,10 @@
   --edge-clock:#fff;
   --warm-shadow:#000;
   /* timing chart */
+  --clk:#8fb8ff;
+  --wave:#d2d5d7;
+  --point:#fff;
+  --point-glow:0 0 5px 1px #cfe0ff,0 0 14px 3px #8fb8ff99;
   --grid-line:#1d2023;
   --at-hover:#ffffff12;
   --at-now:#ffffff1c;
@@ -320,6 +324,10 @@
   --edge-clock:#22262c;
   --warm-shadow:#1c2430;
   /* timing chart */
+  --clk:#2f6fd0;
+  --wave:#3e4349;
+  --point:#fff;
+  --point-glow:0 0 0 2.5px #1d5cc0,0 1px 6px 3px #2f6fd04d;
   --grid-line:#dfe0e0;
   --at-hover:#1c24300d;
   --at-now:#1c243017;

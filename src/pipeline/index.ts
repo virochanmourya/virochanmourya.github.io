@@ -1,7 +1,8 @@
 // The processor at work: four recorded programs, one after the other, drawn cycle by cycle. What happens when comes from the RTL (runs.ts), how it looks is in scene.ts.
 import { glide, moves } from '../glass';
 import { RUNS, type Block, type Wire } from './runs';
-import { COLOURS, REST, Scene } from './scene';
+import { COLOURS, REST, Scene, working } from './scene';
+import { NS, SIGNALS, Wave } from './wave';
 import { theme } from '../theme';
 
 /** A program begins a little before its first cycle and stays a little after its last. In cycles. */
@@ -22,19 +23,29 @@ export function pipeline() {
     chart(); for (const b of tabs) { const k = +b.dataset.run!; b.setAttribute('aria-pressed', String(only ? k === run : k < 0)); b.classList.toggle('current', k === run); } pills.mark(tabs[only ? run + 1 : 0]); pills.trail(only ? null : tabs[run + 1]);
   }
 
-  // ---- the timing chart: a row for each instruction, a column for each cycle. A column is one button
+  // ---- the waveform and under it the timing chart: a row for each signal and each instruction, a column for each cycle. A column is one button
+  /** The rows above the instructions: the time, the clock, two signals and the numbers of the cycles. */
+  const TOP = 5; let wave!: Wave; const rate = $<HTMLElement>('.rate'), tag = $<HTMLElement>('.which');
   const time = $<HTMLElement>('.time'), STAGE = ['IF', 'ID', 'EX', 'MEM', 'WB']; let cols: HTMLButtonElement[] = [], cells: [HTMLElement, number][] = [];
   function chart() {
     const R = RUNS[run], grid = document.createElement('div'), put = <T extends HTMLElement>(e: T, c: string, row: string, col: string) => { e.className = c; e.style.gridArea = `${row}/${col}`; e.style.gridRowEnd ||= 'auto'; grid.append(e); return e; }, el = (n: string) => document.createElement(n);
-    grid.className = 'grid'; grid.style.setProperty('--n', String(R.cycles.length)); put(el('span'), 'corner', '1', '1').textContent = 'Cycle'; cells = [];
-    cols = R.cycles.map((c, k) => { const b = document.createElement('button'), n = el('span'); b.type = 'button'; n.textContent = String(k + 1); b.append(n); b.onclick = () => to(k); b.setAttribute('aria-label', `Cycle ${k + 1}: ` + (c.s.map((q, z) => q > 0 ? `${names[q - 1]} ${q} in ${STAGE[z]}${c.x?.includes(q) ? ', dropped' : c.h?.includes(z) ? ', stalled' : ''}` : '').filter(Boolean).join('; ') || 'empty')); put(b, 'at', '1', String(k + 2)); b.style.gridRowEnd = '-1'; return b; });
-    R.code.forEach((s, k) => { const e = put(el('span'), 'row', String(k + 2), '1'), m = el('span'), rest = el('span'), w = s.split(' '); m.textContent = w[0]; rest.className = 'rest'; rest.append(...marked(w.length > 1 ? '\u00a0' + w.slice(1).join(' ') : '')); e.append(...marked(`[${k + 1}]`), m, rest); });
+    grid.className = 'grid'; grid.style.setProperty('--n', String(R.cycles.length)); wave = new Wave(R); cells = []; ['Time', 'clk', SIGNALS[wave.used[0]] ?? '', SIGNALS[wave.used[1]] ?? '', 'Cycle'].forEach((s, k) => { put(el('span'), 'corner', String(k + 1), '1').textContent = s; }); put(wave.el, 'wave', '2', '2'); wave.el.style.gridArea = '2/2/span 3/-1';
+    cols = R.cycles.map((c, k) => { const b = document.createElement('button'), n = el('span'); b.type = 'button'; n.textContent = String(k + 1); const ns = el('i'); ns.textContent = k ? String(k * NS) : '0 ns'; b.append(ns, n); b.onclick = () => to(k); b.setAttribute('aria-label', `Cycle ${k + 1}, from ${k * NS} to ${(k + 1) * NS} ns: ` + (c.s.map((q, z) => q > 0 ? `${names[q - 1]} ${q} in ${STAGE[z]}${c.x?.includes(q) ? ', dropped' : c.h?.includes(z) ? ', stalled' : ''}` : '').filter(Boolean).join('; ') || 'empty') + SIGNALS.map((s, z) => c.v[z] === '1' ? `; ${s} high` : '').join('')); put(b, 'at', '1', String(k + 2)); b.style.gridRowEnd = '-1'; return b; });
+    R.code.forEach((s, k) => { const e = put(el('span'), 'row', String(k + TOP + 1), '1'), m = el('span'), rest = el('span'), w = s.split(' '); m.textContent = w[0]; rest.className = 'rest'; rest.append(...marked(w.length > 1 ? '\u00a0' + w.slice(1).join(' ') : '')); e.append(...marked(`[${k + 1}]`), m, rest); });
     R.cycles.forEach((c, k) => {
-      c.s.forEach((q, z) => { if (q <= 0) return; const e = put(el('b'), `s${c.x?.includes(q) ? ' lost' : c.h?.includes(z) ? ' wait' : ''}`, String(q + 1), String(k + 2)); e.textContent = STAGE[z]; e.style.setProperty('--c', `var(${COLOURS[q - 1]})`); e.setAttribute('aria-hidden', 'true'); cells.push([e, k]); });
-      for (const [w, z] of [['ex', 3], ['mem', 4]] as const) if (c.w[w]) { const e = put(el('i'), `way ${w}`, String(c.s[z] + 1), String(k + 2)); e.style.gridRowEnd = String(c.s[2] + 2); e.style.setProperty('--c', `var(${COLOURS[c.s[z] - 1]})`); cells.push([e, k]); }
+      c.s.forEach((q, z) => { if (q <= 0) return; const e = put(el('b'), `s${c.x?.includes(q) ? ' lost' : c.h?.includes(z) ? ' wait' : ''}`, String(q + TOP), String(k + 2)); e.textContent = STAGE[z]; e.style.setProperty('--c', `var(${COLOURS[q - 1]})`); e.setAttribute('aria-hidden', 'true'); cells.push([e, k]); });
+      for (const [w, z] of [['ex', 3], ['mem', 4]] as const) if (c.w[w]) { const e = put(el('i'), `way ${w}`, String(c.s[z] + TOP), String(k + 2)); e.style.gridRowEnd = String(c.s[2] + TOP + 1); e.style.setProperty('--c', `var(${COLOURS[c.s[z] - 1]})`); cells.push([e, k]); }
     });
-    time.replaceChildren(grid); time.scrollLeft = 0;
+    time.replaceChildren(grid); time.scrollLeft = 0; look(-1);
   }
+  /** The mouse is over a cycle: its column is marked by itself, through waveform and chart. In the diagram the blocks and wires that work in it get a firm line. */
+  let over = -1; function look(k: number) {
+    if (k === over) return; over = k; const c = RUNS[run].cycles[k], on: string[] = c ? [...working(c), ...Object.keys(c.w)] : []; tag.textContent = c ? `Cycle ${k + 1}` : ''; tag.classList.toggle('on', !!c);
+    for (const svg of svgs) for (const e of svg.querySelectorAll<SVGElement>('[data-b],[data-w]')) e.classList.toggle('over', on.includes(e.dataset.b ?? e.dataset.w!));
+  }
+  time.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') look(cols.indexOf((e.target as Element).closest<HTMLButtonElement>('.at')!)); }); time.addEventListener('pointerleave', () => look(-1));
+  /** How long a cycle takes in the chip and how long here. */
+  const slower = () => `100 MHz, ${NS} ns per cycle.` + (calm.matches ? '' : ` Shown ${Math.round(pace / (NS * 1e-9) / 1e6)} million times slower.`);
   /** What has happened so far is in the chart. Where it is wider than its box, the box follows, unless someone is moving it. */
   function follow(i: number, k: number) {
     for (const [e, q] of cells) e.classList.toggle('on', q <= i); cols.forEach((b, q) => { b.tabIndex = q === k ? 0 : -1; if (q === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
@@ -47,7 +58,7 @@ export function pipeline() {
   /** The words and numbers. They change once per cycle, or when something is pressed. */
   function words() {
     const R = RUNS[run], n = N(), i = Math.floor(t), k = cycle(), c = R.cycles[k], quick = !still() && pace < 2, id = [run, i, still(), asked, quick, goal !== null].join(); if (id === shown) return; shown = id;
-    play.textContent = playing ? 'Pause' : 'Play'; prev.disabled = k === 0; count.textContent = `Cycle ${k + 1} of ${n}`; step.setAttribute('aria-live', still() ? 'polite' : 'off'); fig.classList.toggle('asked', asked !== null);
+    play.textContent = playing ? 'Pause' : 'Play'; { const s = slower(); if (rate.textContent !== s) rate.textContent = s; } prev.disabled = k === 0; count.textContent = `Cycle ${k + 1} of ${n}`; step.setAttribute('aria-live', still() ? 'polite' : 'off'); fig.classList.toggle('asked', asked !== null);
     step.replaceChildren(...marked(asked ? c.b[asked] : quick ? R.about : c.t)); for (const s of speeds) s.setAttribute('aria-pressed', String(+s.dataset.pace! === pace));
     // registers and memory as the cycle begins; after the last cycle, with its own write
     const live = i >= 0 && i < n, regs = i < 0 ? R.regs.map(() => '') : i < n ? c.r : c.r.map((v, q) => c.w.wb?.startsWith(R.regs[q] + ' = ') ? c.w.wb.split(' = ')[1] : v), acc = i < 0 ? 0 : c.a, put = (e: Element, v: string) => { if (e.textContent !== v) e.textContent = v; };
@@ -62,7 +73,7 @@ export function pipeline() {
     follow(i, k); [...code.children].forEach((li, q) => { const been = R.cycles.slice(0, k + 1).some((x) => x.s.includes(q + 1)), here = live && c.s.includes(q + 1), lost = R.cycles.slice(0, i < n ? k : n).some((x) => x.x?.includes(q + 1)); li.classList.toggle('in', here && !lost); li.classList.toggle('gone', been && lost); });
   }
   function paint() {
-    words(); const was = scene; scene = scenes.find((s) => s.resize()) ?? null; if (!scene) return; if (scene !== was) canvas.style.aspectRatio = '';
+    words(); wave.draw(t); const was = scene; scene = scenes.find((s) => s.resize()) ?? null; if (!scene) return; if (scene !== was) canvas.style.aspectRatio = '';
     canvas.style.opacity = String(calm.matches ? 1 : Math.min(1, (t + LEAD) / .3, (N() + TAIL - t) / .3)); scene.draw(RUNS[run], t, names);
   }
   /** Where a pause comes to rest: a moment of the cycle when all that it does can be seen. */
@@ -109,5 +120,5 @@ export function pipeline() {
   // out of sight it stops, and goes on from there
   const inView = new Set<Element>(), eye = new IntersectionObserver((L) => { for (const e of L) if (e.isIntersecting) inView.add(e.target); else inView.delete(e.target); const was = seen; seen = inView.size > 0; if (seen && !was) wake(); else if (!seen) { cancelAnimationFrame(frame); frame = 0; } });
   eye.observe(canvas.parentElement!); eye.observe(time);
-  if (import.meta.env.DEV) Object.assign(window, { player: { get at() { return { run, t, playing, asked, goal, running: frame !== 0, only }; }, get seen() { return scene!.seen; }, get scene() { return scene!; }, set(r: number, v: number) { playing = false; release(); if (r !== run) open(r); goal = null; t = v; paint(); } } });
+  if (import.meta.env.DEV) Object.assign(window, { player: { get at() { return { run, t, playing, asked, goal, running: frame !== 0, only }; }, get seen() { return scene!.seen; }, get wave() { return wave; }, get scene() { return scene!; }, set(r: number, v: number) { playing = false; release(); if (r !== run) open(r); goal = null; t = v; paint(); } } });
 }

@@ -78,10 +78,10 @@ export class Scene {
 
   draw(run: Run, t: number, names: string[]) {
     const g = this.g, n = run.cycles.length, i = Math.floor(t), u = t - i, c = run.cycles[i], before = run.cycles[i - 1], after = run.cycles[i + 1]; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.canvas.width, this.canvas.height); g.setTransform(this.k, 0, 0, this.k, 0, 0); this.seen = { wires: [], blocks: [] };
-    // ---- the clock: one edge, through all four registers at the same moment. A register that holds stays closed
-    const beat = i >= 0 && i <= n ? Math.exp(-u * 7) : 0, ahead = i >= -1 && i < n ? up(u, .93, 1) : 0, sweep = clamp(u / .22), add = theme.light ? 'source-over' : 'lighter'; g.globalCompositeOperation = add;
+    // ---- the clock: the rising edge, through all four registers at the same moment, never before it. A register that holds stays closed
+    const beat = i >= 0 && i <= n ? Math.exp(-u * 7) : 0, sweep = clamp(u / .22), add = theme.light ? 'source-over' : 'lighter'; g.globalCompositeOperation = add;
     this.bars.forEach((b, k) => {
-      const shut = c?.h?.includes(k + 1) ? up(u, 0, .12) * (1 - up(u, .9, 1)) : 0, a = Math.max(beat, ahead * .8); if (a > .01) { g.globalAlpha = a * .75; g.fillStyle = named('--edge-clock'); g.fillRect(b.x, b.y, b.w, b.h); }
+      const shut = c?.h?.includes(k + 1) ? up(u, 0, .12) * (1 - up(u, .9, 1)) : 0; if (beat > .01) { g.globalAlpha = beat * .75; g.fillStyle = named('--edge-clock'); g.fillRect(b.x, b.y, b.w, b.h); }
       if (shut > .01) { g.globalAlpha = shut * .8; g.fillStyle = named('--edge-clock'); g.fillRect(b.x - (this.flat ? 2 : 0), b.y - (this.flat ? 0 : 2), b.w + (this.flat ? 4 : 0), b.h + (this.flat ? 0 : 4)); }
       if (beat && sweep < 1) this.put(this.spot!, this.flat ? b.x + b.w / 2 : b.x + b.w * sweep, this.flat ? b.y + b.h * sweep : b.y + b.h / 2, 1 - sweep * .5, this.flat ? 1 : .8);
     });
@@ -122,8 +122,8 @@ export class Scene {
   }
   /** On a pale ground light does not show: there the head of a streak is a drop of its colour with a white core. */
   private drop(at: P, colour: string, a: number) { const g = this.g, z = this.flat ? 1 : .74; g.globalAlpha = a; for (const [c, r] of [[colour, 6.8], [named('--spark'), 3]] as const) { g.fillStyle = c; g.beginPath(); g.arc(...at, r * z, 0, 7); g.fill(); } }
-  /** Through a stage in one cycle: in and out quickly, slowly past the middle. The speed at both ends is the same, so the stages join without a jerk. */
-  private flow(u: number) { const v = 2 * u - 1; return .5 + .5 * (.36 * v + .64 * v ** 3); }
+  /** Through a stage in one cycle: across the register exactly at the rising edge, in and out quickly, slowly past the middle. The speed at both ends is the same, so the stages join without a jerk. */
+  private flow(u: number) { const v = 2 * u - 1; return .5 + .5 * (.24 * v + .76 * v ** 3); }
   private dust(at: P, seed: number, d: number, w: number) { if (d <= 0 || d >= 1) return; const g = this.g; g.fillStyle = named(COLOURS[seed - 1]); for (let k = 0; k < 22; k++) { const r = (n: number) => { const x = Math.sin((k + 1) * 12.99 * n + seed * 78.2) * 43758.5; return x - Math.floor(x); }, z = this.flat ? 1 : .7; g.globalAlpha = (1 - d) * .9; g.beginPath(); g.arc(at[0] + (r(1) - .5) * w * (1 + d * .5), at[1] + (r(2) - .5) * 20 * z + (r(3) - .75) * 46 * d * z, (1 + r(4) * 1.6) * z * (1 - d * .5), 0, 7); g.fill(); } }
   private fill(run: Run, v: number) { const top = Math.max(...run.cycles.map((q) => q.a)); if (!top || v <= 0) return; const g = this.g, b = this.tube, w = (b.w - 4) * v / top; g.globalAlpha = 1; const l = g.createLinearGradient(0, b.y, 0, b.y + b.h); l.addColorStop(0, named('--acc-top')); l.addColorStop(.35, named('--acc')); l.addColorStop(1, named('--acc-foot')); g.fillStyle = l; g.beginPath(); g.roundRect(b.x + 2, b.y + 2, w, b.h - 4, 2); g.fill(); g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; this.put(this.spot!, b.x + 2 + w, b.y + b.h / 2, .5, this.flat ? 1 : .6); g.globalCompositeOperation = 'source-over'; }
 }
