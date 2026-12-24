@@ -15,10 +15,10 @@ export const SRGB = `vec3 srgb(vec3 c){ c = clamp(c, 0., 1.); return mix(1.055 *
 /** The studio of the light theme, the same for chip, cells and board. It stands still while the things in it turn, so it is given as the camera sees it: right, up, towards the camera. */
 const unit = (v: number[]) => { const l = Math.hypot(...v); return v.map((q) => q / l) as RGB; };
 export const RIG = {
-  /** A large soft key light, slightly warm, from the upper left. */
-  key: unit([-.52, .70, .46]), warm: [1, .957, .89] as RGB,
+  /** A large soft key light, all but white, from the upper left. */
+  key: unit([-.52, .70, .46]), warm: [1, .988, .965] as RGB,
   /** A weak cool fill from the right. */
-  fill: unit([.80, .28, .52]), cool: [.88, .945, 1] as RGB,
+  fill: unit([.80, .28, .52]), cool: [.90, .955, 1] as RGB,
 };
 /** A direction of the studio on the ground of something seen at this turn and tilt: x, y, up. */
 export const placed = ([r, u, t]: RGB, turn: number, tilt: number): RGB => { const ca = Math.cos(turn), sa = Math.sin(turn), ct = Math.cos(tilt), st = Math.sin(tilt); return [ca * r + ct * sa * u - st * sa * t, -sa * r + ct * ca * u - st * ca * t, st * u + ct * t]; };
@@ -26,17 +26,16 @@ export const placed = ([r, u, t]: RGB, turn: number, tilt: number): RGB => { con
 export const cast = (turn: number, tilt: number): [number, number] => { const [x, y, z] = placed(RIG.key, turn, tilt), k = -1 / Math.max(z, .55); return [x * k, y * k]; };
 
 /** The ground: lighter behind the model, deeper at the edges, where it meets the page (--page in page.css). */
-export const GROUND = { mid: hex('#f7f5f1'), edge: hex('#e6e2db') };
-/** The contact shadow, warm. How much light is missing right at the edge, and in the wide soft part. */
-export const SHADOW = { colour: hex('#2a2018'), near: .94, wide: .62 };
+export const GROUND = { mid: hex('#ffffff'), edge: hex('#f4f4f2') };
+/** The contact shadow, neutral. How much light is missing right at the edge, and in the wide soft part. */
+export const SHADOW = { colour: hex('#10141b'), near: .92, wide: .50 };
 
-/** The chip in the light theme: dark graphite, the soft reflection of the key light in it, its bright edge. In linear light. */
+/** The chip in the light theme: the deep blue-black silicon and the colours of the dark one, lit evenly as on a white table. `sheen` and `edge`: the soft box mirrored in its top, the bright line along its border. Side and underside in linear light, the rest as the screen has it, like the dark one. */
 export const CHIP = {
-  bed: vec(lin('#333232')), sheen: vec([.112, .107, .099]), edge: vec([.40, .385, .355]), side: vec(lin('#343335')), under: vec(lin('#77757a')), white: vec([1, .965, .91]),
+  bed: vec([.040, .054, .084]), sheen: vec([.150, .185, .245]), edge: vec([.50, .56, .64]), side: vec(lin('#1d2531')), brim: vec([.42, .47, .54]), under: vec(lin('#6d757f')), white: vec([1, .985, .95]),
 };
-/** Layer colours of the chip in the light theme. Metal 4 is copper and metal 5 pale gold, as in the cells. */
-export const chipColour = { nwell: '#b0697c', comp: '#b86cba', poly: '#3c9a30', contact: '#d9d7d2', m1: '#5585e6', via1: '#e4e6ee', m2: '#96c248', via2: '#ecefdc', m3: '#3dada8', via3: '#dcefec', m4: '#c67f52', via4: '#f3e2c4', m5: '#f0d79a', pad: '#d3d1cc' };
-export const chipLinear = Object.fromEntries(Object.entries(chipColour).map(([k, v]) => [k, lin(v)])) as Record<keyof typeof chipColour, RGB>;
+/** Layer colours of the chip in the light theme. Metal 4 is a golden orange and metal 5 a paler gold, as in the cells. */
+export const chipColour = { nwell: '#b0697c', comp: '#bd74bd', poly: '#2e9521', contact: '#d7dbe0', m1: '#5b8def', via1: '#dfe6f5', m2: '#9fd14a', via2: '#eef5d8', m3: '#3fb5b0', via3: '#d8f2f0', m4: '#f0a030', via4: '#f7e6c0', m5: '#f3e3a2', pad: '#ccd2d9' };
 
 /** The photo studio around the cells: softboxes, and the air between them from below and from above. `k` below 0 is a black flag: it takes that share of what is there away. x right, y away from the camera, z up. */
 export interface Studio { lamps: { at: RGB; w: number; h: number; c: RGB; k: number; fade?: number }[]; air: [RGB, RGB] }
@@ -51,7 +50,7 @@ export const NIGHT: Studio = { air: [[.012, .013, .017], [.03, .033, .04]], lamp
   { at: [-27, -21, -17], w: 32, h: 22, c: [1, .9, .78], k: .95, fade: .5 },      // low cards: they light the side walls
   { at: [28, -22, -20], w: 22, h: 18, c: [.7, .82, 1], k: .3, fade: .5 },
 ] };
-/** The studio of the light theme as the cells mirror it: the large warm key panel upper left, tall panels behind with a dark flag between them, a weak cool fill on the right. */
+/** The studio of the light theme as the cells mirror it: the large key panel upper left, tall panels behind with a dark flag between them, a weak fill on the right. */
 export const DAY: Studio = { air: [[.075, .072, .068], [.150, .146, .140]], lamps: [
   { at: [0, 36, 18], w: 80, h: 46, c: [1, 1, 1], k: -.62 },
   { at: [-19, 29, 24], w: 24, h: 36, c: RIG.warm, k: 6.4, fade: .5 },
@@ -60,26 +59,26 @@ export const DAY: Studio = { air: [[.075, .072, .068], [.150, .146, .140]], lamp
   { at: [-35, 4, 12], w: 14, h: 46, c: RIG.warm, k: 6.2 },
   { at: [35, -3, 10], w: 7, h: 34, c: RIG.cool, k: 2 },
   { at: [-12, -6, 38], w: 34, h: 18, c: RIG.warm, k: 2 },
-  { at: [-27, -21, -17], w: 30, h: 20, c: RIG.warm, k: 1.0, fade: .5 },
-  { at: [28, -22, -20], w: 22, h: 18, c: RIG.cool, k: .35, fade: .5 },
+  { at: [-27, -21, -17], w: 30, h: 20, c: RIG.warm, k: 2.3, fade: .4 },
+  { at: [28, -22, -20], w: 22, h: 18, c: RIG.cool, k: 1.15, fade: .4 },
 ] };
 /** Light on the cells that comes from everywhere, the strength of the lamp, how dark its shadows are, how dark it gets between two wires. */
-export const cellLight = both<[number, number, number, number]>([.035, 1.55, 1, 1], [.06, 1.45, .8, .85]);
+export const cellLight = both<[number, number, number, number]>([.035, 1.55, 1, 1], [.14, 1.85, .62, .55]);
 /** The fine frame around a layer, and how strong it is when nothing points at it. */
-export const cellFrame = both<[number, number, number, number]>([.8, .86, .93, .13], [.24, .21, .17, .22]);
+export const cellFrame = both<[number, number, number, number]>([.8, .86, .93, .13], [.17, .19, .23, .22]);
 /** Around a picked layer, in its colour: how much, and how bright that colour is. A light in the dark, a deep tint on a pale ground. */
 export const cellGlow = both<[number, number]>([.34, 1], [.62, .42]);
 /** The colour of each layer's metal in the cells. In the light theme metal 4 is copper and metal 5 pale gold, polished a little brighter than the rest. */
-export const metals = both<number[]>(...([['#b56bbd', '#45a837', '#7ba2f0', '#aed764', '#5cc9c4', '#dca45a', '#f3df98'], ['#ad64b3', '#3f9a33', '#6a92e2', '#9cc552', '#4ab5b0', '#c47850', '#fbdd98']].map((l, day) => l.flatMap((c, i) => day ? lin(c).map((v) => v * (i === 6 ? 1.38 : 1)) : hex(c).map((v) => v ** 2.2)))) as [number[], number[]]);
+export const metals = both<number[]>(...([['#b56bbd', '#45a837', '#7ba2f0', '#aed764', '#5cc9c4', '#dca45a', '#f3df98'], ['#b765be', '#3fa531', '#6c9af5', '#a4d855', '#46c2bc', '#ee9a2b', '#ffe9a0']].map((l, day) => l.flatMap((c, i) => day ? lin(c).map((v) => v * (i === 6 ? 1.75 : i === 5 ? 1.15 : 1)) : hex(c).map((v) => v ** 2.2)))) as [number[], number[]]);
 
 /** The board. Exposure, contrast, saturation, fitted to its render (tools/pcb/fit.mjs). */
-export const boardTone = both<number[]>([1.25, 1, .91, 0], [1.62, 1, .95, 0]);
+export const boardTone = both<number[]>([1.25, 1, .91, 0], [1.72, 1, .93, 0]);
 /** Roughness and shine of the solder mask, how much of the room it mirrors, and light mirrored from everywhere. */
-export const boardFit = both<number[]>([.34, .04, .6, 0], [.3, .05, 1.5, .035]);
+export const boardFit = both<number[]>([.34, .04, .6, 0], [.36, .03, .3, .004]);
 /** The key light as it is baked into the board, tinted like the other scenes, and light from everywhere. */
 export const boardKey = both<RGB>([1, 1, 1], RIG.warm);
-export const boardFill = both<RGB>([0, 0, 0], [.40, .415, .43]);
+export const boardFill = both<RGB>([0, 0, 0], [.40, .405, .41]);
 /** How much of its colour the bare board loses, and how much green and red parts lose. */
-export const boardMute = both<[number, number]>([0, 0], [.40, .40]);
+export const boardMute = both<[number, number]>([0, 0], [.0, .12]);
 /** What the parts that were not asked about fade towards, and whether they do. */
-export const boardPale = both<[number, number, number, number]>([0, 0, 0, 0], [...hex('#ece8e1'), 1] as [number, number, number, number]);
+export const boardPale = both<[number, number, number, number]>([0, 0, 0, 0], [...hex('#f2f3f3'), 1] as [number, number, number, number]);

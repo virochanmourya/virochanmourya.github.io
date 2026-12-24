@@ -75,8 +75,8 @@ ${base ? `  if (N.z < .5) {
   vec3 c = seen * F * uMat.w * nook * mix(1., roof, .55) + uF0 * (nl * uMat.y + lobe * nl) * lit * ${day ? v3(RIG.warm) : 'vec3(1., .95, .86)'} * uAir.y * nook * roof + uF0 * uAir.x * roof * nook;
   c += uF0 * uBack * max(-N.z, 0.) * (.5 + .5 * max(dot(N, L), 0.));            // undersides get a soft light of their own
   c = c * (1. + .55 * uLitUp) + uF0 * .16 * uLitUp * nook;
-  ${day ? 'c *= 1. - .32 * side;            // walls stay darker than tops\n  ' : ''}float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
-  c = mix(c, vec3(dot(c, vec3(.33))), clamp((m - 1.6) * .22, 0., .55));       // the brightest glints lose their colour, as on a photograph
+  ${day ? 'c *= 1. + .10 * side;            // walls stay darker than tops\n  ' : ''}float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
+  c = mix(c, vec3(dot(c, vec3(.33))), clamp((m - 1.6) * .22, 0., ${day ? '.16' : '.55'}));       // the brightest glints lose their colour, as on a photograph
   c = ${day ? 'srgb(c)' : 'pow(max(c, 0.), vec3(1. / 2.2))'} + (hash(gl_FragCoord.xy) - .5) / 255.;
   o = vec4(c * uFade, uFade);
 }`;

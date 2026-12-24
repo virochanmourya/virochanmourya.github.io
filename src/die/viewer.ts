@@ -3,7 +3,7 @@ import { apply, camera, clamp, mix, onPlane, smooth, view, type Camera, type Vie
 import { Shadow } from '../shadow';
 import { theme } from '../theme';
 import { Ground } from '../ground';
-import { RIG, cast, chipLinear, placed } from '../theme/scene';
+import { RIG, cast, chipColour, placed } from '../theme/scene';
 import { CUTS, GRID, LAYERS, PARTS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
 
 /** Colours follow docs/assets/src/render_chip.py. Pads are pale aluminium: orange is kept for faults. */
@@ -379,7 +379,7 @@ export class DieViewer {
     // straps and wires fill the frame differently at each zoom, so opacity follows the zoom
     const k = clamp(Math.log2(tone / 1.2) / 3.2), pick = round ? 0 : Math.max(...this.lit), first = this.lit.findIndex((q) => q > .001);
     LAYERS.forEach((l, i) => {
-      onPlane(v.m, this.z(i, cam), invs, i * 9); const q = round ? 0 : this.lit[i], g = 1 + .55 * q - .3 * pick * (1 - q); col.set((day ? chipLinear[l] : lin(COLORS[l])).map((x) => x * g), i * 3);
+      onPlane(v.m, this.z(i, cam), invs, i * 9); const q = round ? 0 : this.lit[i], g = 1 + .55 * q - .3 * pick * (1 - q); col.set(lin((day ? chipColour : COLORS)[l]).map((x) => x * g), i * 3);
       const cut = CUTS.has(l) ? clamp((pxPerUm / this.k - CUTS_FROM) / 6) : 1;
       al[i] = shown(l) * (l === 'nwell' ? .3 : ALPHA_FAR[l] + (ALPHA_NEAR[l] - ALPHA_FAR[l]) * k) * cut;
       if (pick) al[i] = q > .001 ? mix(al[i], Math.max(al[i], .85), q) : i > first ? al[i] * (1 - .5 * pick) : al[i];

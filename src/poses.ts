@@ -19,7 +19,7 @@ export const STILLS = {
 const CLEAR = { wide: { ...STILLS.wide, cam: { x: 401, y: 989, scale: .70, tilt: .86, turn: -.62 } }, tall: { ...STILLS.tall, cam: { x: 123, y: 1162, scale: .33, tilt: .8, turn: -.62 } } };
 export function opening(s: Size): Camera {
   if (theme.light) { // the letters take a larger share of a narrow window
-    const tall = upright(s), f = tall ? CLEAR.tall : CLEAR.wide, k = Math.max(s.w / f.W, s.h / f.H), more = tall ? 0 : clamp((1920 - s.w) / 554, 0, 1.6);
+    const tall = upright(s), f = tall ? CLEAR.tall : CLEAR.wide, k = Math.max(s.w / f.W, s.h / f.H), more = tall ? 0 : short(s) ? 2.5 : clamp((1920 - s.w) / 554, 0, 1.6);   // the first picture is moved the same way, in index.html
     return camera({ ...f.cam, scale: f.cam.scale * k * (1 - .06 * more), tone: 1 / k, vh: f.H * k, ox: (s.w - f.W * k) * (f.px - .5) + 175 * k * more, oy: (s.h - f.H * k) * (f.py - .5) + 10 * k * more });
   }
   const f = upright(s) ? STILLS.tall : STILLS.wide, k = Math.max(s.w / f.W, s.h / f.H);

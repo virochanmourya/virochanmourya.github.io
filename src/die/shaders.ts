@@ -99,7 +99,7 @@ void main(){
   o = vec4((col * uLit + (sHash(gl_FragCoord.xy) - .5) / 255.) * cov, cov) * uSolid;
 }`;
 
-/** The same body in the studio of the light theme: graphite, the key light on the side it reaches, the fill on the other, bright edges. In linear light. */
+/** The same body in the studio of the light theme: blue-black, the key light on the side it reaches, the fill on the other, bright edges. In linear light. */
 const SLAB_LIGHT = `#version 300 es
 precision highp float; in vec2 vP; in vec3 vW; uniform vec2 uLen; uniform vec3 uN, uEye, uRight, uUp, uTo, uKeyAt, uFillAt; uniform float uLit, uSize, uStack, uSolid; out vec4 o;
 ${SILICON_GLSL}
@@ -136,7 +136,7 @@ const NEAR_AT = (i: number) => `N${i >> 2}.${'rgba'[i & 3]}`;
  */
 /** A colour as it looks outside the core: nearly grey, a little cold. */
 export const DULL = (c: ArrayLike<number>) => { const g = c[0] * .3 + c[1] * .55 + c[2] * .15; return [.86, .97, 1.12].map((k, i) => g * k * .78 + c[i] * .22); };
-export const DULL_DAY = (c: ArrayLike<number>) => { const g = c[0] * .3 + c[1] * .55 + c[2] * .15; return [1.02, 1, .97].map((k, i) => g * k * .82 + c[i] * .18); };
+export const DULL_DAY = (c: ArrayLike<number>) => { const g = c[0] * .3 + c[1] * .55 + c[2] * .15; return [.74, .95, 1.28].map((k, i) => g * k * .50 + c[i] * .14); };
 /** Brightness of each layer's metal, for a zoom and a gap. */
 export const BODY = (local: number, part: number) => Float32Array.from({ length: 14 }, (_, i) => { const y = i / 13, a = +(.34 + .46 * y).toFixed(3) * (1 + (+(.9 + .5 * y).toFixed(3) - 1) * local); return a + (1.15 - a) * part; });
 /** Outside the core: low layers, high layers, brightness. Then how far a flare stands out. */
@@ -181,7 +181,7 @@ uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, 
 uniform vec3 uColor[14], uDull[14]; uniform float uAlpha[14], uBody[14]; uniform vec4 uSoft;      // uBody, uSoft: what depends on the zoom and on the gap, worked out once and not for every pixel
 uniform vec3 uLight, uEye;
 uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound, uFade;${lens ? '\nuniform float uStep[14];     // across the lens each layer begins at its own place: a cutaway in steps, lowest layer on the left' : ''}
-out vec4 o;${day ? '\nuniform vec4 uKey; uniform vec2 uSide;\n' + SRGB : ''}
+out vec4 o;${day ? '\nuniform vec4 uKey; uniform vec2 uSide;' : ''}
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float inside(vec2 u){ vec2 a = step(0., u) * step(u, vec2(1.)); return a.x * a.y; }
 vec2 dir; float fall, flareH, flareV, flareG, gloss, inCore, ringLow, ringHigh, dim, lamp;
@@ -192,9 +192,9 @@ void light(vec2 q, vec2 ndc){
   vec3 H = normalize(Lv + normalize(uEye - P)); vec2 h = H.xy / H.z; h *= h;
   dir = normalize(Lv.xy + 1e-5); fall = 1. / (.55 + d2 * .42); fall *= pow((.55 + uLight.z * uLight.z * .42) * fall, uSpot);
   vec3 f = exp(-vec3(h.x * 30. + h.y * 2.2, h.y * 30. + h.x * 2.2, (h.x + h.y) * 11.));
-  gloss = f.z; f *= 1.25 * uSoft.w * fall; flareH = f.x; flareV = f.y; flareG = f.z; lamp = ${day ? '.16 + .80 * fall' : '.3 + .95 * fall'};
+  gloss = f.z; f *= 1.25 * uSoft.w * fall; flareH = f.x; flareV = f.y; flareG = f.z; lamp = ${day ? '.50 + .66 * fall' : '.3 + .95 * fall'};
   // the pad ring is solid metal on every layer: from afar it is kept thinner and darker than the core
-  inCore = max(1. - uQuiet, smoothstep(-.006, .006, min(min(q.x - uCore.x, uCore.z - q.x), min(q.y - uCore.y, uCore.w - q.y)))); vec3 g = mix(uSoft.xyz${day ? ' * vec3(1., 1., .42)' : ''}, vec3(1.), inCore); ringLow = g.x; ringHigh = g.y; dim = g.z;
+  inCore = max(1. - uQuiet, smoothstep(-.006, .006, min(min(q.x - uCore.x, uCore.z - q.x), min(q.y - uCore.y, uCore.w - q.y)))); vec3 g = mix(uSoft.xyz, vec3(1.), inCore); ringLow = g.x; ringHigh = g.y; dim = g.z;
 }
 void main(){
   vec2 at = gl_FragCoord.xy - uAt, s = at / uRes, ndc = s * 2. - 1.;
@@ -204,7 +204,7 @@ void main(){
   vec3 rgb = vec3(0.);
   float cut = 1., thru = 1., pale = 0., plain = 0.;
   ${apart ? '' : `vec2 rim = min(q0, 1. - q0) / max(fwidth(q0), 1e-9); cut = clamp(min(rim.x, rim.y) + .5, 0., 1.); if (min(rim.x, rim.y) < -6.) { o = vec4(0.); return; }      // well beside the die there is nothing
-  light(q0, ndc); rgb = ${day ? `${CHIP.bed} * (.75 + .4 * fall) * (1. - uLocal) * (1. - .75 * inCore)` : 'vec3(.052, .058, .068) * (.35 + .9 * fall + .5 * gloss) * uBed * (1. - inCore)'};          // oxide over silicon, where no metal lies`}
+  light(q0, ndc); rgb = ${day ? `${CHIP.bed} * (.6 + .7 * fall + .4 * gloss) * uBed * (1. - inCore)` : 'vec3(.052, .058, .068) * (.35 + .9 * fall + .5 * gloss) * uBed * (1. - inCore)'};          // oxide over silicon, where no metal lies`}
   ${far ? 'vec2 off = dir * uPxUnits / uSize, qa = q0 + off * uLift, qb = q0 + off * uCast;' : ''}
   ${near ? 'vec2 sa = s + dir * uLift / uRes, sb = s + dir * uCast / uRes; float lod = log2(max(uCast * .55, 1.));' : ''}
   ${order.map((i) => reads(i) + layer(i)).join('\n  ')}
@@ -213,13 +213,13 @@ void main(){
     vec2 d = max(uFocus.xy - q0, q0 - uFocus.zw), h = max(uHole.xy - q0, q0 - uHole.zw); float e = max(d.x, d.y); if (uHole.z > 0.) e = max(e, -max(h.x, h.y));
     rgb *= mix(1.12, .3, smoothstep(-.0015, .0015, e)) * uFocusOn + 1. - uFocusOn;
   }
-  ${apart ? '' : `float brim = min(min(q0.x, 1. - q0.x), min(q0.y, 1. - q0.y)) * uSize / 200.; ${day ? '' : 'rgb *= 1. - .5 * uBed * smoothstep(24., 21., brim);'}    // the seal ring is real, but should not frame the chip`}
+  ${apart ? '' : `float brim = min(min(q0.x, 1. - q0.x), min(q0.y, 1. - q0.y)) * uSize / 200.; rgb *= 1. - .5 * uBed * smoothstep(24., 21., brim);    // the seal ring is real, but should not frame the chip`}
   ${day ? (apart || lens ? '' : `{ // the key light is a large soft panel: the smooth top mirrors it, brightest at the far left. And a thin bright line along the edge
-    vec2 P = q0 * 2. - 1.; vec3 V = normalize(uEye - vec3(P, 0.)); vec2 q = P + V.xy / V.z * -1.5, r = vec2(dot(q, vec2(uKey.x, -uKey.y)), dot(q, uKey.yx)) - uSide; float panel = smoothstep(1.7, .1, length(r * vec2(.8, 1.)));
-    rgb += ${CHIP.sheen} * panel * (1. - uLocal) * (1. - .72 * inCore); rgb += ${CHIP.edge} * (1. - smoothstep(.6, 2., min(rim.x, rim.y))) * (.45 + .55 * panel); }`) : ''}
+    vec2 P = q0 * 2. - 1.; vec3 V = normalize(uEye - vec3(P, 0.)); vec2 q = P + V.xy / V.z * -1.5, r = vec2(dot(q, vec2(uKey.x, -uKey.y)), dot(q, uKey.yx)) - uSide; float panel = smoothstep(1.7, .1, length(r * vec2(.8, 1.))), pane = smoothstep(.03, -.03, abs(dot(P, vec2(uKey.x, -uKey.y)) * .92 - dot(P, uKey.yx) * .38 + .98) - .20) + .55 * smoothstep(.02, -.02, abs(dot(P, vec2(uKey.x, -uKey.y)) * .92 - dot(P, uKey.yx) * .38 + .64) - .045);
+    rgb += ${CHIP.sheen} * (.16 * panel + .34 * pane) * (1. - uLocal) * (1. - .8 * inCore); rgb += ${CHIP.edge} * (1. - smoothstep(.6, 2., min(rim.x, rim.y))) * (.45 + .55 * panel); }`) : ''}
   rgb *= uGlow${day ? '' : ' * cut'};
   ${day && apart ? 'rgb /= max(1. - thru, 1e-3);' : ''}float m = max(rgb.r, max(rgb.g, rgb.b)); rgb *= m > .75 ? (.75 + (1. - exp(-(m - .75) * 2.2)) * .25) / m : 1.;   // roll off highlights, keep the hue
-  ${day ? 'rgb = srgb(rgb) ' + (apart ? '* (1. - thru)' : lens ? '' : '* cut') + ';' : ''}
+  ${day && !lens ? `rgb *= ${apart ? '1. - thru' : 'cut'};` : ''}
   rgb += (hash(gl_FragCoord.xy) - .5) / 255.;
   ${lens ? `{ float rim = clamp(1.6 - abs(away + 1.6), 0., 1.), up = .55 + .45 * normalize(at - uRes * .5 + 1e-4).y;
     rgb *= mix(.35, 1., smoothstep(0., 16., -away)); rgb = mix(rgb, vec3(.82, .84, .87) * up, rim);
