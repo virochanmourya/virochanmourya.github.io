@@ -72,6 +72,6 @@ void main(){
   vec3 out_ = max(abs(vP - vec3(65., 10., 50.)) - vec3(65., 60., 50.), 0.); a *= 1. - smoothstep(uReach.x, uReach.y, length(out_));      // the leads end in the dark
   c = agx(c * uTone.x); float g_ = dot(c, vec3(.3, .6, .1)); c = clamp(g_ + (c - g_) * uTone.z, 0., 1.);
   // the part that was asked about stands out a little
-  if (uPickA.w > 0.) { vec3 d = step(uPickA.xyz, vP) * step(vP, uPickB.xyz); float in_ = d.x * d.y * d.z; c = mix(c * mix(1., .68, uPickA.w), c * mix(1., 1.10, uPickA.w), in_); }
+  if (uPickA.w > 0.) { vec3 d = step(uPickA.xyz, vP) * step(vP, uPickB.xyz); float in_ = d.x * d.y * d.z; c = mix(c * mix(1., .85, uPickA.w), c * mix(1., 1.10, uPickA.w), in_); }
   o = vec4((c + (hash(gl_FragCoord.xy) - .5) / 255.) * a, a);
 }`;

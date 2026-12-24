@@ -48,12 +48,12 @@ export class BoardView {
     return [a - b, -up];
   }
 
-  /** Steps back as far as it takes to keep the whole board in the picture. Seen as in the render, it does not. */
-  fit_(aspect: number) {
-    const k = Math.min(1, Math.hypot(this.turn, this.tilt) / .7), s = k * k * (3 - 2 * k), keep = this.shift; if (!s) { this.away = 0; return; } this.shift = [0, 0]; const ok = (a: number, X = .46, Y = .455) => { this.away = a; this.look(aspect, 1); for (const x of [0, 130]) for (const z of [0, 100]) for (const y of [-2, 18]) { const p = this.project([x, y, z]); if (Math.abs(p.x - .5) > X || Math.abs(p.y - .5) > Y) return false; } return true; };
+  /** How far to step back at an angle to keep the whole board in the picture. Seen as in the render, it does not. */
+  reach(aspect: number, turn = this.turn, tilt = this.tilt) {
+    const k = Math.min(1, Math.hypot(turn, tilt) / .7), s = k * k * (3 - 2 * k), was = [this.turn, this.tilt, this.away], keep = this.shift; if (!s) return 0; this.turn = turn; this.tilt = tilt; this.shift = [0, 0]; const ok = (a: number, X = .46, Y = .455) => { this.away = a; this.look(aspect, 1); for (const x of [0, 130]) for (const z of [0, 100]) for (const y of [-2, 18]) { const p = this.project([x, y, z]); if (Math.abs(p.x - .5) > X || Math.abs(p.y - .5) > Y) return false; } return true; };
     const far = (X: number, Y: number) => { let lo = 0, hi = 1.4; if (ok(0, X, Y)) return 0; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (ok(m, X, Y)) hi = m; else lo = m; } return hi; };
     // a small turn steps back only a little, but no corner may ever touch the edge
-    this.away = Math.max(far(.46, .455) * s, far(.49, .478)); this.shift = keep;
+    const away = Math.max(far(.46, .455) * s, far(.49, .478)); [this.turn, this.tilt, this.away] = was; this.shift = keep; return away;
   }
 
   draw() {
