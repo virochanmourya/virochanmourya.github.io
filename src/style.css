@@ -72,7 +72,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .is-live .stage canvas{opacity:1;transition:opacity .5s linear}.is-live .first{visibility:hidden;transition:visibility 0s .5s}
 /* the picture is taken for 1920 x 1080, with 64 more below: in a narrower window the camera stands a little differently and that part shows, see index.html */
 @supports(width:1cqw){@media(min-aspect-ratio:4/5){.first{container-type:size}.first img{--w:max(100cqw,177.7778cqh);inset:auto;width:var(--w);max-width:none;height:auto;aspect-ratio:1920/1144;left:calc((100cqw - var(--w))*.62);top:calc((100cqh - var(--w)*.5625)/2);transform-origin:50% 47.2028%}}}
-.first img{transform:var(--still,none)}@media(scripting:none){.theme,img:not([src]){display:none}}
+.first img{transform:var(--still,none)}@media(scripting:none){.theme,img:not([src]){display:none!important}}
+/* without JavaScript, about where the script in index.html would have put it: clear of the links */
+@media(scripting:none) and (min-aspect-ratio:4/5) and (max-width:1700px){.first img{transform:translateX(6vw) scale(.96)}}
+@media(scripting:none) and (min-aspect-ratio:4/5) and (max-width:1440px){.first img{transform:translateX(9.2vw) scale(.94)}}
+@media(scripting:none) and (min-aspect-ratio:4/5) and (max-width:1100px),(scripting:none) and (min-aspect-ratio:4/5) and (max-height:560px){.first img{transform:translateX(15vw) scale(.9)}}
 .away .stage canvas{opacity:0;transition:none}.away:not(.at-open) .first{display:none}.away.at-open .first{visibility:visible;transition:none}
 .fading .stage canvas{opacity:0;transition:opacity .16s}
 .at-die .stage canvas,.at-cells .stage canvas,.exploring .stage canvas{cursor:grab}.dragging .stage canvas{cursor:grabbing!important}

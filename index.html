@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" class="flat">
+<html lang="en" class="flat light flow">
 <head>
 <meta charset="utf-8">
-<meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark">
-<script>/* the theme, before anything is painted: the one that was chosen, or else the device's */{const h=document.documentElement,m=n=>document.querySelector(`meta[name=${n}]`);h.classList.remove('flat');let t=null;try{t=localStorage.getItem('theme')}catch{}if(t==='light'||t!=='dark'&&matchMedia('(prefers-color-scheme:light)').matches){h.classList.add('light');m('theme-color').content='#f4f4f2';m('color-scheme').content='light'}h.classList.toggle('flow',h.classList.contains('light')||matchMedia('(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10),(max-height:560px) and (pointer:coarse)').matches)
+<meta name="theme-color" content="#f4f4f2">
+<meta name="color-scheme" content="light">
+<script>/* the theme, before anything is painted: light, unless dark was chosen with the button. ?theme=dark or ?theme=light is for testing: it counts for this visit and is not remembered */{const h=document.documentElement,m=n=>document.querySelector(`meta[name=${n}]`);h.classList.remove('flat');let t=null;try{t=localStorage.getItem('theme')}catch{}t=/[?&]theme=(dark|light)\b/.exec(location.search)?.[1]??t;if(t==='dark'){h.classList.remove('light');m('theme-color').content='#000000';m('color-scheme').content='dark'}h.classList.toggle('flow',h.classList.contains('light')||matchMedia('(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10),(max-height:560px) and (pointer:coarse)').matches)
 /* every picture exists twice, /img/x for dark and /img/light/x for light. Only the ones in use are asked for: the elements carry data-src. */
 const at=v=>h.classList.contains('light')?v.replace(/\/img\//g,'/img/light/'):v;
 window.pictures=()=>{for(const e of document.querySelectorAll('[data-src],[data-srcset]')){if(e.closest('.first')&&h.matches('.is-live:not(.away)'))continue;for(const a of['srcset','src'])if(e.dataset[a]&&e.getAttribute(a)!==at(e.dataset[a]))e.setAttribute(a,at(e.dataset[a]))}};
@@ -17,9 +17,9 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
 <meta property="og:title" content="Virochana N Mourya, physical design">
 <meta property="og:description" content="Look under the metal of a chip taken from RTL to a signed-off GDSII.">
 <meta property="og:url" content="https://virochanmourya.github.io/">
-<meta property="og:image" content="https://virochanmourya.github.io/img/share.jpg">
+<meta property="og:image" content="https://virochanmourya.github.io/img/share-light.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The layout of my chip seen at an angle, with my name beside it">
+<meta property="og:image:alt" content="My chip seen at an angle on a light background, with my name beside it">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/src/style.css">
@@ -54,7 +54,7 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
           <h2 id="die-h">The whole chip</h2>
           <p>Every shape is from the signed-off GDSII file: 13.7 million of them. <span class="live">Drag to turn it. Pick a part to fly in.</span></p>
         </div>
-        <figure class="still"><img data-src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."><noscript><img src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."></noscript></figure>
+        <figure class="still"><img data-src="/img/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."><noscript><img src="/img/light/die-still.webp" width="1200" height="1200" loading="lazy" alt="The chip from above. A square core of dense routing with gold power straps, a ring of pad cells around it, and aluminium bond pads at the edge."></noscript></figure>
         <div class="numbers" id="numbers">
           <button type="button" class="shut live" aria-label="Close the sign-off results"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
           <table>
@@ -82,7 +82,7 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
           <p class="small">Layer heights are schematic, and the insulator between them is left out.</p>
         </div>
         <p class="now live" aria-hidden="true"><b></b><span></span></p>
-        <figure class="still"><img data-src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."><noscript><img src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."></noscript></figure>
+        <figure class="still"><img data-src="/img/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."><noscript><img src="/img/light/cells-still.webp" width="1200" height="1200" loading="lazy" alt="Seven layers of the chip pulled apart: diffusion at the bottom, poly gates, then five metal layers joined by small vertical plugs."></noscript></figure>
       </div>
     </section>
   </div>
@@ -93,7 +93,7 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
       <source media="(max-aspect-ratio: 4/5)" data-srcset="/img/open-tall.webp" type="image/webp">
       <source data-srcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" sizes="100vw" type="image/avif">
       <img data-src="/img/open-wide.webp" alt="The layout of my chip seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high">
-      <noscript><img src="/img/open-wide.webp" alt="The layout of my chip seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high"></noscript>
+      <noscript><picture><source media="(max-aspect-ratio: 4/5)" srcset="/img/light/open-tall.webp"><img src="/img/light/open-wide.webp" alt="The layout of my chip seen at an angle: a square of dense routing framed by gold power rings" fetchpriority="high"></picture></noscript>
     </picture>
     <script>/* where the live chip will stand (poses.ts) */{const e=document.currentScript.parentElement,w=e.clientWidth,v=e.clientHeight,k=Math.max(w/1920,v/1080),m=w/v<.8?0:v<=560?2.5:Math.min(1.6,Math.max(0,(1920-w)/554)),s=document.documentElement.style;if(m){s.setProperty('--still',`translate(${175*k*m}px,${10*k*m}px) scale(${1-.06*m})`)}pictures()}</script>
     <canvas id="view" tabindex="0" role="application" aria-label="Live view of the chip"></canvas>
@@ -160,7 +160,7 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
         <p class="small">Began as a final-year group project. The RTL, FPGA bring-up, physical design, PCB and documentation are my work. Thanks to Vineeth H M for his help with the hardware.</p>
       </div>
       <figure class="photo board">
-        <div class="bench"><img data-src="/img/pcb-800.webp" data-srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on black: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right."><noscript><img src="/img/pcb-800.webp" srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on black: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right."></noscript><button type="button" class="back">Reset</button><button type="button" class="turns" aria-pressed="false">Rotate</button></div>
+        <div class="bench"><img data-src="/img/pcb-800.webp" data-srcset="/img/pcb-800.webp 800w, /img/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on black: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right."><noscript><img src="/img/light/pcb-800.webp" srcset="/img/light/pcb-800.webp 800w, /img/light/pcb-1600.webp 1600w" sizes="(max-width:899px) 100vw, 52vw" width="1600" height="900" loading="lazy" decoding="async" alt="3D render of my circuit board on black: green screw terminals and a white relay at the front left, measuring parts in the middle, a small controller board and a LoRa radio module with a coiled antenna at the back right."></noscript><button type="button" class="back">Reset</button><button type="button" class="turns" aria-pressed="false">Rotate</button></div>
         <div class="parts" role="group" aria-label="Main parts of the board"></div><p class="says" role="status"></p>
         <figcaption>My metering PCB in 3D, from the design files. Tested at 12&nbsp;V AC on the bench. <a href="https://github.com/virochanmourya/grid-fault-isolator-asic/blob/main/docs/assets/pcb_photos.webp" target="_blank" rel="noopener">See the real board</a></figcaption>
       </figure>
@@ -229,7 +229,7 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
         <source media="(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10)" data-srcset="/img/end-tall.webp" type="image/webp">
         <source data-srcset="/img/end-wide.avif 1770w, /img/end-wide-2x.avif 2360w" sizes="52vw" type="image/avif">
         <img data-src="/img/end-wide.webp" alt="" width="1770" height="936" loading="lazy" decoding="async">
-      </picture><i class="gleam" aria-hidden="true"></i>
+      </picture><noscript><picture><source media="(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10)" srcset="/img/light/end-tall.webp"><img src="/img/light/end-wide.webp" alt="" width="1770" height="936"></picture></noscript><i class="gleam" aria-hidden="true"></i>
     </div></div>
     <div class="talk">
       <h2 id="contact-h">Open to physical design internships in Bangalore</h2>

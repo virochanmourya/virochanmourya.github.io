@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark">
-<script>{let t=null;try{t=localStorage.getItem('theme')}catch{}if(t==='light'||t!=='dark'&&matchMedia('(prefers-color-scheme:light)').matches){document.documentElement.className='light';document.querySelector('[name=theme-color]').content='#f4f4f2';document.querySelector('[name=color-scheme]').content='light'}}</script>
+<meta name="theme-color" content="#f4f4f2">
+<meta name="color-scheme" content="light">
+<script>{let t=null;try{t=localStorage.getItem('theme')}catch{}t=/[?&]theme=(dark|light)\b/.exec(location.search)?.[1]??t;if(t==='dark'){document.documentElement.className='';document.querySelector('[name=theme-color]').content='#000000';document.querySelector('[name=color-scheme]').content='dark'}}</script>
 <title>Page not found, Virochana N Mourya</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
