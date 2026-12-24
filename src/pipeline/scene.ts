@@ -50,13 +50,13 @@ export class Scene {
   fresh() { this.pills.clear(); }
   private sprite(w: number, h: number, f: (g: CanvasRenderingContext2D) => void) { const c = document.createElement('canvas'); c.width = Math.ceil(w * this.k); c.height = Math.ceil(h * this.k); const g = c.getContext('2d')!; g.scale(this.k, this.k); f(g); return c; }
   private put(s: HTMLCanvasElement, x: number, y: number, a: number, k = 1) { if (a <= .003) return; const g = this.g, w = s.width / this.k * k, h = s.height / this.k * k; g.globalAlpha = Math.min(1, a); g.drawImage(s, x - w / 2, y - h / 2, w, h); }
-  /** A glowing capsule with the name of an instruction, or an empty one for a bubble. */
+  /** A glowing capsule with the name of an instruction, or an empty one for a bubble. In the upright picture a long name is set closer, to stay inside its stage. */
   private pill(name: string, colour: string) {
-    const id = name + colour; let s = this.pills.get(id); if (s) return s; const fs = this.flat ? 15 : 11.5, h = this.flat ? 28 : 21, font = `650 ${fs}px "Public Sans Variable",sans-serif`; this.g.font = font; const w = name ? Math.max(this.flat ? 58 : 42, this.g.measureText(name).width / 1 + (this.flat ? 26 : 17)) : this.flat ? 50 : 36, p = 22;
+    const id = name + colour; let s = this.pills.get(id); if (s) return s; const long = !this.flat && name.length > 9, fs = this.flat ? 15 : long ? 11 : 11.5, h = this.flat ? 28 : 21, font = `650 ${fs}px "Public Sans Variable",sans-serif`, near = long ? '-.35px' : '0px'; this.g.font = font; this.g.letterSpacing = near; const w = name ? Math.max(this.flat ? 58 : 42, this.g.measureText(name).width / 1 + (this.flat ? 26 : long ? 7 : 17)) : this.flat ? 50 : 36, p = 22;
     s = this.sprite(w + 2 * p, h + 2 * p, (g) => {
       g.beginPath(); g.roundRect(p, p, w, h, h / 2);
       if (!name) { g.setLineDash([5, 4]); g.strokeStyle = '#aab0b5'; g.lineWidth = 1.5; g.fillStyle = '#0b0d0fd0'; g.fill(); g.stroke(); return; }
-      g.shadowColor = colour; g.shadowBlur = 16 * this.k; g.fillStyle = colour; g.fill(); g.shadowBlur = 0; const l = g.createLinearGradient(0, p, 0, p + h); l.addColorStop(0, '#ffffff70'); l.addColorStop(.5, '#ffffff10'); l.addColorStop(1, '#00000026'); g.fillStyle = l; g.fill(); g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#050607'; g.fillText(name, p + w / 2, p + h / 2 + .6);
+      g.shadowColor = colour; g.shadowBlur = 16 * this.k; g.fillStyle = colour; g.fill(); g.shadowBlur = 0; const l = g.createLinearGradient(0, p, 0, p + h); l.addColorStop(0, '#ffffff70'); l.addColorStop(.5, '#ffffff10'); l.addColorStop(1, '#00000026'); g.fillStyle = l; g.fill(); g.font = font; g.letterSpacing = near; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#050607'; g.fillText(name, p + w / 2, p + h / 2 + .6);
     }); this.pills.set(id, s); return s;
   }
 
@@ -107,7 +107,7 @@ export class Scene {
       if (k === 4) { a = 1 - (c.w.wb ? .5 * up(u, .44, .6) : 0) - up(u, .84, 1); size = 1 - .12 * up(u, .44, .62); }
       if (c.x?.includes(q)) { const d = up(u, .52, .96); a = (1 - d) ** 1.4; this.dust(at, q, d, p.width / this.k - 44); }
       this.put(p, ...at, a, size);
-      if (stays) { const w = p.width / this.k - 44, h = p.height / this.k - 44; g.globalAlpha = up(u, .3, .5) * (after?.h?.includes(k) ? 1 : 1 - up(u, .85, 1)); if (stayed) g.globalAlpha = 1; g.strokeStyle = '#fff'; g.lineWidth = this.flat ? 2 : 1.5; g.beginPath(); g.roundRect(at[0] - w / 2 - 4, at[1] - h / 2 - 4, w + 8, h + 8, h / 2 + 4); g.stroke(); }
+      if (stays) { const w = p.width / this.k - 44, h = p.height / this.k - 44; g.globalAlpha = up(u, .3, .5) * (after?.h?.includes(k) ? 1 : 1 - up(u, .85, 1)); if (stayed) g.globalAlpha = 1; g.strokeStyle = '#fff'; g.lineWidth = this.flat ? 2 : 1.5; const o = !this.flat && w > 68 ? 2.5 : 4; g.beginPath(); g.roundRect(at[0] - w / 2 - o, at[1] - h / 2 - o, w + 2 * o, h + 2 * o, h / 2 + o); g.stroke(); }
     });
     // ---- the accumulator: it takes its new value at the clock edge
     const from = before?.a ?? 0; this.fill(run, from + (c.a - from) * up(u, 0, .4)); g.globalAlpha = 1;
