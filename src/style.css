@@ -234,7 +234,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .light .say{background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round);padding:14px 20px;text-shadow:none}
 /* the caption on a phone and the ruler lie on the model too: the same glass */
 .light .scale{background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round);padding:8px 11px 9px;margin:0 -11px -9px 0;text-shadow:none}
-@media(max-width:899px) and (max-aspect-ratio:9/10){.light .open .cap{right:auto;margin:0 20px -8px -10px;max-width:17.4em;padding:8px 10px;background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round)}}
+@media(max-width:899px) and (max-aspect-ratio:9/10){.light .open .cap{right:auto;margin:0 20px -8px -10px;max-width:20.6em;padding:8px 10px;background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round)}}
 /* in light the chip lies whole on the page, and its picture ends in the colour of the page */
 .light .end{border-top-color:#0000}.light .end img{width:min(54%,1180px);object-fit:contain;object-position:100% 50%;opacity:1;-webkit-mask:none;mask:none}
 .end h2{font-size:clamp(24px,1.75vw,34px);line-height:1.2;max-width:26em}.mail{font-size:clamp(20px,1.2vw,24px);line-height:1.4;margin-top:14px}
