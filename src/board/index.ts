@@ -6,6 +6,7 @@ import { flight } from '../nav';
 import { turned, type Turned } from '../orbit';
 import { clamp, smooth } from '../camera';
 import { guard, rotor, wants } from '../touch';
+import { theme } from '../theme';
 import type { BoardView } from './view';
 
 const PARTS: [string, string, string, string][] = [
@@ -126,5 +127,6 @@ export function board(base: string) {
   new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; if (near) load(); else if (!view) stop?.abort(); }, { rootMargin: '80% 0px' }).observe(stage);
   new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; if (seen) { measure(); wake(); } }, { rootMargin: '4% 0px' }).observe(stage);
   addEventListener('scroll', () => { if (view && Math.abs(size.top + size.h / 2 - scrollY - innerHeight / 2) > innerHeight * 2.5) drop(); if (seen && view) { if (orbit.off && Math.abs(scrollY - orbit.from) > innerHeight * .9) goHome(); wake(); } }, { passive: true }); new ResizeObserver(measure).observe(stage); calm.addEventListener('change', wake);
+  theme.onset(() => { view?.draw(); wake(); });
   if (import.meta.env.DEV) Object.assign(window, { pcb: { orbit, world, get view() { return view; }, get size() { return size; }, get trip() { return trip; }, drop } });
 }

@@ -2,6 +2,7 @@
 // The opening, the chip and its cells are one journey: every way between them is flown in one move. Farther away it would have to race,
 // so the view dissolves into the new one instead.
 // The wheel, a touch or a key stops either at once. Another link bends it towards the new place without a stop.
+import { theme } from './theme';
 import { clamp, mix, type Camera } from './camera';
 import { current, PAGED } from './glass';
 
@@ -149,12 +150,14 @@ function hopStep(now: number) {
 /** The page moves. A picture of the scene stays in front of it, and text that was on screen keeps its place. */
 function over(h: NonNullable<typeof hop>) {
   move = null; pos = speed = push = 0; fade(1); h.jumped = true; h.ghosted = 1 - .1 * ease(h.t / .8); const r = stage?.getBoundingClientRect();
-  if (r && onStage() && flight.snap(film)) { Object.assign(ghost.style, { top: `${r.top}px`, height: `${r.height}px`, clipPath: `inset(0 0 ${Math.max(0, r.bottom - main.getBoundingClientRect().top)}px 0)`, opacity: '1' }); ghost.querySelector('.shade')?.remove(); ghost.append(stage!.querySelector('.shade')!.cloneNode()); document.body.append(ghost); }
+  if (r && onStage() && flight.snap(film)) { Object.assign(ghost.style, { visibility: '', top: `${r.top}px`, height: `${r.height}px`, clipPath: `inset(0 0 ${Math.max(0, r.bottom - main.getBoundingClientRect().top)}px 0)`, opacity: '1' }); ghost.querySelector('.shade')?.remove(); ghost.append(stage!.querySelector('.shade')!.cloneNode()); document.body.append(ghost); }
   const old = h.out.filter((q) => !q.scene), was = old.map((q) => q.p.getBoundingClientRect().top); wipe(h.out.filter((q) => q.scene)); h.out = old;
   flight.y = h.to; flight.zoom = .93; scrollTo({ top: h.to, behavior: 'instant' }); flight.leapt();
   old.forEach((q, i) => { q.p.style.translate = `0 ${(was[i] - q.p.getBoundingClientRect().top).toFixed(1)}px`; });
   h.inn = gather(pieces(h.e).concat(everything()).filter((p, i, l) => l.indexOf(p) === i && !old.some((q) => q.p === p)));
 }
+// the picture that fades out is one of the old theme
+theme.onset(() => { ghost.style.visibility = 'hidden'; });
 function finish() { const h = hop!; hop = null; wipe(h.out); wipe(h.inn); ghost.remove(); if (stage) stage.style.opacity = ''; flight.zoom = 1; if (!move) rest(); }
 
 /** Reduced motion: a short fade in place of the flight. */
@@ -164,9 +167,10 @@ function cut(to: number) {
 }
 
 // ---- links
+const quiet = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('.theme');   // the theme changes under way, nothing stops for it
 const linkOf = (t: EventTarget | null) => (t as Element | null)?.closest?.<HTMLAnchorElement>('a[href^="#"]') ?? null;
-addEventListener('wheel', stop, { passive: true }); addEventListener('touchstart', (e) => { if (!linkOf(e.target)) stop(); }, { passive: true });
-addEventListener('pointerdown', (e) => { if (!linkOf(e.target)) stop(); }, { passive: true }); addEventListener('keydown', (e: KeyboardEvent) => { if (!(e.key === 'Enter' && linkOf(e.target))) stop(); });
+addEventListener('wheel', stop, { passive: true }); addEventListener('touchstart', (e) => { if (!linkOf(e.target) && !quiet(e.target)) stop(); }, { passive: true });
+addEventListener('pointerdown', (e) => { if (!linkOf(e.target) && !quiet(e.target)) stop(); }, { passive: true }); addEventListener('keydown', (e: KeyboardEvent) => { if (!(e.key === 'Enter' && linkOf(e.target)) && !quiet(e.target)) stop(); });
 addEventListener('pointerover', (e) => { const a = linkOf(e.target), to = a && document.getElementById(a.hash.slice(1)); if (to) eager(to); }, { passive: true });
 
 addEventListener('click', (ev: MouseEvent) => {

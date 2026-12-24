@@ -2,11 +2,12 @@
 <html lang="en" class="flat">
 <head>
 <meta charset="utf-8">
-<script>{const h=document.documentElement;h.classList.remove('flat');const q=/[?&]theme=(\w+)/.exec(location.search);h.classList.toggle('light',q?q[1]==='light':matchMedia('(prefers-color-scheme:light)').matches)}</script>
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<script>/* the theme, before anything is painted: the one that was chosen, or else the device's */{const h=document.documentElement,m=n=>document.querySelector(`meta[name=${n}]`);h.classList.remove('flat');let t=null;try{t=localStorage.getItem('theme')}catch{}if(t==='light'||t!=='dark'&&matchMedia('(prefers-color-scheme:light)').matches){h.classList.add('light');m('theme-color').content='#e6e2db';m('color-scheme').content='light'}}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Virochana N Mourya, physical design</title>
 <meta name="description" content="Portfolio of Virochana N Mourya: a chip taken from RTL to a signed-off GDSII, drawn live from its real layout, and a RISC-V processor running on an FPGA.">
-<meta name="theme-color" content="#000000">
 <link rel="canonical" href="https://virochanmourya.github.io/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Virochana N Mourya, physical design">
@@ -24,6 +25,7 @@
 <body>
 <a class="skip" href="#die">See my work</a>
 <nav class="bar" aria-label="Sections"><a href="#die">Chip</a><a href="#cells">Cells</a><a href="#grid">Grid ASIC</a><a href="#coreaccel">CoreAccel-V</a><a href="#contact">Contact</a><a href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a></nav>
+<button class="theme" type="button" aria-label="Switch theme"><svg viewBox="0 0 20 20" aria-hidden="true"><g class="sun"><circle cx="10" cy="10" r="3.3"/><path d="M10 1.9v2M10 16.1v2M1.9 10h2M16.1 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M15.7 4.3l-1.4 1.4M5.7 14.3l-1.4 1.4"/></g><path class="moon" d="M16.6 12.1A7 7 0 0 1 7.9 3.4a7 7 0 1 0 8.7 8.7z"/></svg></button>
 <div class="world">
   <div class="scenes">
 

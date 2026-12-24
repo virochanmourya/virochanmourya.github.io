@@ -23,6 +23,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* nothing bright lies behind the menu on the opening, and the name reaches up to it */
 .bar::before{transition:opacity .3s}.at-open .bar::before{opacity:0}
 .glide:not(.bar){position:relative}.glide>:is(a,button){position:relative;z-index:1}.glide>:is(a,button):focus-visible{outline-color:#0000}
+/* the theme: always there, at the right end of the menu, 34 px of glass that listens on 44 */
+.theme{position:fixed;right:calc(var(--edge) - 5px);top:2px;z-index:11;width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:var(--menu);transition:color .15s}.theme:hover{color:var(--strong)}.theme:focus-visible{outline-offset:-3px;border-radius:22px}
+.theme::before{content:'';position:absolute;inset:5px;border-radius:17px;background:var(--up-fill);-webkit-backdrop-filter:blur(9px) saturate(1.35);backdrop-filter:blur(9px) saturate(1.35);box-shadow:var(--up-edge);transition:box-shadow .15s}.theme:hover::before{box-shadow:var(--up-edge-hover)}
+.theme svg{position:relative;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}:root:not(.light) .theme .moon,.light .theme .sun,.flat .theme{display:none}
+.bar{padding-right:calc(var(--edge) + 58px)}.topbar{padding-right:calc(var(--edge) + 52px)!important}
+/* from one theme to the other: the old picture of the page fades out over the new page */
+::view-transition{pointer-events:none}::view-transition-old(root),::view-transition-new(root){animation-duration:.4s;animation-timing-function:ease-in-out}
 /* back to top */
 .up{position:fixed;right:max(16px,calc(var(--edge) - 4px));bottom:20px;z-index:8;width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:var(--strong);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s,box-shadow .15s;background:var(--up-fill);-webkit-backdrop-filter:blur(9px) saturate(1.35);backdrop-filter:blur(9px) saturate(1.35);box-shadow:var(--up-edge)}
 .up svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.up:hover{box-shadow:var(--up-edge-hover)}
@@ -44,7 +51,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .glass.on{opacity:1}.glass.trail{background:var(--trail-fill);box-shadow:var(--trail-edge);-webkit-backdrop-filter:none;backdrop-filter:none}.glass.here{background:var(--here-fill);box-shadow:var(--here-edge);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}.same .glass.here{opacity:0}
 /* Firefox works the blur out again on every frame, which costs it a third of them: while the page moves it goes without */
 @supports(-moz-appearance:none){.moving .glass{backdrop-filter:none}.moving .glass.here{background:var(--here-fill-plain)}
-/* the live blur costs Firefox half its frames. The same darkness without it while something moves (.34 × .82 = 1 - .72) */.moving :is(.bar,.topbar)::before{backdrop-filter:none;background:var(--bar-plain)}.moving .up{backdrop-filter:none}}
+/* the live blur costs Firefox half its frames. The same darkness without it while something moves (.34 × .82 = 1 - .72) */.moving :is(.bar,.topbar)::before{backdrop-filter:none;background:var(--bar-plain)}.moving :is(.up,.theme::before){backdrop-filter:none}}
 .exploring .bar{opacity:0;visibility:hidden}[tabindex='-1']:focus{outline:none}
 .pad{position:relative;background:var(--alu);color:var(--on-alu);text-decoration:none;padding:11px 22px;border-radius:2px;font-weight:600;transition:background .15s,box-shadow .15s}.pad:hover{background:radial-gradient(70px 44px at var(--x,50%) 0,var(--pad-glint),#fff0),var(--pad-hover);box-shadow:var(--pad-edge)}
 .line{border:1px solid var(--border);border-radius:2px;padding:10px 20px;background:var(--field);transition:border-color .15s,background .15s,box-shadow .15s}.line:hover{border-color:var(--border-hover);background:radial-gradient(64px 40px at var(--x,50%) 0,var(--glint),#fff0),var(--line-hover);box-shadow:var(--line-edge);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -217,7 +224,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 @media(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10){
   body{font-size:16px}
   .col{position:static;width:auto;height:auto;justify-content:flex-start;gap:0;padding:0}
-  .bar{left:0;justify-content:space-between;gap:0;padding:0 16px;font-size:13.5px;max-width:none}.bar::before{inset:0 0 -14px}.bar a{padding:12px 0}.at-open .bar{opacity:0;visibility:hidden}
+  .theme{right:11px;top:0}.bar{left:0;justify-content:space-between;gap:0;padding:0 64px 0 16px;font-size:13.5px;max-width:none}.bar::before{inset:0 0 -14px}.bar a{padding:12px 0}.at-open .bar{opacity:0;visibility:hidden}
   .intro{position:sticky;top:26px;padding:26px 20px 26px;background:linear-gradient(var(--over-scene));z-index:1;margin-bottom:24px}.intro h2{font-size:26px}.intro p{margin-top:6px;font-size:15px;line-height:1.45}.intro .small{font-size:13px}
   #die .col{margin-bottom:0;height:126lvh}.dive{height:160vh}
   /* the sign-off results: a sheet over the controls */
@@ -248,11 +255,11 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 }
 @media(max-aspect-ratio:4/5){.first img{object-position:50% 50%}}
 @media(max-width:899px) and (max-aspect-ratio:9/10){.who nav{gap:2px 20px;margin-top:18px}.who .line{margin-top:10px}.role{margin-top:1em}.cap{left:20px;bottom:16px;max-width:none;right:20px;font-size:13px}}
-@media(max-width:480px){.topbar nav a:nth-child(4){display:none}}@media(max-width:380px){.topbar nav a:nth-child(3){display:none}.bar{padding:0 12px;font-size:12.5px}}@media(max-width:385px){.res{display:none}}@media(max-width:400px){.keys .next svg{display:none}.panel .more{display:none}}@media(max-width:340px){.step{min-height:6em}.keys{flex-wrap:wrap}.bar a:last-child{display:none}}
+@media(max-width:480px){.topbar nav a:nth-child(4){display:none}}@media(max-width:380px){.topbar nav a:nth-child(3){display:none}.bar{padding:0 58px 0 12px;font-size:12.5px}.theme{right:7px}}/* the resume is on the opening and in Contact too: the others keep their room */@media(max-width:430px){.bar a:last-of-type{display:none}}@media(max-width:385px){.res{display:none}}@media(max-width:400px){.keys .next svg{display:none}.panel .more{display:none}}@media(max-width:340px){.step{min-height:6em}.keys{flex-wrap:wrap}.bar a:last-child{display:none}}
 /* short, wide windows: a phone on its side */
 @media(max-height:560px) and (min-aspect-ratio:9/10){
   h1{font-size:clamp(30px,9vh,52px)}h2{font-size:24px}.role{margin-top:.7em;font-size:17px}.who nav{margin-top:10px}.who nav svg{display:none}.who .line{margin-top:6px}.open{min-height:0;padding-top:18px}.cap{display:none}
-  .at-open .bar,.exploring .bar{opacity:0;visibility:hidden}.bar{gap:22px;font-size:14px}.bar a{padding:12px 0}.more{display:none}#cells .intro h2{font-size:26px}#cells .intro p:not(.small){font-size:14.5px;line-height:1.35;margin-top:5px}.now{min-height:4em}.now>*{border-left-width:4px;padding-left:10px}.now b{font-size:24px}.now span{font-size:15px;padding-top:2px}
+  .theme{top:0}.at-open .bar,.exploring .bar{opacity:0;visibility:hidden}.bar{gap:22px;font-size:14px}.bar a{padding:12px 0}.more{display:none}#cells .intro h2{font-size:26px}#cells .intro p:not(.small){font-size:14.5px;line-height:1.35;margin-top:5px}.now{min-height:4em}.now>*{border-left-width:4px;padding-left:10px}.now b{font-size:24px}.now span{font-size:15px;padding-top:2px}
   .col{width:35vw;gap:10px;padding-block:8px}.intro p{font-size:13.5px;line-height:1.4;margin-top:5px}.intro .small{font-size:12.5px}.numbers table{font-size:12.5px}.numbers caption{padding-bottom:3px;font-size:12px}.numbers :is(th,td){padding:3px 0}.numbers th{padding-right:8px}
   .panel{width:246px;gap:2px 16px;grid-template-columns:1fr 1fr;font-size:13px;line-height:18px;padding:4px 14px;margin-right:-10px;top:calc(50svh + 20px)}.layers{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:0 14px}.layers button{padding:0;gap:8px;white-space:nowrap;min-height:min(44px,11svh)}.layers i{width:16px}.slide{gap:0}.panel input[type=range]{height:44px;margin:-6px 0 -2px}.acts{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:0 14px}.acts button:not(.line){padding:13px 0}.acts .line{margin:0;padding:12px 14px}
   .hold{right:auto;left:calc(35vw + var(--edge) + 14px);bottom:calc(100lvh - 100svh + 10px);flex-direction:row-reverse;z-index:4}#how{right:auto;left:0}.saying .hold{opacity:0;visibility:hidden}:is(.at-die,.at-cells):not(.exploring) .hint{right:auto;left:calc(35vw + var(--edge) + 62px);bottom:calc(100lvh - 100svh + 8px)}.at-cells .scale{right:auto;left:calc(35vw + var(--edge) + 64px);bottom:calc(100lvh - 100svh + 16px)}html:not(.at-work) .up{right:266px;bottom:calc(100lvh - 100svh + 6px)}.at-cells .stage:has(.hint.on) .scale{opacity:0}

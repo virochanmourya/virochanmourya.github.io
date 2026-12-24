@@ -2,6 +2,7 @@
 import { glide, moves } from '../glass';
 import { RUNS, type Block, type Wire } from './runs';
 import { COLOURS, REST, Scene } from './scene';
+import { theme } from '../theme';
 
 /** A program begins a little before its first cycle and stays a little after its last. In cycles. */
 const LEAD = .45, TAIL = .75;
@@ -100,10 +101,10 @@ export function pipeline() {
     svg.addEventListener('click', (e) => { const b = at(e) ?? null, mouse = (e as PointerEvent).pointerType === 'mouse'; if (held && b === asked) ask(mouse ? b : null); else ask(b, b !== null); });
     svg.addEventListener('keydown', (e) => { const i = all.indexOf(e.target as SVGElement); if (i < 0) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const b = all[i].dataset.b as Block; ask(held && b === asked ? null : b, true); } else if (e.key === 'Escape') ask(null); else if (/^Arrow/.test(e.key)) { e.preventDefault(); const to = all[(i + (/Left|Up/.test(e.key) ? all.length - 1 : 1)) % all.length]; all[i].setAttribute('tabindex', '-1'); to.setAttribute('tabindex', '0'); to.focus(); if (held) ask(to.dataset.b as Block, true); } });
   }
-  document.addEventListener('click', (e) => { if (held && !(e.target as Element).closest?.('.pipe')) ask(null); });
+  document.addEventListener('click', (e) => { if (held && !(e.target as Element).closest?.('.pipe,.theme')) ask(null); });
 
   scenes = svgs.map((s) => new Scene(s, canvas)); const still0 = () => { fig.classList.toggle('calm', calm.matches); if (calm.matches) { playing = false; goal = null; t = cycle() + REST; } };
-  still0(); calm.addEventListener('change', () => { still0(); wake(); }); open(0, calm.matches ? REST : -LEAD); paint(); document.fonts?.ready.then(() => { scenes.forEach((s) => s.fresh()); paint(); });
+  still0(); calm.addEventListener('change', () => { still0(); wake(); }); open(0, calm.matches ? REST : -LEAD); paint(); document.fonts?.ready.then(() => { scenes.forEach((s) => s.fresh()); paint(); }); theme.onset(() => { scenes.forEach((s) => s.fresh(true)); paint(); });
   new ResizeObserver(() => { if (seen) wake(); else paint(); }).observe(canvas.parentElement!);
   // out of sight it stops, and goes on from there
   const inView = new Set<Element>(), eye = new IntersectionObserver((L) => { for (const e of L) if (e.isIntersecting) inView.add(e.target); else inView.delete(e.target); const was = seen; seen = inView.size > 0; if (seen && !was) wake(); else if (!seen) { cancelAnimationFrame(frame); frame = 0; } });

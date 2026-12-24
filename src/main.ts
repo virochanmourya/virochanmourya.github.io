@@ -14,11 +14,12 @@ import { gloss } from './gloss';
 import { flight } from './nav';
 import { keeping, kept as turnedPage } from './keep';
 import { theme } from './theme';
+import './theme/button';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
-const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); theme.dark(); }); };
+const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); theme.set(false); }); };
 
 function start() {
   let world: World;
@@ -453,6 +454,8 @@ const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight,
     world.jump(); requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.add('is-live'); root.classList.remove('away'); liveAt = performance.now(); hintFor(scene); chrome(); world.wake(); }));
     world.loadRest(base).then(() => { chrome(); scrolled(); }).catch((e) => { if (!world.die.gl.isContextLost()) throw e; });
   };
+  // the other theme: the same moment, drawn again. Only the opening stands a little differently, and the camera walks there
+  theme.onset(() => { if (root.classList.contains('flat') || !world.die.ready) return; scrolled(); if (still()) world.jump(); else world.follow(7); world.paint(); });
   Object.assign(world.light, LIGHT); Object.assign(world.die.light, LIGHT);
   new ResizeObserver(measure).observe(stage); reduced.addEventListener('change', measure); syncPanel(); measure();
   if (import.meta.env.DEV) Object.assign(window, { world, page: { PLACES, flyTo, explore, leave, place, isolate, pull, look, orbit, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });

@@ -54,8 +54,8 @@ export class Scene {
     });
     return true;
   }
-  /** The letters have arrived: draw the capsules again. */
-  fresh() { this.pills.clear(); }
+  /** The letters have arrived: draw the capsules again. `all`: the theme has changed, so the blocks and the spark too. */
+  fresh(all = false) { this.pills.clear(); if (all) this.spot = null; }
   private sprite(w: number, h: number, f: (g: CanvasRenderingContext2D) => void) { const c = document.createElement('canvas'); c.width = Math.ceil(w * this.k); c.height = Math.ceil(h * this.k); const g = c.getContext('2d')!; g.scale(this.k, this.k); f(g); return c; }
   private put(s: HTMLCanvasElement, x: number, y: number, a: number, k = 1) { if (a <= .003) return; const g = this.g, w = s.width / this.k * k, h = s.height / this.k * k; g.globalAlpha = Math.min(1, a); g.drawImage(s, x - w / 2, y - h / 2, w, h); }
   /** A glowing capsule with the name of an instruction, or an empty one for a bubble. In the upright picture a long name is set closer, to stay inside its stage. */
