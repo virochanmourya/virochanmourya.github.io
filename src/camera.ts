@@ -34,6 +34,13 @@ export function blend(a: Camera, b: Camera, e: number): Camera {
   return c;
 }
 
+/** The mean of several views. The outer ones count less. */
+export function mean(all: Camera[]): Camera {
+  const o = { ...all[0], x: 0, y: 0, z: 0, tilt: 0, turn: 0, gap: 0, ox: 0, oy: 0 }, half = (all.length + 1) / 2, logs = { scale: 0, vh: 0, tone: 0 }; let sum = 0;
+  all.forEach((c, i) => { const w = 1 - Math.abs(i + 1 - half) / half; sum += w; for (const k of ['x', 'y', ...LINEAR] as const) o[k] += c[k] * w; for (const k of ['scale', 'vh', 'tone'] as const) logs[k] += Math.log(c[k]) * w; });
+  for (const k of ['x', 'y', ...LINEAR] as const) o[k] /= sum; for (const k of ['scale', 'vh', 'tone'] as const) o[k] = Math.exp(logs[k] / sum); return o;
+}
+
 export function close(a: Camera, b: Camera) {
   return Math.abs(Math.log(a.scale / b.scale)) < 2e-4 && Math.hypot(a.x - b.x, a.y - b.y) * b.scale < .05 && Math.abs(a.tilt - b.tilt) + Math.abs(a.turn - b.turn) < 2e-4
     && Math.abs(a.gap - b.gap) < .02 && Math.abs(a.z - b.z) * b.scale < .05 && Math.abs(a.ox - b.ox) + Math.abs(a.oy - b.oy) < .05 && Math.abs(a.vh - b.vh) < .1 && Math.abs(a.tone - b.tone) < 1e-3;

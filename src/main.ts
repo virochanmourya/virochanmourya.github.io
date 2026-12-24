@@ -1,4 +1,4 @@
-import { blend, clamp, mix, ramp, smooth, type Camera } from './camera';
+import { blend, clamp, mean, mix, ramp, smooth, type Camera } from './camera';
 import { CellStack, GROUPS } from './cells/stack';
 import { COLORS, type Box } from './die/viewer';
 import type { LayerName } from './die/format';
@@ -80,7 +80,8 @@ function start() {
   const tiltNow = () => { const t = (drift(tipped()).tilt + orbit.at.tilt) % (2 * Math.PI); return t > Math.PI ? t - 2 * Math.PI : t < -Math.PI ? t + 2 * Math.PI : t; };
   // at its planned angle the model fills its place. Turned by hand it takes the size that fits at every angle, so it does not breathe
   const room = (open = world.openNow) => (mode !== 'scroll' || scene === 'open' ? Infinity : scene === 'cells' ? cellsBall(size, held === null ? open : mix(held, open, .4)) : wholeBall(size, look.gap));
-  world.goal = () => { const c = orbit.on(user ?? scrollCam(y), room()); return flight.zoom === 1 ? c : { ...c, scale: c.scale * flight.zoom }; };
+  let soft = 0; const flying = () => (soft ? mean([-4, -3, -2, -1, 0, 1, 2, 3, 4].map((k) => scrollCam(y + k / 4 * soft))) : scrollCam(y));
+  world.goal = () => { const c = orbit.on(user ?? flying(), room()); return flight.zoom === 1 ? c : { ...c, scale: c.scale * flight.zoom }; };
   /** Is the model seen from the side its labels belong to? */
   const front = () => Math.cos(world.cam.tilt) > .12, upstanding = () => Math.cos(world.cam.tilt) > -.05 && Math.sin(world.cam.tilt) > .3;
   flight.view = (at) => scrollCam(at, ramp(through(at), .14, .56));
@@ -391,7 +392,7 @@ function start() {
   // ------------------------------------------------------------------ every frame
   const t0 = performance.now();
   world.onframe = (dt) => {
-    orbit.step(dt); world.lazy = false;
+    orbit.step(dt); world.lazy = false; soft += (flight.soft - soft) * (1 - Math.exp(-dt * 12)); if (soft < .5 && !flight.soft) soft = 0;
     if (!playing() || !world.die.ready) { if (world.lens.on && !playing()) world.lens.on = 0; if (scene !== 'open' && !hoverAt.on) world.light = { ...LIGHT }; return; }
     // nobody has touched it yet: the lens wanders by itself
     const now = performance.now(), idle = !hoverAt.on && now - Math.max(lastTouch, driftFrom - 1200) > 1500 && now > driftFrom;

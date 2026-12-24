@@ -1,7 +1,8 @@
 // Links inside the page travel to their section. To a neighbour the page scrolls the whole way, one slow camera move through what lies between.
-// Farther away it would have to race, so the view dissolves into the new one instead.
+// The opening, the chip and its cells are one journey: every way between them is flown in one move. Farther away it would have to race,
+// so the view dissolves into the new one instead.
 // The wheel, a touch or a key stops either at once. Another link bends it towards the new place without a stop.
-import type { Camera } from './camera';
+import { clamp, mix, type Camera } from './camera';
 import { current } from './glass';
 
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion:reduce)'), main = document.querySelector<HTMLElement>('main')!;
@@ -16,6 +17,8 @@ export const flight = {
   view: null as ((y: number) => Camera) | null,
   /** Size of the model, 1 = as planned. A dissolve eases it back, and lets it come nearer again. */
   zoom: 1,
+  /** On the journey the camera cuts the corners where one stage meets the next. This is how much of the way it averages, in pixels to each side. */
+  soft: 0,
   begin: (_leap: boolean) => {}, moved: () => {}, end: () => {},
   /** Copies the scene as it is now. False: there is none. */
   snap: (_to: HTMLCanvasElement): boolean => false,
@@ -35,13 +38,16 @@ const goal = (e: HTMLElement) => {
 // ---- the way: equal steps along it look equally large, whether the page moves or the camera zooms
 let way: { y: number[]; s: number[] } = { y: [], s: [] }, surveyed = '';
 function survey() {
-  const n = 480, end = last(), key = [end, innerWidth, innerHeight, flight.view ? JSON.stringify([0, .3, .45, .6].map((k) => flight.view!(end * k))) : ''].join(); if (key === surveyed) return; surveyed = key; const y: number[] = [], s: number[] = []; let was: Camera | null = null, sum = 0;
+  const n = 720, end = last(), key = [end, innerWidth, innerHeight, flight.view ? JSON.stringify([0, .3, .45, .6].map((k) => flight.view!(end * k))) : ''].join(); if (key === surveyed) return; surveyed = key; const y: number[] = []; let steps: number[] = [], was: Camera | null = null, sum = 0;
   for (let i = 0; i <= n; i++) {
     const at = end * i / n, c = flight.view?.(at) ?? null; let d = end / n / innerHeight * .55;
     if (c && was) d = Math.hypot(d, Math.log(c.scale / was.scale) * .62, (c.tilt - was.tilt) * .9, (c.turn - was.turn) * .9);
-    if (i) sum += d; y.push(at); s.push(sum); was = c;
+    y.push(at); steps.push(d); was = c;
   }
-  way = { y, s };
+  // no sudden change where one kind of movement hands over to the next: averaged three times over half a screen
+  const r = Math.max(1, Math.round(innerHeight * .24 / (end / n))); steps[0] = steps[1];
+  for (let k = 0; k < 3; k++) steps = steps.map((_, i) => { let v = 0; for (let j = -r; j <= r; j++) v += steps[Math.max(0, Math.min(n, i + j))]; return v / (2 * r + 1); });
+  way = { y, s: steps.map((d, i) => (i ? sum += d : 0)) };
 }
 const look = (from: number[], to: number[], v: number) => { let a = 0, b = from.length - 1; if (v <= from[0]) return to[0]; if (v >= from[b]) return to[b]; while (b - a > 1) { const m = (a + b) >> 1; if (from[m] <= v) a = m; else b = m; } return to[a] + (to[b] - to[a]) * (v - from[a]) / (from[b] - from[a] || 1); };
 /** 2.5 = half way between the third and the fourth section. */
@@ -53,7 +59,7 @@ const fade = (v: number) => { for (const e of texts) e.style.opacity = v > .995 
 const ease = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const loop = (now: number) => { run = requestAnimationFrame(loop); if (move && !move(now)) move = null; if (hop) hopStep(now); if (!move && !hop) rest(); };
 const go = () => { if (!run) run = requestAnimationFrame(loop); };
-function rest() { cancelAnimationFrame(run); run = 0; move = null; flight.on = false; pos = speed = push = 0; root.classList.remove('quick'); fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); }
+function rest() { cancelAnimationFrame(run); run = 0; move = null; flight.on = false; flight.soft = 0; pos = speed = push = 0; root.classList.remove('quick'); fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); }
 
 /** What a section shows, in pieces. */
 const pieces = (e: HTMLElement) => [...e.querySelectorAll<HTMLElement>(e.id === 'top' ? '.who,.cap' : e.id === 'die' || e.id === 'cells' ? '.intro,.numbers,.now' : ':scope>:not(.cols,picture),:scope>picture>img,.cols>*')];
@@ -67,6 +73,16 @@ const land = () => { if (landed) return; landed = true; root.classList.remove('f
 /** The visitor takes over. A flight ends where it is. A dissolve that has not moved the page yet runs backwards, one that has finishes quickly. */
 const stop = () => { if (hop) { move = null; hop.ebb = true; flight.on = false; } else if (run) rest(); };
 const QUICK = 1.2;   // seconds
+/** Whether the page stands in the journey from the opening to the cells, with the scene still filling most of the screen. */
+const aboard = (y: number) => y < main.getBoundingClientRect().top + scrollY - innerHeight / 2;
+/** Seconds for a way inside the journey, sections as in `section`. From somewhere on the way it takes less, but never hurries. */
+function trip(a: number, b: number) {
+  const to = Math.round(b), full = to === 0 ? mix(1.8, 3.8, clamp(a - 1)) : to === 1 ? 2.3 : a > 2 ? 2.3 : mix(3.8, 3.2, clamp(a));
+  return Math.max(1.4, full * Math.sqrt(clamp(Math.abs(a - b))));
+}
+/** From rest to rest: a gentle start, a steady middle, a long soft landing. Way, speed and push, for a time from 0 to 1. */
+const UP = .27, DOWN = .53, WHOLE = 1 - (UP + DOWN) / 2, sum = (k: number) => k ** 3 - k ** 4 / 2;
+const glided = (x: number) => (x < UP ? [UP * sum(x / UP), ease(x / UP), 6 * (x / UP) * (1 - x / UP) / UP] : x < 1 - DOWN ? [x - UP / 2, 1, 0] : [WHOLE - DOWN * sum((1 - x) / DOWN), ease((1 - x) / DOWN), -6 * ((1 - x) / DOWN) * (1 - (1 - x) / DOWN) / DOWN]).map((v) => v / WHOLE);
 const eager = (e: Element) => { for (const i of e.querySelectorAll('img')) { i.loading = 'eager'; } };
 
 /** `quick`: "Chip" in the menu. The other links to a neighbour take their time. */
@@ -75,19 +91,21 @@ function fly(e: HTMLElement, to: number, quick = false) {
   if (calm.matches || !flight.view) return cut(to);
   if (Math.abs(to - scrollY) < 1.5 && !run) return;
   const at = move ? flight.y : scrollY;
-  if (hop || Math.abs(section(to) - section(at)) > 1.4) return leap(e, to);
+  const joined = aboard(at) && aboard(to); if (!joined && (hop || Math.abs(section(to) - section(at)) > 1.4)) return leap(e, to);
+  if (hop) hop.ebb = true;   // it was about to dissolve to somewhere else, or had just come from there: that ends while this one starts
   const going = !!move; for (const a of rising) a.cancel(); rising = wait(e, quick); landed = false; survey();
   if (!going) { pos = look(way.y, way.s, at); speed = push = 0; }
   // turned back in the middle of a quick one: it brakes in the quick time too, or it would coast far past before it turns
-  const goalS = look(way.y, way.s, to), back = going && root.classList.contains('quick') && speed * (goalS - pos) < 0, T = quick || back ? QUICK : Math.max(2.3, Math.min(2.8, 1.9 + .4 * Math.abs(goalS - pos)));   // seconds
+  const goalS = look(way.y, way.s, to), back = going && root.classList.contains('quick') && speed * (goalS - pos) < 0, T = quick || back ? QUICK : joined ? trip(section(at), section(to)) : Math.max(2.3, Math.min(2.8, 1.9 + .4 * Math.abs(goalS - pos)));   // seconds
   // u runs from 1 to 0. Starts with the speed it already has, and comes to rest with no speed, no acceleration and no jerk
-  const D = pos - goalS, W = -speed * T, Q = push * T * T, a = 15 * D - 5 * W + Q / 2, b = 6 * D - 2 * a - W, c = W + a - 5 * D; let t0 = going ? tick : 0, y0 = at, was = t0;
+  const smooth = joined && !going, D = pos - goalS, W = -speed * T, Q = push * T * T, a = 15 * D - 5 * W + Q / 2, b = 6 * D - 2 * a - W, c = W + a - 5 * D; let t0 = going ? tick : 0, y0 = at, was = t0;
   current(e.id, T * .8); flight.on = true; flight.y = y0; root.classList.add('flying'); root.classList.toggle('quick', quick); if (!going) flight.begin(false);
   // the time of the frame, not of this moment: even steps, even when the frame before was busy
   move = (now) => {
     if (!t0) t0 = was = now - 8; now = Math.max(now, was); const u = Math.max(0, 1 - (now - t0) / 1000 / T), p = u ** 4 * (a + b * u + c * u * u);
     pos = goalS + p; speed = -(u ** 3) * (4 * a + 5 * b * u + 6 * c * u * u) / T; push = u * u * (12 * a + 20 * b * u + 30 * c * u * u) / T / T;
-    const y = u ? look(way.s, way.y, pos) : to, rate = Math.abs(y - y0) / Math.max(8, now - was) * 1000 / innerHeight; y0 = y; tick = was = now; flight.y = y;
+    if (smooth) { const [s, v, f] = glided(1 - u); pos = goalS + D * (1 - s); speed = -D * v / T; push = -D * f / T / T; }
+    const y = u ? look(way.s, way.y, pos) : to, rate = Math.abs(y - y0) / Math.max(8, now - was) * 1000 / innerHeight; y0 = y; tick = was = now; flight.y = y; flight.soft = joined ? Math.min(innerHeight * .36, Math.abs(y - at) * .6, Math.abs(to - y) * .6) : 0;
     scrollTo({ top: y, behavior: 'instant' }); flight.moved(); if (!hop) { fade(1 - .7 * ease(rate / 1.7)); if (u < .42) land(); }
     return u > 0;
   };
@@ -127,7 +145,7 @@ function hopStep(now: number) {
   ghost.style.opacity = gone.toFixed(3); film.style.scale = ((1 - .1 * back) / h.ghosted).toFixed(4); if (gone <= .002 && ghost.isConnected) { ghost.remove(); wipe(h.out); h.out = []; }
   const s = h.t - JUMP, x = Math.min(1, s / (END - JUMP)), g = (1 - x) ** 3, shown = appear(s); flight.zoom = 1 - .07 * g; if (stage) stage.style.opacity = shown.toFixed(3);
   h.inn.forEach((q, i) => { const d = Math.min(i, 5) * .035, k = Math.min(1, Math.max(0, s - d) / (END - JUMP - .25)); q.p.style.opacity = (appear(s - d) * q.base).toFixed(3); q.p.style.translate = `0 ${(34 * (1 - k) ** 3).toFixed(2)}px`; });
-  flight.moved(); if (s > .5) root.classList.remove('flying');
+  flight.moved(); if (s > .5 && !move) root.classList.remove('flying');
   if (x >= 1) finish();
 }
 /** The page moves. A picture of the scene stays in front of it, and text that was on screen keeps its place. */
