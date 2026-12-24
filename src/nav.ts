@@ -211,9 +211,11 @@ function clear() {
   looked = 0; const r = up.getBoundingClientRect(), hit = [...document.querySelectorAll<Element>('main :is(a,button,[role=button],.chart,.model canvas),.names button,.panel :is(button,input),.hold,.scale')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right + 6 && q.right > r.left - 6 && q.top < r.bottom + 6 && q.bottom > r.top - 6 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); });
   up.classList.toggle('yield', hit);
 }
+/** Set while the words about the cells stand over the metal, before their section has come: they are what the menu marks. */
+let early = false; export const spy = { set cells(on: boolean) { if (on !== early) { early = on; place(); } } };
 function place() {
   root.classList.toggle('off-top', scrollY > 2); root.classList.toggle('past', scrollY > innerHeight * .9); looked ||= requestAnimationFrame(clear);
   root.classList.toggle('at-work', main.getBoundingClientRect().top < 60);
-  if (!flight.on) current(stops.filter((e) => scrollY >= goal(e) - innerHeight * .4 && (e.id !== 'contact' || e.getBoundingClientRect().top < innerHeight * .6 || scrollY + innerHeight > root.scrollHeight - 4)).at(-1)?.id ?? 'top');
+  if (!flight.on) { const id = stops.filter((e) => scrollY >= goal(e) - innerHeight * .4 && (e.id !== 'contact' || e.getBoundingClientRect().top < innerHeight * .6 || scrollY + innerHeight > root.scrollHeight - 4)).at(-1)?.id ?? 'top'; current(early && id === 'die' ? 'cells' : id); }
 }
 addEventListener('scroll', place, { passive: true }); addEventListener('resize', place, { passive: true }); place();

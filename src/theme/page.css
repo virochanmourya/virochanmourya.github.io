@@ -243,6 +243,8 @@
   --shade-e:#f4f4f2;
   --over-scene:#f4f4f200,#f4f4f2e6 30px calc(100% - 26px),#f4f4f200;
   /* glass and gloss */
+  --navy:#0a1426;
+  --dawn:#2f5590;
   --bar-blur:blur(16px) saturate(1.2);
   --bar-mask:linear-gradient(#000 63%,#0000 78%);
   --bar-fill:linear-gradient(90deg,#f4f4f2 45%,#f6f6f5eb 62%);
