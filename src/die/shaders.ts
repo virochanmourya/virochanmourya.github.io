@@ -76,7 +76,7 @@ vec3 ground(vec2 u, vec2 half_, float shine, float px, float nl){
   return vec3(.185, .197, .215) * (.72 + .6 * nl) * (1. + .22 * marks) + vec3(.42, .455, .50) * (shine * (.6 + .6 * marks) + glint * .26 * (.55 + 1.5 * marks));
 }`;
 export const SLAB_FS = `#version 300 es
-precision highp float; in vec2 vP; in vec3 vW; uniform vec2 uLen; uniform vec3 uN, uEye, uRight, uUp, uTo; uniform float uLit, uSize, uStack; out vec4 o;
+precision highp float; in vec2 vP; in vec3 vW; uniform vec2 uLen; uniform vec3 uN, uEye, uRight, uUp, uTo; uniform float uLit, uSize, uStack, uSolid; out vec4 o;
 ${SILICON_GLSL}
 void main(){
   vec2 f = fwidth(vP), c = clamp((min(vP + .5*f, uLen) - max(vP - .5*f, 0.)) / f, 0., 1.); float cov = c.x * c.y; if (cov <= 0.) discard;
@@ -94,7 +94,7 @@ void main(){
     col = uN.z > 0. ? vec3(.042, .047, .055) + vec3(.10, .11, .13) * shine : ground(u - 1000.5, h, shine, max(px.x, px.y), nl);
     col += vec3(.20, .215, .24) * (1. - smoothstep(0., 1.1, min(e.x, e.y))) * (.35 + .6 * nl);
   }
-  o = vec4((col * uLit + (sHash(gl_FragCoord.xy) - .5) / 255.) * cov, cov);
+  o = vec4((col * uLit + (sHash(gl_FragCoord.xy) - .5) / 255.) * cov, cov) * uSolid;
 }`;
 
 /** 'below': the pulled-apart layers seen from underneath, so the lowest is the nearest. */
@@ -153,7 +153,7 @@ export function composeShader(mode: Mode): string {
 precision highp float; precision highp sampler2D;
 uniform sampler2D uFarA, uFarB, uFarC, uNear0, uNear1, uNear2, uNear3;
 uniform mat3 uInv[14];           // screen to layer plane, one per layer because each sits at its own height
-uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uRich, uFocusOn, uGlow, uPart, uQuiet, uSpot, uBed;
+uniform vec2 uRes, uCentre; uniform float uSize, uNear, uPxUnits, uLift, uCast, uLocal, uRich, uFocusOn, uGlow, uPart, uQuiet, uSpot, uBed, uSolid;
 uniform vec3 uColor[14], uDull[14]; uniform float uAlpha[14], uBody[14]; uniform vec4 uSoft;      // uBody, uSoft: what depends on the zoom and on the gap, worked out once and not for every pixel
 uniform vec3 uLight, uEye;
 uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound, uFade;${lens ? '\nuniform float uStep[14];     // across the lens each layer begins at its own place: a cutaway in steps, lowest layer on the left' : ''}
@@ -195,6 +195,6 @@ void main(){
   rgb += (hash(gl_FragCoord.xy) - .5) / 255.;
   ${lens ? `{ float rim = clamp(1.6 - abs(away + 1.6), 0., 1.), up = .55 + .45 * normalize(at - uRes * .5 + 1e-4).y;
     rgb *= mix(.35, 1., smoothstep(0., 16., -away)); rgb = mix(rgb, vec3(.82, .84, .87) * up, rim);
-    o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away))) * uFade; }` : `o = vec4(rgb, ${apart ? '1. - thru' : 'cut'});     // what is left open shows the silicon`}
+    o = vec4(rgb * alpha, max(alpha, .6 * exp(-max(away, 0.) * .16) * step(0., away))) * uFade; }` : `o = vec4(rgb, ${apart ? '1. - thru' : 'cut'}) * uSolid;     // what is left open shows the silicon`}
 }`;
 }

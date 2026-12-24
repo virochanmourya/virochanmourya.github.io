@@ -3,6 +3,9 @@ import { ray, smooth, view, type Camera, type View } from '../camera';
 import type { LayerName } from '../die/format';
 import { HIDE_FS, HIDE_VS, LINE_FS, LINE_VS, MASK_FS, MASK_VS, SHOW_FS, SHOW_VS, SOLID_FS, SOLID_VS } from './shaders';
 import { studio } from './studio';
+import { Shadow } from '../shadow';
+import { theme } from '../theme';
+import { DAY, NIGHT, cellFrame, cellGlow, cellLight, metals } from '../theme/scene';
 
 interface Data { unit: number; size: number; origin: [number, number]; layers: Partial<Record<LayerName, number[] | number[][][]>>; cells: [string, number, number, number, number][] }
 
@@ -24,13 +27,16 @@ const Z: Record<string, [number, number]> = {
 const TOP = 7.2, GAPS = [0, 2.5, 3.2, 3.2, 3.2, 3.2, 3.4];
 
 // reflectance of each layer: the colours of the layout, as tinted metal
-const lin = (hex: string) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+/** The colours of the layers come from the theme (`dress`). */
 const METAL: Record<string, { f0: number[]; mat: [rough: number, sheen: number, wave: number, mirror: number] }> = {
-  comp: { f0: lin('#b56bbd'), mat: [.4, .42, .02, .6] }, poly: { f0: lin('#45a837'), mat: [.32, .3, .02, .8] },
-  m1: { f0: lin('#7ba2f0'), mat: [.2, .06, .035, 1] }, m2: { f0: lin('#aed764'), mat: [.2, .06, .035, .95] }, m3: { f0: lin('#5cc9c4'), mat: [.2, .06, .035, 1] },
-  m4: { f0: lin('#dca45a'), mat: [.17, .05, .03, 1] }, m5: { f0: lin('#f3df98'), mat: [.15, .04, .026, .95] },
+  comp: { f0: [], mat: [.4, .42, .02, .6] }, poly: { f0: [], mat: [.32, .3, .02, .8] },
+  m1: { f0: [], mat: [.2, .06, .035, 1] }, m2: { f0: [], mat: [.2, .06, .035, .95] }, m3: { f0: [], mat: [.2, .06, .035, 1] },
+  m4: { f0: [], mat: [.17, .05, .03, 1] }, m5: { f0: [], mat: [.15, .04, .026, .95] },
   plug: { f0: [.5, .52, .56], mat: [.3, .12, 0, .8] }, base: { f0: [.09, .105, .135], mat: [.08, .03, .003, .9] },
 };
+
+let dressed = -1;
+const dress = () => { if (dressed === theme.day) return; dressed = theme.day; const c = metals(); GROUPS.forEach((g, i) => { METAL[g.id].f0 = c.slice(i * 3, i * 3 + 3); }); };
 
 interface Part { vao: WebGLVertexArrayObject; n: number }
 interface Group { metal: Part; cuts: Part | null; mask: WebGLTexture; bits: Uint8Array; frame: WebGLVertexArrayObject; shapes: number }
@@ -60,7 +66,7 @@ export class CellStack {
 
   private groups: Group[] = [];
   private base!: Part;
-  private env: WebGLTexture; private blank: WebGLTexture;
+  private night: WebGLTexture; private bright: WebGLTexture | null = null; private shadow: Shadow | null = null; private blank: WebGLTexture;
   private solid: WebGLProgram; private sill: WebGLProgram; private line: WebGLProgram; private show: WebGLProgram; private hide: WebGLProgram; private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private ms: ({ fbo: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; out: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; of: number } | null)[] = [null, null];
   private none: WebGLVertexArrayObject;
@@ -70,7 +76,7 @@ export class CellStack {
   private constructor(private gl: WebGL2RenderingContext, d: Data) {
     this.size = d.size; this.centre = [d.origin[0] + d.size / 2, d.origin[1] + d.size / 2]; this.cells = d.cells;
     this.solid = this.program(SOLID_VS, SOLID_FS(false)); this.sill = this.program(SOLID_VS, SOLID_FS(true)); this.line = this.program(LINE_VS, LINE_FS); this.show = this.program(SHOW_VS, SHOW_FS); this.hide = this.program(HIDE_VS, HIDE_FS);
-    this.none = gl.createVertexArray()!; this.env = studio(gl);
+    this.none = gl.createVertexArray()!; this.night = studio(gl, NIGHT);
     this.blank = this.texture(1, 1, gl.R8, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
     const mask = this.program(MASK_VS, MASK_FS); for (const g of GROUPS) this.groups.push(this.group(d, g, mask));
     this.base = this.slabPart(); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -215,19 +221,21 @@ export class CellStack {
 
   /** Draws the picture aside. `fine`: twice the size, scaled down, because the lit edges are thinner than a pixel. `put` lays it over what is there. In between, `cover` keeps the chip from being lit where the cells hide it. */
   render(c: Camera, W: number, H: number, dpr: number, fine = false, over = false, part = Infinity) {
-    this.last = null; if (this.alpha < .004) return false; if (fine) { W *= 2; H *= 2; dpr *= 2; }
+    this.last = null; if (this.alpha < .004) return false; dress(); if (fine) { W *= 2; H *= 2; dpr *= 2; }
     const gl = this.gl, b = this.buffers(W, H, fine ? 2 : dpr < 1.5 && !over && this.rich > 0 ? 8 : 4), v: View = view(c, W, H, dpr, 1), n = GROUPS.length; let p = this.solid; const L = (k: string) => this.loc(p, k);
     const ox = this.centre[0] - c.x, oy = this.centre[1] - c.y, eye = [v.eye[0] - ox, v.eye[1] - oy, v.eye[2] + c.z], top = this.top(), a = c.turn + .34 * Math.sin(c.turn * 2 + .5), ca = Math.cos(a), sa = Math.sin(a);   // the lights lag and lead a little, so highlights slide while it turns
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.viewport(0, 0, W, H); const box = this.box(v, ox, oy, c.z, top, W, H, fine ? H : part, dpr); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(...box);      // clearing all of it is quicker than a part
+    this.seen = { m: v.m, at: [ox, oy, -CellStack.BASE * this.slab - c.z], much: smooth((Math.cos(c.tilt) - .02) / .3) * smooth(this.slab * 1.6 - .6) };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const under = smooth((.15 - Math.cos(c.tilt)) / .5), below = Math.cos(c.tilt) < 0;
+    const room = theme.light ? this.bright ??= studio(gl, DAY) : this.night;
     for (p of [this.sill, this.solid]) {
     gl.useProgram(p); gl.uniformMatrix4fv(L('uVP'), false, v.m); gl.uniform3f(L('uOff'), ox, oy, -c.z); gl.uniform3f(L('uEye'), eye[0], eye[1], eye[2]); gl.uniform1f(L('uPx'), v.unit);
     gl.uniformMatrix2fv(L('uTurn'), false, [ca, sa, -sa, ca]); gl.uniform1f(L('uMid'), top * .5); gl.uniform1f(L('uRich'), this.rich);
     { const s = Math.sin(c.turn), k = Math.cos(c.turn), t = Math.cos(c.tilt); gl.uniform3f(L('uCamRight'), k, -s, 0); gl.uniform3f(L('uCamUp'), t * s, t * k, Math.sin(c.tilt)); }
     // the lamp stands left of the camera and moves with it: back from studio to stack coordinates
     const kx = -17, ky = -3, kz = 24; gl.uniform3f(L('uKey'), ca * kx + sa * ky, -sa * kx + ca * ky, (top + kz) * (1 - under) - kz * under); gl.uniform1f(L('uBack'), .22 * under);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.env); gl.uniform1i(L('uEnv'), 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, room); gl.uniform1i(L('uEnv'), 0); gl.uniform4f(L('uAir'), ...cellLight());
     ['uUp1', 'uUp2', 'uUp3', 'uDn1', 'uDn2', 'uSelf'].forEach((k, i) => gl.uniform1i(L(k), i + 1));
     }
     const bind = (slot: number, i: number) => { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, i >= 0 && i < n && this.fade[i] > .3 ? this.groups[i].mask : this.blank); };
@@ -239,7 +247,7 @@ export class CellStack {
       gl.uniform2f(L('uDnZ'), down >= 0 ? this.level(down) : 0, down >= 1 ? this.level(down - 1) : 0);
     };
     const draw = (q: Part) => { gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); };
-    const base = () => { if (this.slab < .01) return; p = this.sill; gl.useProgram(p); gl.uniform1f(L('uRise'), this.slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); draw(this.base); p = this.solid; }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
+    const base = () => { /* on a pale ground it stands under the wires, as a thin sheet, before the chip around them has gone */ const slab = Math.max(this.slab, .02 * theme.day), bed = smooth(this.rise / .6); if (slab < .01) return; p = this.sill; gl.useProgram(p); gl.uniform1f(L('uRise'), slab); gl.uniform1f(L('uUp'), 0); gl.uniform1f(L('uFade'), Math.max(this.fade[0], .25) * (1 + (bed - 1) * theme.day)); set(METAL.base); around(0, -5, -1); gl.uniform2f(L('uSpan'), -CellStack.BASE, 0); gl.uniform1f(L('uBack'), .5 * under); draw(this.base); p = this.solid; }; const clearly = this.fade.every((f) => f > .995); if (clearly === below) base();
     // nearest first, so that metal hidden under other metal is never lit. See-through layers need the other order.
     const order = [...GROUPS.keys()]; if (clearly !== below) order.reverse();
     // hardly risen yet, they all lie at one height: each gets a slice of the depth, so the upper one wins and nothing hidden is lit
@@ -253,8 +261,8 @@ export class CellStack {
     if (flat) gl.depthRange(.99, 1);
     if (clearly !== below) base(); gl.depthRange(0, 1);
     for (let i = 0; i < n; i++) {
-      const g = this.groups[i], f = this.fade[i], a = (this.hover === i ? .85 : .13 * smooth(this.open[Math.max(1, i)] * 1.5)) * f;
-      if (a > .01) { gl.useProgram(this.line); const q = (k: string) => this.loc(this.line, k); gl.uniformMatrix4fv(q('uVP'), false, v.m); gl.uniform3f(q('uOff'), ox, oy, -c.z); gl.uniform1f(q('uRise'), this.rise); gl.uniform1f(q('uUp'), this.lift(i)); gl.uniform4f(q('uC'), .8, .86, .93, a); gl.bindVertexArray(g.frame); gl.drawArrays(gl.LINE_LOOP, 0, 4); }
+      const g = this.groups[i], f = this.fade[i], a = (this.hover === i ? .85 : cellFrame()[3] * smooth(this.open[Math.max(1, i)] * 1.5)) * f;
+      if (a > .01) { gl.useProgram(this.line); const q = (k: string) => this.loc(this.line, k); gl.uniformMatrix4fv(q('uVP'), false, v.m); gl.uniform3f(q('uOff'), ox, oy, -c.z); gl.uniform1f(q('uRise'), this.rise); gl.uniform1f(q('uUp'), this.lift(i)); { const [r, g, b] = cellFrame(); gl.uniform4f(q('uC'), r, g, b, a); } gl.bindVertexArray(g.frame); gl.drawArrays(gl.LINE_LOOP, 0, 4); }
     }
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.none);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, b.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.out); { const [x, y, w, h] = box; gl.blitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
@@ -277,10 +285,16 @@ export class CellStack {
   cover(to: WebGLFramebuffer | null, w: number, h: number) {
     const gl = this.gl; if (!this.last || this.alpha < .999) return false; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, w, h); this.within(w); gl.bindVertexArray(this.none); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.useProgram(this.hide); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.last.tex); gl.uniform1i(this.loc(this.hide, 'uT'), 0); const pad = w < gl.drawingBufferWidth ? 2.5 : 0; gl.uniform2f(this.loc(this.hide, 'uPad'), pad / w, pad / h); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.colorMask(true, true, true, true); gl.depthMask(false); gl.depthFunc(gl.LESS); gl.disable(gl.SCISSOR_TEST); return true;
   }
+  /** The soft shadow under the silicon, on a pale ground. */
+  private seen: { m: Float32Array; at: [number, number, number]; much: number } | null = null;
+  private ground() {
+    const gl = this.gl, q = this.seen, h = this.size / 2; if (!q || q.much < .004) return; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    (this.shadow ??= new Shadow(gl)).draw(q.m, [h, h], q.at, this.size * .42, [this.size * .03, -this.size * .05], q.much * this.alpha); gl.disable(gl.BLEND);
+  }
   put() {
-    const gl = this.gl, b = this.last; if (!b) return; const { W, H, dpr } = b; this.within(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.none);
+    const gl = this.gl, b = this.last; if (!b) return; const { W, H, dpr } = b; if (theme.day > 0) this.ground(); this.within(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.none);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.useProgram(this.show); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.uniform1i(this.loc(this.show, 'uT'), 0); gl.uniform1f(this.loc(this.show, 'uA'), this.alpha);
-    { const g = this.glow, f = METAL[GROUPS[Math.max(0, this.picked)].id].f0; gl.uniform4f(this.loc(this.show, 'uGlow'), f[0] ** .45, f[1] ** .45, f[2] ** .45, g < .004 ? 0 : g * .34); const r = 26 * dpr; gl.uniform2f(this.loc(this.show, 'uReach'), r / W, r / H); }
+    { const [much, dark] = cellGlow(), g = this.glow, f = METAL[GROUPS[Math.max(0, this.picked)].id].f0.map((q) => q ** .45 * dark); gl.uniform4f(this.loc(this.show, 'uGlow'), f[0], f[1], f[2], g < .004 ? 0 : g * much); gl.uniform1f(this.loc(this.show, 'uDeep'), theme.day); const r = 26 * dpr; gl.uniform2f(this.loc(this.show, 'uReach'), r / W, r / H); }
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
   }
 }

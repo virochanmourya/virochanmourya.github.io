@@ -109,7 +109,7 @@ export class World {
   /** A hand or the scroll wheel is on it: follow closely. */
   follow(rate = 16) { this.rate = rate; if (this.pace < .3) this.pace = .3; this.wake(); }
   /** Back on screen after a while: start from the right picture, not from the one that was left. */
-  arrive() { const s = this.stack, c = this.cell; this.cam = { ...this.goal() }; this.die.dim = c.dieDim; this.openAt = c.open; if (s) { s.alpha = c.alpha; s.rise = c.rise; s.slab = c.slab; s.spread(c.open); } }
+  arrive() { const s = this.stack, c = this.cell; this.cam = { ...this.goal() }; this.die.dim = this.die.there = c.dieDim; this.openAt = c.open; if (s) { s.alpha = c.alpha; s.rise = c.rise; s.slab = c.slab; s.spread(c.open); } }
   /** The chip and the cells. While both show, the cells come first, so the chip is not lit where they hide it. */
   private both(fine: (more: boolean) => boolean, over: boolean, part = Infinity) {
     const v = this.die, s = this.stack, on = !!s && s.alpha > 0, cells = (more: boolean) => s!.render(this.cam, v.canvas.width, v.canvas.height, this.size.dpr, fine(more), over, part);
@@ -179,7 +179,7 @@ export class World {
       if (this.clockOn && !still) { this.clockTime += dt * 620; if (this.clockTime > ck.to + 500) this.clockTime = ck.from - 200; moving = true; }
       ck.now = still ? ck.to : this.clockTime; dim *= 1 - .74 * ck.on; if (ck.on > 0) this.onclock(this.clockOn ? clamp(ck.now, 0, ck.head.last_ps) / 1000 : null);
     }
-    v.dim = near(v.dim, dim, kk(12), .003); v.quiet = near(v.quiet, this.ring ? .12 : 1, kk(4), .004);
+    v.dim = near(v.dim, dim, kk(12), .003); v.there = near(v.there, this.cell.dieDim, kk(12), .003); v.quiet = near(v.quiet, this.ring ? .12 : 1, kk(4), .004);
     if (v.focus) { v.focus.amount = near(v.focus.amount, this.focusOn, kk(10), .004); if (!v.focus.amount && !this.focusOn) v.focus = null; }
     // How far the picture moves from one frame to the next, about 300 px from its middle. A screen shows a thing that moves 3 px per picture as a smear of 3 px:
     // while pictures come late the chip may then have three quarters of its pixels in each direction, which is a loss of 1.3. Slower than 2, and at rest, it always has all of them.

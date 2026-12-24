@@ -30,7 +30,7 @@ const f = (v: number) => { const s = v.toPrecision(9); return /[.e]/.test(s) ? s
 export const FS = (kind: 'flat' | 'top' | 'bottom' | 'print' | 'glass', lamps: Lamp[]) => `#version 300 es
 precision highp float; in vec3 vP, vN, vL; in vec4 vS; in vec2 vU; in float vO, vF; flat in vec3 vC; flat in vec2 vM; out vec4 o;
 uniform vec3 uEye; uniform vec4 uPlan, uPickA, uPickB; uniform vec2 uReach; uniform vec4 uTone; uniform float uMax;
-uniform vec4 uFit;
+uniform vec4 uFit, uPale; uniform float uFill;       // on a pale ground: light from everywhere, and what the other parts fade towards while one is picked
 uniform sampler2D uPic, uGroove, uShade, uRoom, uTab, uSeen; ${lamps.map((_, i) => `float see${i};`).join(' ')} uniform vec2 uAir;       // brightest of the room, mean light on the board
 /** The studio around it, in four grades of softness, log coded. */
 vec3 around(vec3 d, float rough){
@@ -79,12 +79,12 @@ void main(){
   vec3 room = mix(vec3(.40, .19, .10) * uAir.y * .3183 * uFit.z, around(R, rough), smoothstep(-.10, .10, N.y < -.5 ? 1. : R.y));
   // no lamp stands under the board in the render: a soft one is added there, so the soldered side can be read
   float below = smoothstep(.0, .5, -N.y); room += below * vec3(.52, .50, .48) * (.12 + .88 * smoothstep(-.2, .9, dot(R, vec3(-.31, -.80, .51)))) * smoothstep(-.1, .3, -V.y); open = mix(open, 1., below * .7);
-  vec3 c = base * (1. - metal) * E * .3183 + ((rough > .22 ? sheen(P, N, V, F0, rough) : mirrored(P, R, rough) * F) + room * F * mix(.25, 1., open));
+  vec3 c = base * (1. - metal) * (E + uFill * uAir.y * mix(.35, 1., open)) * .3183 + ((rough > .22 ? sheen(P, N, V, F0, rough) : mirrored(P, R, rough) * F) + room * F * mix(.25, 1., open));
   ${kind === 'glass' ? 'a = clamp(a + dot(F, vec3(.33)) * 1.2, 0., 1.);' : ''}
     c += uFit.w * F;
   vec3 out_ = max(abs(vP - vec3(65., 10., 50.)) - vec3(65., 60., 50.), 0.); a *= 1. - smoothstep(uReach.x, uReach.y, length(out_));      // the leads end in the dark
   c = agx(c * uTone.x); float g_ = dot(c, vec3(.3, .6, .1)); c = clamp(g_ + (c - g_) * uTone.z, 0., 1.);
   // the part that was asked about stands out a little
-  if (uPickA.w > 0.) { vec3 d = step(uPickA.xyz, vP) * step(vP, uPickB.xyz); float in_ = d.x * d.y * d.z; c = mix(c * mix(1., .85, uPickA.w), c * mix(1., 1.10, uPickA.w), in_); }
+  if (uPickA.w > 0.) { vec3 d = step(uPickA.xyz, vP) * step(vP, uPickB.xyz); float in_ = d.x * d.y * d.z; c = mix(c * mix(1., .85, uPickA.w), c * mix(1., 1.10, uPickA.w), in_); c = mix(c, mix(mix(c, vec3(dot(c, vec3(.3, .6, .1))), .62), uPale.rgb, .2), uPale.a * uPickA.w * (1. - in_ * step(1.75, vP.y))); }      // in the light theme the others lose their colour
   o = vec4((c + (hash(gl_FragCoord.xy) - .5) / 255.) * a, a);
 }`;

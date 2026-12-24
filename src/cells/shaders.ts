@@ -18,7 +18,7 @@ centroid in vec3 vP; centroid in vec3 vN; out vec4 o;
 uniform samplerCube uEnv; uniform sampler2D uUp1, uUp2, uUp3, uDn1, uDn2, uSelf;
 uniform vec3 uUpZ, uEye, uF0, uUpC1, uUpC2, uUpC3, uDnC1, uDnC2, uKey;
 uniform vec2 uDnZ, uSpan; uniform vec4 uMat;       // roughness, sheen, grain, mirror
-uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uLitUp; uniform vec3 uCamUp, uCamRight;
+uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uLitUp; uniform vec4 uAir; uniform vec3 uCamUp, uCamRight;
 ${base ? SILICON_GLSL : ''}
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -57,15 +57,15 @@ ${base ? `  if (N.z < .5) {
   }
   // between two wires of one layer it is dark, darkest at the foot
   float h = clamp((P.z - uSpan.x) / max(uSpan.y - uSpan.x, .01), 0., 1.), side = 1. - clamp(N.z, 0., 1.), beside = side > .003 ? cov(uSelf, P.xy + normalize(vN.xy + 1e-5) * .42, .28) * side : 0.;
-  float nook = mix(1., .18 + .82 * h * h, beside) * mix(1., .55 + .45 * h, side);
+  float nook = mix(1., .18 + .82 * h * h, beside * uAir.w) * mix(1., .55 + .45 * h, side * uAir.w);
   // one warm lamp for the broad, soft part of the shine: it throws the shadows of the wires above
   vec3 L = normalize(uKey - P), H = normalize(L + V); float nl = max(dot(N, L), 0.); vec3 tl = max(uUpZ - P.z, 0.) / max(L.z, .1);
-  float lit = .62; if (uRich > 0. && L.z > 0.) lit = mix(lit, (1. - .95 * cov(uUp1, P.xy + L.xy * tl.x, .03 + tl.x * .11)) * (1. - .95 * cov(uUp2, P.xy + L.xy * tl.y, .03 + tl.y * .11)) * (1. - .9 * cov(uUp3, P.xy + L.xy * tl.z, .03 + tl.z * .11)), uRich);
+  float lit = .62; if (uRich > 0. && L.z > 0.) lit = mix(lit, (1. - .95 * uAir.z * cov(uUp1, P.xy + L.xy * tl.x, .03 + tl.x * .11)) * (1. - .95 * uAir.z * cov(uUp2, P.xy + L.xy * tl.y, .03 + tl.y * .11)) * (1. - .9 * uAir.z * cov(uUp3, P.xy + L.xy * tl.z, .03 + tl.z * .11)), uRich);
   float a = .30, nh = max(dot(N, H), 0.), dd = nh * nh * (a - 1.) + 1., lobe = a / (dd * dd) * .22;
   // light is also lost straight above, more so the closer the next layer is
-  vec3 dz = max(uUpZ - P.z, .05); float roof = 1. - max(N.z, 0.) * clamp(.75 * cov(uUp1, P.xy, .12 + dz.x * .7) / (1. + dz.x * dz.x * .22) + .35 * cov(uUp2, P.xy, .3 + dz.y * .7) / (1. + dz.y * dz.y * .1), 0., .92);
+  vec3 dz = max(uUpZ - P.z, .05); float roof = 1. - max(N.z, 0.) * clamp(.75 * cov(uUp1, P.xy, .12 + dz.x * .7) / (1. + dz.x * dz.x * .22) + .35 * cov(uUp2, P.xy, .3 + dz.y * .7) / (1. + dz.y * dz.y * .1), 0., .92) * uAir.z;
   vec3 F = uF0 + (1. - uF0) * pow(1. - nv, 5.) * .7;
-  vec3 c = seen * F * uMat.w * nook * mix(1., roof, .55) + uF0 * (nl * uMat.y + lobe * nl) * lit * vec3(1., .95, .86) * 1.55 * nook * roof + uF0 * .035 * roof * nook;
+  vec3 c = seen * F * uMat.w * nook * mix(1., roof, .55) + uF0 * (nl * uMat.y + lobe * nl) * lit * vec3(1., .95, .86) * uAir.y * nook * roof + uF0 * uAir.x * roof * nook;
   c += uF0 * uBack * max(-N.z, 0.) * (.5 + .5 * max(dot(N, L), 0.));            // undersides get a soft light of their own
   c = c * (1. + .55 * uLitUp) + uF0 * .16 * uLitUp * nook;
   float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
@@ -88,9 +88,9 @@ precision highp float; out vec4 o; void main(){ o = vec4(1.); }`;
 export const SHOW_VS = `#version 300 es
 out vec2 vU; void main(){ vU = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(vU * 2. - 1., 0., 1.); }`;
 export const SHOW_FS = `#version 300 es
-precision highp float; in vec2 vU; uniform sampler2D uT; uniform float uA; uniform vec4 uGlow; uniform vec2 uReach; out vec4 o;
-// uGlow: a soft light around the one layer that was picked, in its colour. The other layers are nearly gone then, so what is there is that layer
-void main(){ o = texture(uT, vU); if (uGlow.a > 0.) { float s = 0., w = 0.; for (int i = 0; i < 28; i++) { float r = sqrt((float(i) + .5) / 28.), a = float(i) * 2.39996, k = exp(-2.2 * r * r); s += k * smoothstep(.35, .95, texture(uT, vU + vec2(cos(a), sin(a)) * r * uReach).a); w += k; } o.rgb += uGlow.rgb * uGlow.a * (s / w) * (1. - .75 * o.a); } o *= uA; }`;
+precision highp float; in vec2 vU; uniform sampler2D uT; uniform float uA, uDeep; uniform vec4 uGlow; uniform vec2 uReach; out vec4 o;
+// uGlow: a soft light around the one layer that was picked, in its colour. On a pale ground it is a deep tint instead (uDeep), that covers what is behind. The other layers are nearly gone then, so what is there is that layer
+void main(){ o = texture(uT, vU); if (uGlow.a > 0.) { float s = 0., w = 0.; for (int i = 0; i < 28; i++) { float r = sqrt((float(i) + .5) / 28.), a = float(i) * 2.39996, k = exp(-2.2 * r * r); s += k * smoothstep(.35, .95, texture(uT, vU + vec2(cos(a), sin(a)) * r * uReach).a); w += k; } float g = uGlow.a * (s / w); o += vec4(uGlow.rgb * g * (1. - .75 * o.a), uDeep * g * (1. - o.a)); } o *= uA; }`;
 /** Only where the cells hide everything behind them: nearest of all in the depth buffer. */
 export const HIDE_VS = SHOW_VS.replace('0., 1.); }', '-1., 1.); }');
 export const HIDE_FS = `#version 300 es

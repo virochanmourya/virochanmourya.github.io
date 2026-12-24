@@ -13,7 +13,7 @@ export function pipeline() {
   const N = () => RUNS[run].cycles.length, cycle = () => Math.max(0, Math.min(N() - 1, Math.floor(t))), still = () => !playing || asked !== null;
 
   /** "[2]" becomes the small numbered dot of that instruction. */
-  function marked(s: string) { return s.split(/(\[\d\])/).filter(Boolean).map((p) => { if (!/^\[\d\]$/.test(p)) return document.createTextNode(p); const n = document.createElement('i'); n.textContent = p[1]; n.style.background = COLOURS[+p[1] - 1]; return n; }); }
+  function marked(s: string) { return s.split(/(\[\d\])/).filter(Boolean).map((p) => { if (!/^\[\d\]$/.test(p)) return document.createTextNode(p); const n = document.createElement('i'); n.textContent = p[1]; n.style.background = `var(${COLOURS[+p[1] - 1]})`; return n; }); }
   function open(i: number, at = -LEAD) {
     run = i; t = at; goal = null; shown = ''; const R = RUNS[run]; names = R.code.map((c) => c.split(' ')[0].toLowerCase()); title.textContent = R.title;
     code.replaceChildren(...R.code.map((s, k) => { const li = document.createElement('li'); li.append(...marked(`[${k + 1}]`), ...marked(s)); return li; }));
@@ -29,8 +29,8 @@ export function pipeline() {
     cols = R.cycles.map((c, k) => { const b = document.createElement('button'), n = el('span'); b.type = 'button'; n.textContent = String(k + 1); b.append(n); b.onclick = () => to(k); b.setAttribute('aria-label', `Cycle ${k + 1}: ` + (c.s.map((q, z) => q > 0 ? `${names[q - 1]} ${q} in ${STAGE[z]}${c.x?.includes(q) ? ', dropped' : c.h?.includes(z) ? ', stalled' : ''}` : '').filter(Boolean).join('; ') || 'empty')); put(b, 'at', '1', String(k + 2)); b.style.gridRowEnd = '-1'; return b; });
     R.code.forEach((s, k) => { const e = put(el('span'), 'row', String(k + 2), '1'), m = el('span'), rest = el('span'), w = s.split(' '); m.textContent = w[0]; rest.className = 'rest'; rest.append(...marked(w.length > 1 ? '\u00a0' + w.slice(1).join(' ') : '')); e.append(...marked(`[${k + 1}]`), m, rest); });
     R.cycles.forEach((c, k) => {
-      c.s.forEach((q, z) => { if (q <= 0) return; const e = put(el('b'), `s${c.x?.includes(q) ? ' lost' : c.h?.includes(z) ? ' wait' : ''}`, String(q + 1), String(k + 2)); e.textContent = STAGE[z]; e.style.setProperty('--c', COLOURS[q - 1]); e.setAttribute('aria-hidden', 'true'); cells.push([e, k]); });
-      for (const [w, z] of [['ex', 3], ['mem', 4]] as const) if (c.w[w]) { const e = put(el('i'), `way ${w}`, String(c.s[z] + 1), String(k + 2)); e.style.gridRowEnd = String(c.s[2] + 2); e.style.setProperty('--c', COLOURS[c.s[z] - 1]); cells.push([e, k]); }
+      c.s.forEach((q, z) => { if (q <= 0) return; const e = put(el('b'), `s${c.x?.includes(q) ? ' lost' : c.h?.includes(z) ? ' wait' : ''}`, String(q + 1), String(k + 2)); e.textContent = STAGE[z]; e.style.setProperty('--c', `var(${COLOURS[q - 1]})`); e.setAttribute('aria-hidden', 'true'); cells.push([e, k]); });
+      for (const [w, z] of [['ex', 3], ['mem', 4]] as const) if (c.w[w]) { const e = put(el('i'), `way ${w}`, String(c.s[z] + 1), String(k + 2)); e.style.gridRowEnd = String(c.s[2] + 2); e.style.setProperty('--c', `var(${COLOURS[c.s[z] - 1]})`); cells.push([e, k]); }
     });
     time.replaceChildren(grid); time.scrollLeft = 0;
   }

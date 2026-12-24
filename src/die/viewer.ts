@@ -1,5 +1,8 @@
 import { BODY, DULL, SOFT, FULL_VS, RECT_FS, RECT_VS, SLAB_FS, SLAB_VS, SLANT_FS, SLANT_VS, composeShader, type Mode } from './shaders';
 import { apply, camera, clamp, mix, onPlane, smooth, view, type Camera, type View } from '../camera';
+import { Shadow } from '../shadow';
+import { theme } from '../theme';
+import { ground } from '../theme/scene';
 import { CUTS, GRID, LAYERS, PARTS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
 
 /** Colours follow docs/assets/src/render_chip.py. Pads are pale aluminium: orange is kept for faults. */
@@ -64,6 +67,8 @@ export class DieViewer {
   /** The loupe: centre, radius now and at most in CSS pixels, how visible it is, and `deep`: 0 the core with its upper metals taken away, 1 the pads as a cutaway in steps. */
   lens: { x: number; y: number; r: number; size: number; on: number; deep: number } | null = null;
   private worth: { n: number; at: Uint8Array } | null = null;
+  /** How much of the chip is still there while the cells take over, 0 to 1. In the dark theme it only gets darker, which is part of `dim`. On a pale ground it gets see-through instead. */
+  there = 1;
   /** Drawn over the die with the same matrix (the clock tree). */
   over: ((v: View, w: number, h: number, dpr: number) => void) | null = null;
   info: DieInfo | null = null;
@@ -75,6 +80,7 @@ export class DieViewer {
   onneeds: () => void = () => {};
   onerror: (m: string) => void = () => {};
 
+  private shadow: Shadow | null = null;
   private worker: Worker;
   private slab: WebGLProgram; private rect: WebGLProgram; private slant: WebGLProgram; private compose = new Map<Mode, WebGLProgram>();
   private u = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
@@ -291,7 +297,7 @@ export class DieViewer {
       for (const [at, u, w, a, b, n, lit] of faces) {
         if (n[0] * (v.eye[0] - at[0]) + n[1] * (v.eye[1] - at[1]) + n[2] * (v.eye[2] - at[2]) <= 0 || !lit) continue;
         gl.uniform3f(L('uP'), at[0], at[1], at[2]); gl.uniform3f(L('uU'), u[0], u[1], u[2]); gl.uniform3f(L('uV'), w[0], w[1], w[2]); gl.uniform2f(L('uLen'), a, b); gl.uniform3f(L('uN'), ...n);
-        gl.uniform1f(L('uLit'), lit * (n[2] < 0 ? 1.4 : 1) * this.dim * (1 - .7 * f) * (1 - .3 * local)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.uniform1f(L('uSolid'), this.solidity); gl.uniform1f(L('uLit'), lit * (n[2] < 0 ? 1.4 : 1) * this.bright * (1 - .7 * f) * (1 - .3 * local)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     }
     gl.disable(gl.BLEND);
@@ -385,7 +391,7 @@ export class DieViewer {
     gl.uniform1f(L('uNear'), near); gl.uniform1f(L('uRich'), round ? 1 : this.rich); gl.uniform1f(L('uPxUnits'), 1 / v.unit);
     // edge and shade widths grow with the zoom, as if every wire had a fixed thickness
     gl.uniform1f(L('uLift'), clamp(pxPerUm / this.k * .055, 1, 5) * this.k); gl.uniform1f(L('uCast'), clamp(pxPerUm / this.k * .3, 2, 26) * this.k);
-    const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.dim * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSpot'), round ? 0 : this.spot); gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
+    const local = clamp(Math.log2(tone) / 3); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), this.glow * (round ? 1 : this.bright * mix(this.exposure(), 1, local))); gl.uniform1f(L('uSolid'), round ? 1 : this.solidity); gl.uniform1f(L('uSpot'), round ? 0 : this.spot); gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
     { const part = Math.min(1, cam.gap / 120); gl.uniform1f(L('uPart'), part); gl.uniform1fv(L('uBody'), BODY(local, part)); gl.uniform4f(L('uSoft'), ...SOFT(local, part)); }
     gl.uniform1f(L('uQuiet'), round ? 0 : Math.min(this.quiet, 1 - .5 * clamp(Math.log2(tone / .9) / 1.4)));
     gl.uniform3f(L('uLight'), this.light.x, this.light.y, this.light.z);
@@ -396,6 +402,9 @@ export class DieViewer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** What dimming does: in the dark theme it takes light away, on a pale ground it lets the ground through. */
+  private get bright() { return theme.day > 0 ? mix(this.dim, Math.min(1, this.dim / Math.max(this.there, .002)), theme.day) : this.dim; }
+  private get solidity() { return theme.day > 0 ? mix(1, this.there, theme.day) : 1; }
   /** The lower layers cover little of the chip, so from far away they look dark by themselves. Expose for the highest layer that is on. */
   private exposure() { let g = 1; for (const [l, k] of EXPOSE) g = mix(g, k, this.show[l]); return g; }
 
@@ -443,7 +452,7 @@ export class DieViewer {
     let more = this.info ? this.build(this.ready ? 4 : 10) : false;
     if (!this.ready) return more || this.masksLeft > 0 && this.queue.length > 0;
     this.stats.rects = 0; this.stats.tiles = 0; this.stats.near = 0;
-    if (this.dim <= .002) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return more; }
+    const back = ground(), solid = this.solidity; if (this.dim <= .002) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(...back, 1); gl.clear(gl.COLOR_BUFFER_BIT); return more; }
     const low = k < 1 ? this.lower(W, H) : null, to = low?.fbo ?? null, masks = low?.near ?? this.near; this.dpr = this.css.dpr * k;
     const size = this.info!.size, v = view(cam, W, H, this.dpr, 200), pxPerUm = v.unit * 200, deep = smooth((this.dim - .2) / .4), shown = (l: LayerName) => this.show[l] * (this.under && LOW.has(l) ? deep : 1);
     // polygons take over from the masks where a mask pixel would be larger than a screen pixel
@@ -455,11 +464,12 @@ export class DieViewer {
     if (near > 0) this.polygons(cam, v, masks, shown);
     this.stats.near = near;
     gl.bindFramebuffer(gl.FRAMEBUFFER, to);
-    gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.depthMask(true); gl.clearColor(...back, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const veiled = this.veil?.(more || this.queue.length > 0, to, W, H) ?? false; gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, W, H);
     // farthest first: usually the silicon and then the layers. From underneath the silicon is in front, and hides layers that lie on it.
     const last = below && v.eye[2] < (-2.6 * cam.gap - cam.z) * 200, lifted = smooth(Math.max(cam.gap / 40, ...LAYERS.map((l) => this.drop[l] / 60)));
-    if (!last) this.body(cam, v, lifted, false);
+    if (theme.day > 0 && near < 1) { const S = size / 2, h = 200 * SILICON; (this.shadow ??= new Shadow(gl)).draw(v.m, [S, S], [S - cam.x * 200, S - cam.y * 200, (-2.6 * cam.gap - cam.z) * 200 - h], size * .3, [size * .02, -size * .035], smooth((flat - .02) / .3) * solid); }
+    if (!last) this.body(cam, v, lifted, theme.day > 0);
     if (!below || apart) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.clip(cam, v, W, H);
