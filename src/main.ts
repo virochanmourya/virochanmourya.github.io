@@ -149,11 +149,10 @@ function start() {
     // scrolling opens the stack, on top of whatever a hand has done to it
     const auto = still() ? 1 : ramp(c, .14, .56); if (auto <= 0) { k.open = 0; stackView.hand = false; } else if (auto !== stackView.from) k.open = clamp(k.open + auto - stackView.from); if (auto >= 1 && !stackView.hand) k.open = 1; stackView.from = auto; gripValue();
     // on a dark laptop the text sits on a dark side while it passes over the metal (--on). Everywhere else (theme.flow) the metal fills the window, see dusk() below (--n). All of it is always worked out, and style.css takes what it needs: nothing is left over after a change of theme
-    const over = y < marks.die ? 1 - ramp(y / marks.die, .72, 1) : y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style, big = 1 - ramp(y / marks.die, .3, .9); const far = marks.cells - marks.dive, down = (y - marks.dive) / far; sh.setProperty('--on', over.toFixed(3));
+    const over = y < marks.cells ? ramp(y, marks.dive, mix(marks.dive, marks.cells, .22)) : 1 - ramp(c, .1, .2); const sh = $('.shade').style; const far = marks.cells - marks.dive, down = (y - marks.dive) / far; sh.setProperty('--on', over.toFixed(3));
     // there the words about the chip are only there while the chip stands clear of them
     const seen = narrow(size) ? ramp(y / marks.die, .8, .97) : 1 - ramp(down, .04, .1); about.style.setProperty('--seen', seen.toFixed(3)); about.classList.toggle('gone', seen < .02);
     dusk();
-    sh.setProperty('--deep', (18 + 18 * big).toFixed(1) + '%'); sh.setProperty('--clear', (27 + 23 * big).toFixed(1) + '%'); sh.setProperty('--foot', big.toFixed(3));
     const left = stage.getBoundingClientRect().bottom, off = left < 0, woke = asleep && !off; asleep = off; world.left = left; world.sleep(off || lost); if (woke) world.arrive(); world.wake();
   };
   addEventListener('scroll', () => { if (!flight.on) scrolled(); }, { passive: true });
@@ -481,7 +480,7 @@ const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight,
     world.jump(); requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.add('is-live'); root.classList.remove('away'); liveAt = performance.now(); hintFor(scene); chrome(); world.wake(); }));
     world.loadRest(base).then(() => { chrome(); scrolled(); }).catch((e) => { if (!world.die.gl.isContextLost()) throw e; });
   };
-  // the other theme: the same moment, drawn again. Only on a laptop the opening stands a little differently, and the camera walks there
+  // the other theme: the same moment, drawn again
   theme.onset(() => { if (root.classList.contains('flat')) return; scrolled(); dusk(true); if (!world.die.ready) return; if (still()) world.jump(); else world.follow(7); world.paint(); });
   Object.assign(world.light, LIGHT); Object.assign(world.die.light, LIGHT);
   // where the shade's solid part ends on a phone: under the words, also when their letters arrive late

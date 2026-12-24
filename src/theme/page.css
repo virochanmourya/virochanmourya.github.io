@@ -72,7 +72,6 @@
   --scale-halo:0 0 6px #000;
   --now-halo:0 0 8px #000;
   --shade:linear-gradient(90deg,#000d 0,#000b 40.74%,#0006 70.37%,#0000);
-  --shade-c:#000;
   --shade-b:#000b;
   --shade-d:#000d;
   --shade-e:#000e;
@@ -239,7 +238,6 @@
   --scale-halo:0 0 3px #fff,0 0 6px #fff,0 0 10px #fff;
   --now-halo:0 0 8px #f4f4f2;
   --shade:linear-gradient(90deg,#f4f4f2 0,#f4f4f2 60%,#f4f4f200 78%);
-  --shade-c:#f4f4f200;
   --shade-b:#f4f4f2;
   --shade-d:#f4f4f200;
   --shade-e:#f4f4f2;

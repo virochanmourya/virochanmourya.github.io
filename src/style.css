@@ -70,8 +70,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .stage canvas{touch-action:pan-y;outline:none;opacity:0;cursor:zoom-in;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .stage canvas:focus-visible{outline:2px solid var(--ink);outline-offset:-4px}
 .is-live .stage canvas{opacity:1;transition:opacity .5s linear}.is-live .first{visibility:hidden;transition:visibility 0s .5s}
-/* the picture is taken at 1920 x 1080. In a narrower window the camera stands a little differently, see index.html */
-.flow .first img{transform:var(--still,none);transform-origin:var(--still-at,50%)}@media(scripting:none){.theme,img:not([src]){display:none}}
+/* the picture is taken for 1920 x 1080, with 64 more below: in a narrower window the camera stands a little differently and that part shows, see index.html */
+@supports(width:1cqw){@media(min-aspect-ratio:4/5){.first{container-type:size}.first img{--w:max(100cqw,177.7778cqh);inset:auto;width:var(--w);max-width:none;height:auto;aspect-ratio:1920/1144;left:calc((100cqw - var(--w))*.62);top:calc((100cqh - var(--w)*.5625)/2);transform-origin:50% 47.2028%}}}
+.first img{transform:var(--still,none)}@media(scripting:none){.theme,img:not([src]){display:none}}
 .away .stage canvas{opacity:0;transition:none}.away:not(.at-open) .first{display:none}.away.at-open .first{visibility:visible;transition:none}
 .fading .stage canvas{opacity:0;transition:opacity .16s}
 .at-die .stage canvas,.at-cells .stage canvas,.exploring .stage canvas{cursor:grab}.dragging .stage canvas{cursor:grabbing!important}
@@ -285,7 +286,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .place{width:auto;left:20px;right:20px;margin:0 -12px -10px;padding:12px;max-width:29em}.flown:not(.at-open) .scale{bottom:calc(100lvh - 100svh + 310px)}
   /* the controls fill the lower part, so the words of the clock and the assembly take the place of the heading */
   .say{top:62px;bottom:auto;width:calc(100vw - 40px)}.exploring .say{top:78px}.saying .intro{opacity:0;visibility:hidden}
-  .shade{right:0;background:linear-gradient(#0000 80%,color-mix(in srgb,var(--shade-c) calc(var(--foot)*70%),#0000) 94%),linear-gradient(var(--shade-e) 0,var(--shade-b) var(--deep),#0000 var(--clear))}.flown .shade{background:linear-gradient(var(--shade-e) 0,var(--shade-b) 36%,#0000 52%,#0000 60%,var(--shade-d) 78%)}.flown:not(.at-open) .shade{background:linear-gradient(#0000 56%,var(--shade-d) 80%)}
+  .shade{right:0}.flown .shade{background:linear-gradient(var(--shade-e) 0,var(--shade-b) 36%,#0000 52%,#0000 60%,var(--shade-d) 78%)}.flown:not(.at-open) .shade{background:linear-gradient(#0000 56%,var(--shade-d) 80%)}
   .bars td{white-space:normal}.cols,.story{grid-template-columns:minmax(0,1fr)}.story .bars{grid-area:auto;margin-top:26px}.pipe{max-width:520px;margin-inline:auto;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}.pipe>*{grid-column:1/-1}.head,.player{display:contents}.pipe .chip>svg[class^=wide]{display:none}.pipe:not(.detailed) .chip>.tall,.pipe.detailed .chip>.tall-more{display:block}.pick{gap:0 18px}.pick button{font-size:15px}.title{grid-column:1;grid-row:2;font-size:16px;line-height:24px}.count{grid-area:2/2;line-height:24px;font-size:14px}.chip{grid-row:3}.step{grid-area:4/1/auto/-1;margin:0;min-height:4.5em}.keys{grid-area:5/1/auto/-1;gap:6px}.speeds{gap:6px}.keys button{padding:0 11px;font-size:14.5px;gap:5px}.keys .play{min-width:70px}.code{grid-area:6/1/auto/-1;margin-top:6px;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:0 8px;min-height:72px;font-size:12.5px;letter-spacing:-.02em}.time{grid-row:7}.key{grid-row:8;font-size:13.5px}.pipe figcaption{grid-row:9}.row{min-width:0;padding-right:8px}.row .rest{display:none}.pick .level button{padding:11px 9px}.s{margin:3px 5px}
   .end h2{max-width:16em}.end nav{gap:8px}.end nav a{padding:10px 13px;font-size:15px}.end img{width:100%;opacity:var(--end-pic-small)}.light .end{overflow:visible}.light .end picture{display:block;position:relative;height:0}.light .end img{inset:auto 0 10px;margin:auto;width:min(61vw,340px);height:auto;aspect-ratio:43/27;-webkit-mask:linear-gradient(#0000 11%,#000 18%);mask:linear-gradient(#0000 11%,#000 18%)}.end .tools{margin-top:28px}
   .cap{background:var(--cap-plate);box-shadow:0 0 0 var(--cap-pad) var(--cap-plate)}
@@ -317,13 +318,13 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 @media(min-width:2200px){body{font-size:20px}.small,.cap{font-size:16px}.col{width:500px}table{font-size:17px}caption{font-size:16px}.panel{width:262px;font-size:18px}.names button{font-size:19px}.names button small{font-size:16px}.pins button,.lens-name,.tip,.hint,.scale{font-size:17px}}
 
 /* ---- no WebGL: photographs, and all the text */
-.flat :is(.live,.stage canvas,.panel,.topbar,.lens-name,.tip,.say,.place){display:none!important}.flat .shade{--on:1!important;--deep:36%!important;--clear:50%!important;--foot:1!important}
+.flat :is(.live,.stage canvas,.panel,.topbar,.lens-name,.tip,.say,.place){display:none!important}.flat .shade{display:none}
 .flat .bar{position:absolute}.flat .stage{position:absolute;inset:0 0 auto 0;height:100svh}.flat .scenes{pointer-events:auto}
 .flat #die,.flat #cells{height:auto;background:var(--page);padding:clamp(48px,7vw,100px) var(--edge)}.flat .dive{display:none}
 .flat .col{position:static;width:auto;height:auto;margin:0!important;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:32px clamp(32px,6vw,90px);align-items:start}
 .flat .intro{position:static;padding:0;margin:0}.flat .still{display:block;grid-column:2;grid-row:1/3}.flat .still img{width:100%;height:auto;display:block}.flat .numbers{margin:0;padding:0}
 @media(max-width:899px){.flat .bar{position:static}.flat .col{display:block;width:auto}.flat .still{margin:24px 0}}
-.light.flat .shade{--on:0!important}.light.flat .bar::before{display:none}
+.light.flat .bar::before{display:none}
 /* ---- reduced motion: fixed views with a fade between them */
 @media(prefers-reduced-motion:reduce){.gloss.lit{background:none;-webkit-text-fill-color:currentColor;color:var(--strong)!important;filter:none;text-decoration-color:var(--strong)}*{transition-duration:.01s!important}.is-live .stage canvas,.fading .stage canvas{transition:opacity .16s linear!important}.dive{height:40vh}#cells{height:170vh}#die .col{margin-bottom:40vh}html{scroll-behavior:auto}}
 /* room for the Rotate button */
