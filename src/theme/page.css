@@ -1,6 +1,6 @@
 /* Every colour of the page, by name, for both themes. The colours of the scenes are next to it, in scene.ts.
    Dark is what stands without a class. `.light` on <html> is the other one. */
-:root,.light .screen{
+:root{
   color-scheme:dark;
   /* the layers of the chip */
   --l-comp:#bd74bd;
@@ -330,21 +330,4 @@
   /* contact picture */
   --end-pic:.3;
   --end-pic-small:.13;
-}
-
-/* The diagram of the processor as a dark screen on the light page: the colours of the dark theme, on blue-black glass */
-.light .screen{
-  --page:#0a0e15;
-  --block:#121823;
-  --block-asked:#1d2533;
-  --well:#070a10;
-  --line:#26303e;
-  --grid-line:#1b2330;
-  --bubble:#121823d0;
-  --cell-fill:46%;
-  --cell-edge:88%;
-  --wait-a:56%;
-  --wait-b:20%;
-  --screen:radial-gradient(120% 90% at 50% 0,#141c29,#0a0e15 70%);
-  --screen-edge:inset 0 1px 0 #ffffff26,inset 0 0 0 1px #ffffff0f,0 1px 2px #1c243040,0 18px 50px #1c24303d;
 }

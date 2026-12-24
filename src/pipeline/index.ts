@@ -9,7 +9,6 @@ const LEAD = .45, TAIL = .75;
 
 export function pipeline() {
   const fig = document.querySelector<HTMLElement>('.pipe')!, $ = <T extends Element>(s: string) => fig.querySelector<T>(s)!, pick = $<HTMLElement>('.pick'), title = $<HTMLElement>('.title'), code = $<HTMLElement>('.code'), step = $<HTMLElement>('.step'), count = $<HTMLElement>('.count'), prev = $<HTMLButtonElement>('.prev'), next = $<HTMLButtonElement>('.next'), play = $<HTMLButtonElement>('.play'), canvas = $<HTMLCanvasElement>('canvas'), speeds = [...fig.querySelectorAll<HTMLButtonElement>('[data-pace]')];
-  if (/[?&]core=b/.test(location.search)) fig.classList.add('screen');   // for the choice between two versions
   const level = $<HTMLElement>('.level'), calm = matchMedia('(prefers-reduced-motion: reduce)'), svgs = [...fig.querySelectorAll<SVGSVGElement>('.chip > svg')]; let scenes: Scene[] = [], scene: Scene | null = null;
   let more = false, busy = 0, hurry = false; let run = 0, t = -LEAD, pace = .9, playing = !calm.matches, only = false, seen = false, frame = 0, last = 0, goal: number | null = null, asked: Block | null = null, held = false, shown = '', names: string[] = []; const tabs: HTMLElement[] = [];
   const N = () => RUNS[run].cycles.length, cycle = () => Math.max(0, Math.min(N() - 1, Math.floor(t))), still = () => !playing || asked !== null;
