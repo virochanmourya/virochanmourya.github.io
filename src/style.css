@@ -60,6 +60,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .stage canvas{touch-action:pan-y;outline:none;opacity:0;cursor:zoom-in;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .stage canvas:focus-visible{outline:2px solid var(--ink);outline-offset:-4px}
 .is-live .stage canvas{opacity:1;transition:opacity .5s linear}.is-live .first{visibility:hidden;transition:visibility 0s .5s}
+/* the first picture exists for the dark theme only: in light the chip appears on the empty ground */
+.light .first{visibility:hidden!important}
 .away .stage canvas{opacity:0;transition:none}.away:not(.at-open) .first{display:none}.away.at-open .first{visibility:visible;transition:none}
 .fading .stage canvas{opacity:0;transition:opacity .16s}
 .at-die .stage canvas,.at-cells .stage canvas,.exploring .stage canvas{cursor:grab}.dragging .stage canvas{cursor:grabbing!important}

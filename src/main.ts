@@ -18,7 +18,7 @@ import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
-const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); }); };
+const flat = () => { if (!root.classList.contains('flat')) keeping(() => { root.classList.add('flat'); root.classList.remove('is-live', 'away'); theme.dark(); }); };
 
 function start() {
   let world: World;
