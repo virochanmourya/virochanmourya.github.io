@@ -76,8 +76,9 @@
   --shade-b:#000b;
   --shade-d:#000d;
   --shade-e:#000e;
-  --over-scene:#0000,#000b 30px calc(100% - 26px),#0000;
   /* glass and gloss */
+  --night:#000;
+  --dawn:#000;
   --bar-blur:blur(14px) brightness(.34) saturate(1.25);
   --bar-mask:linear-gradient(#000 52%,#000b 68%,#0004 84%,#0000);
   --bar-fill:#0000002e;
@@ -241,9 +242,8 @@
   --shade-b:#f4f4f2;
   --shade-d:#f4f4f200;
   --shade-e:#f4f4f2;
-  --over-scene:#f4f4f200,#f4f4f2e6 30px calc(100% - 26px),#f4f4f200;
   /* glass and gloss */
-  --navy:#0a1426;
+  --night:#0a1426;
   --dawn:#2f5590;
   --bar-blur:blur(16px) saturate(1.2);
   --bar-mask:linear-gradient(#000 63%,#0000 78%);

@@ -70,8 +70,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .stage canvas{touch-action:pan-y;outline:none;opacity:0;cursor:zoom-in;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .stage canvas:focus-visible{outline:2px solid var(--ink);outline-offset:-4px}
 .is-live .stage canvas{opacity:1;transition:opacity .5s linear}.is-live .first{visibility:hidden;transition:visibility 0s .5s}
-/* the light picture is taken at 1920 x 1080. In a narrower window the camera stands a little differently, see index.html */
-.light .first img{transform:var(--still,none);transform-origin:var(--still-at,50%)}@media(scripting:none){.theme,img:not([src]){display:none}}
+/* the picture is taken at 1920 x 1080. In a narrower window the camera stands a little differently, see index.html */
+.flow .first img{transform:var(--still,none);transform-origin:var(--still-at,50%)}@media(scripting:none){.theme,img:not([src]){display:none}}
 .away .stage canvas{opacity:0;transition:none}.away:not(.at-open) .first{display:none}.away.at-open .first{visibility:visible;transition:none}
 .fading .stage canvas{opacity:0;transition:opacity .16s}
 .at-die .stage canvas,.at-cells .stage canvas,.exploring .stage canvas{cursor:grab}.dragging .stage canvas{cursor:grabbing!important}
@@ -223,25 +223,25 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .end img{position:absolute;right:0;top:0;z-index:-1;width:46%;height:100%;object-fit:cover;object-position:72% 50%;opacity:var(--end-pic);-webkit-mask:linear-gradient(90deg,#0000,#000 60%);mask:linear-gradient(90deg,#0000,#000 60%)}
 /* flown to from the opening: the menu and the whole name keep a clean ground */
 .light.flown .bar::before{opacity:1}@media(min-width:900px) and (min-aspect-ratio:9/10){.light.flown.at-open .shade{right:32%}}
-.light .place .row{background:none}.light #how{border-color:#0000;box-shadow:var(--panel-edge);border-radius:var(--pane-round)}
+.light #how{border-color:#0000;box-shadow:var(--panel-edge);border-radius:var(--pane-round)}
 .light .say{background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round);padding:14px 20px;text-shadow:none}
 /* the caption on a phone and the ruler lie on the model too: the same glass */
-.light .scale{background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round);padding:8px 11px 9px;margin:0 -11px -9px 0;text-shadow:none}
-@media(max-width:899px) and (max-aspect-ratio:9/10){.light .open .cap{right:auto;margin:0 20px -8px -10px;max-width:20.6em;padding:8px 10px;background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round)}}
-/* the flight into the chip, in light. The words about the chip leave before the metal reaches them (--seen). Over the metal the page turns navy, with the menu and the buttons: --n is how far, --t the same for letters, which change over in the middle of it. Both from dusk() in main.ts, .dusk while --n is over 0 */
+.flow .scale{background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round);padding:8px 11px 9px;margin:0 -11px -9px 0;text-shadow:none}
+@media(max-width:899px) and (max-aspect-ratio:9/10){.flow .open .cap{right:auto;margin:0 20px -8px -10px;max-width:20.6em;padding:8px 10px;background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round)}}
+/* the flight into the chip: one motion for both themes (.flow, theme/index.ts), the colours by name. Only a dark laptop has its own. The words about the chip leave before the metal reaches them (--seen). Over the metal the page turns to --night, with the menu and the buttons: --n is how far, --t the same for letters, which change over in the middle of it. Both from dusk() in main.ts, .dusk while --n is over 0 */
 .words{display:contents}
-.light:not(.flat) .intro{background:none}.light:not(.flat,.telling,.saying,.flying) #die .intro{opacity:var(--seen,1)}.light:not(.flat) #die .gone .intro{visibility:hidden}
-@media(min-width:900px) and (min-aspect-ratio:9/10),(max-height:560px) and (min-aspect-ratio:9/10){.light:not(.flat,.telling,.saying,.flying) #die .numbers{opacity:var(--seen,1)}.light:not(.flat) #die .gone .numbers{visibility:hidden}}
-@media(max-height:560px) and (min-aspect-ratio:9/10){.light:not(.flat) #die .words{display:block;position:relative;top:16px}.light:not(.flat) #die .numbers{margin-top:10px}}
-.light.flown:not(.at-open) .shade{opacity:0}.light:not(.flat) #cells .intro{transition:opacity .16s,visibility .16s}.light.telling #cells .intro{opacity:0;visibility:hidden}
-/* a wide window: the navy flows in from the left, the full height */
-.light:not(.flat,.flown,.exploring) .shade{opacity:var(--n,0)}.light:not(.flat,.flown) .shade{--a:color-mix(in srgb,var(--navy) calc(var(--n,0)*100%),var(--dawn));right:38%;background:linear-gradient(90deg,var(--a) 0,color-mix(in srgb,var(--a) 86%,#0000) 52%,color-mix(in srgb,var(--a) 40%,#0000) 76%,#0000)}
+.flow:not(.flat,.telling,.saying,.flying) #die .intro{opacity:var(--seen,1)}.flow:not(.flat) #die .gone .intro{visibility:hidden}
+@media(min-width:900px) and (min-aspect-ratio:9/10),(max-height:560px) and (min-aspect-ratio:9/10){.flow:not(.flat,.telling,.saying,.flying) #die .numbers{opacity:var(--seen,1)}.flow:not(.flat) #die .gone .numbers{visibility:hidden}}
+@media(max-height:560px) and (min-aspect-ratio:9/10){.flow:not(.flat) #die .words{display:block;position:relative;top:16px}.flow:not(.flat) #die .numbers{margin-top:10px}}
+.flow.flown:not(.at-open) .shade{opacity:0}.flow:not(.flat) #cells .intro{transition:opacity .16s,visibility .16s}.flow.telling #cells .intro{opacity:0;visibility:hidden}
+/* a wide window: the night flows in from the left, the full height */
+.flow:not(.flat,.flown,.exploring) .shade{opacity:var(--n,0)}.flow:not(.flat,.flown) .shade{--a:color-mix(in srgb,var(--night) calc(var(--n,0)*100%),var(--dawn));right:38%;background:linear-gradient(90deg,var(--a) 0,color-mix(in srgb,var(--a) 86%,#0000) 52%,color-mix(in srgb,var(--a) 40%,#0000) 76%,#0000)}
 /* a phone: it flows down from the top. The words are in place long before they show, so nothing travels over the picture */
-@media(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10){.light:not(.flat,.flown) .shade{right:0;background:linear-gradient(var(--a) var(--foot-y),color-mix(in srgb,var(--a) 93%,#0000) calc(var(--foot-y) + 40px),color-mix(in srgb,var(--a) 76%,#0000) calc(var(--foot-y) + 78px),color-mix(in srgb,var(--a) 48%,#0000) calc(var(--foot-y) + 120px),color-mix(in srgb,var(--a) 21%,#0000) calc(var(--foot-y) + 160px),color-mix(in srgb,var(--a) 6%,#0000) calc(var(--foot-y) + 188px),#0000 calc(var(--foot-y) + 206px))}
-  .light:not(.flat) #cells .col{position:relative;top:-150vh;height:calc(100% - 100svh + 150px + 150vh)}
-  .light:not(.flat) #cells .intro>*{opacity:var(--say,1)}.light:not(.flat) #cells .mute>*{pointer-events:none}
-  .light .scale{font-size:12px;padding:5px 8px 6px;margin:0 -8px -6px 0}.light .scale i{height:5px;margin-top:4px}}
-.light.dusk :is(.bar,.theme,.up,.hold,.scale,.hint,#cells .intro){--a:color-mix(in srgb,var(--navy) calc(var(--n,0)*100%),var(--dawn));--p:calc(var(--n,0)*100%);--q:calc(var(--t,0)*100%);--u:min(100%,calc(var(--n,0)*185%));--v:min(100%,calc((1 - var(--n,0))*230%));--menu:color-mix(in srgb,color-mix(in srgb,#fff var(--v),#dfe4ea) var(--q),color-mix(in srgb,#08090b var(--u),#2a2d32));--strong:color-mix(in srgb,#fff var(--q),#08090b);--ink:color-mix(in srgb,#fff var(--q),color-mix(in srgb,#08090b var(--u),#16181b));--note-big:color-mix(in srgb,color-mix(in srgb,#fff var(--v),#d5dde6) var(--q),color-mix(in srgb,#08090b var(--u),#3b3f45));--gold:color-mix(in srgb,#f5d588 var(--q),#08090b);
+@media(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10){.flow:not(.flat,.flown) .shade{right:0;background:linear-gradient(var(--a) var(--foot-y),color-mix(in srgb,var(--a) 93%,#0000) calc(var(--foot-y) + 40px),color-mix(in srgb,var(--a) 76%,#0000) calc(var(--foot-y) + 78px),color-mix(in srgb,var(--a) 48%,#0000) calc(var(--foot-y) + 120px),color-mix(in srgb,var(--a) 21%,#0000) calc(var(--foot-y) + 160px),color-mix(in srgb,var(--a) 6%,#0000) calc(var(--foot-y) + 188px),#0000 calc(var(--foot-y) + 206px))}
+  .flow:not(.flat) #cells .col{position:relative;top:-150vh;height:calc(100% - 100svh + 150px + 150vh)}
+  .flow:not(.flat) #cells .intro>*{opacity:var(--say,1)}.flow:not(.flat) #cells .mute>*{pointer-events:none}
+  .flow .scale{font-size:12px;padding:5px 8px 6px;margin:0 -8px -6px 0}.flow .scale i{height:5px;margin-top:4px}}
+.light.dusk :is(.bar,.theme,.up,.hold,.scale,.hint,#cells .intro){--a:color-mix(in srgb,var(--night) calc(var(--n,0)*100%),var(--dawn));--p:calc(var(--n,0)*100%);--q:calc(var(--t,0)*100%);--u:min(100%,calc(var(--n,0)*185%));--v:min(100%,calc((1 - var(--n,0))*230%));--menu:color-mix(in srgb,color-mix(in srgb,#fff var(--v),#dfe4ea) var(--q),color-mix(in srgb,#08090b var(--u),#2a2d32));--strong:color-mix(in srgb,#fff var(--q),#08090b);--ink:color-mix(in srgb,#fff var(--q),color-mix(in srgb,#08090b var(--u),#16181b));--note-big:color-mix(in srgb,color-mix(in srgb,#fff var(--v),#d5dde6) var(--q),color-mix(in srgb,#08090b var(--u),#3b3f45));--gold:color-mix(in srgb,#f5d588 var(--q),#08090b);
   --halo:0 0 6px color-mix(in srgb,var(--a) var(--p),#f4f4f2);
   --w:min(100%,calc(var(--n,0)*170%));--d:clamp(0%,calc((var(--n,0) - .62)*300%),100%);--b:clamp(0%,calc((var(--n,0) - .19)*150%),100%);--top:color-mix(in srgb,color-mix(in srgb,#ffffff2e var(--d),#ffffff0a) var(--w),#ffffffe6);--mid:color-mix(in srgb,color-mix(in srgb,#ffffff12 var(--d),#ffffff05) var(--w),#ffffff99);--low:color-mix(in srgb,color-mix(in srgb,#ffffff1f var(--d),#ffffff08) var(--w),#ffffffc4);--under:color-mix(in srgb,#0d1a30c7 var(--b),#ffffff80);--shine:color-mix(in srgb,#ffffff73 var(--p),#fff);--rim:color-mix(in srgb,#ffffff2b var(--p),#1c243021);--drop:color-mix(in srgb,#0006 var(--p),#1c243024);
   --up-fill:linear-gradient(var(--top),var(--mid) 55%,var(--low)),var(--under);--up-edge:inset 0 1px 0 var(--shine),inset 0 0 0 1px var(--rim),0 3px 12px var(--drop);--up-edge-hover:inset 0 1px 0 #fff,inset 0 0 0 1px var(--rim),0 5px 18px var(--drop);
@@ -251,7 +251,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .light.dusk .hold>:is(#reset,#help,#turns){color:var(--ink);background:color-mix(in srgb,#1b2840d9 var(--b),var(--field));border-color:color-mix(in srgb,#ffffff2b var(--p),var(--border));box-shadow:inset 0 1px 0 color-mix(in srgb,#ffffff59 var(--p),#fff0),0 3px 12px color-mix(in srgb,#0006 var(--p),#0000);transition:opacity .2s,visibility .2s}
 .light.dusk :is(.scale,.hint){color:var(--ink);background:color-mix(in srgb,#1b2840d9 var(--b),var(--label));box-shadow:inset 0 0 0 1px color-mix(in srgb,#ffffff2b var(--p),#1c24301a),inset 0 1px 0 color-mix(in srgb,#ffffff59 var(--p),#fff),0 8px 28px color-mix(in srgb,#0006 var(--p),#1c243021)}
 /* the card of a part: `row` is also a row of the timing chart, with its typewriter letters */
-.light .place .row{position:static;font:400 16px/24px var(--text)}
+.flow .place .row{background:none;position:static;font:400 16px/24px var(--text)}
 /* in light the chip lies whole on the page, and its picture ends in the colour of the page */
 .light .end{border-top-color:#0000}.light .end img{width:min(54%,1180px);object-fit:contain;object-position:100% 50%;opacity:1;-webkit-mask:none;mask:none}
 .end h2{font-size:clamp(24px,1.75vw,34px);line-height:1.2;max-width:26em}.mail{font-size:clamp(20px,1.2vw,24px);line-height:1.4;margin-top:14px}
@@ -262,7 +262,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   body{font-size:16px}
   .col{position:static;width:auto;height:auto;justify-content:flex-start;gap:0;padding:0}
   .theme{right:11px;top:0}.exploring .theme{top:10px}.bar{left:0;justify-content:space-between;gap:0;padding:0 64px 0 16px;font-size:13.5px;max-width:none}.bar::before{inset:0 0 -14px}.bar a{padding:12px 0}.at-open .bar{opacity:0;visibility:hidden}
-  .intro{position:sticky;top:26px;padding:26px 20px 26px;background:linear-gradient(var(--over-scene));z-index:1;margin-bottom:24px}.intro h2{font-size:26px}.intro p{margin-top:6px;font-size:15px;line-height:1.45}.intro .small{font-size:13px}
+  .intro{position:sticky;top:26px;padding:26px 20px 26px;z-index:1;margin-bottom:24px}.intro h2{font-size:26px}.intro p{margin-top:6px;font-size:15px;line-height:1.45}.intro .small{font-size:13px}
   #die .col{margin-bottom:0;height:126lvh}.dive{height:160vh}
   /* the sign-off results: a sheet over the controls */
   html:not(.flat) .numbers{position:fixed;inset:auto 0 0;z-index:5;padding:26px 20px max(18px,calc(100lvh - 100svh + 14px));background:var(--sheet-big);border-radius:16px 16px 0 0;box-shadow:var(--sheet-edge);visibility:hidden;transform:translateY(102%);transition:transform .38s cubic-bezier(.3,.75,.2,1),translate .25s,visibility 0s .38s;pointer-events:auto;touch-action:none;overscroll-behavior:contain}
@@ -320,7 +320,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .flat .bar{position:absolute}.flat .stage{position:absolute;inset:0 0 auto 0;height:100svh}.flat .scenes{pointer-events:auto}
 .flat #die,.flat #cells{height:auto;background:var(--page);padding:clamp(48px,7vw,100px) var(--edge)}.flat .dive{display:none}
 .flat .col{position:static;width:auto;height:auto;margin:0!important;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:32px clamp(32px,6vw,90px);align-items:start}
-.flat .intro{position:static;background:none;padding:0;margin:0}.flat .still{display:block;grid-column:2;grid-row:1/3}.flat .still img{width:100%;height:auto;display:block}.flat .numbers{margin:0;padding:0}
+.flat .intro{position:static;padding:0;margin:0}.flat .still{display:block;grid-column:2;grid-row:1/3}.flat .still img{width:100%;height:auto;display:block}.flat .numbers{margin:0;padding:0}
 @media(max-width:899px){.flat .bar{position:static}.flat .col{display:block;width:auto}.flat .still{margin:24px 0}}
 .light.flat .shade{--on:0!important}.light.flat .bar::before{display:none}
 /* ---- reduced motion: fixed views with a fade between them */

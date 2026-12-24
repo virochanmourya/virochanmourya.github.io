@@ -15,10 +15,10 @@ export const STILLS = {
   wide: { W: 1920, H: 1080, px: .62, py: .5, cam: { x: 760, y: 930, scale: .95, tilt: .9, turn: -.7 } },
   tall: { W: 430, H: 932, px: .5, py: .5, cam: { x: 960, y: 1105, scale: .41, tilt: .82, turn: -.64 } },
 };
-/** In the light theme nothing covers the chip, so it stands clear of the text: smaller and further to the right. */
+/** Where the page moves the shared way (theme.flow) nothing covers the chip, so it stands clear of the text: smaller and further to the right. */
 const CLEAR = { wide: { ...STILLS.wide, cam: { x: 401, y: 989, scale: .70, tilt: .86, turn: -.62 } }, tall: { ...STILLS.tall, cam: { x: 123, y: 1162, scale: .33, tilt: .8, turn: -.62 } } };
 export function opening(s: Size): Camera {
-  if (theme.light) { // the letters take a larger share of a narrow window
+  if (theme.flow) { // the letters take a larger share of a narrow window
     const tall = upright(s), f = tall ? CLEAR.tall : CLEAR.wide, k = Math.max(s.w / f.W, s.h / f.H), more = tall ? 0 : short(s) ? 2.5 : clamp((1920 - s.w) / 554, 0, 1.6);   // the first picture is moved the same way, in index.html
     return camera({ ...f.cam, scale: f.cam.scale * k * (1 - .06 * more), tone: 1 / k, vh: f.H * k, ox: (s.w - f.W * k) * (f.px - .5) + 175 * k * more, oy: (s.h - f.H * k) * (f.py - .5) + 10 * k * more });
   }
