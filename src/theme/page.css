@@ -166,8 +166,9 @@
   --wait-a:34%;
   --wait-b:14%;
   /* contact picture */
-  --end-pic:.3;
-  --end-pic-small:.13;
+  --gleam:.62;
+  --gleam-c:#fff6de;
+  --tag-line:#3a3f44;
 }
 
 :root.light{
@@ -336,6 +337,7 @@
   --wait-a:62%;
   --wait-b:20%;
   /* contact picture */
-  --end-pic:.3;
-  --end-pic-small:.13;
+  --gleam:.8;
+  --gleam-c:#fff8e6;
+  --tag-line:#cfd1d2;
 }

@@ -5,9 +5,9 @@
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <script>/* the theme, before anything is painted: the one that was chosen, or else the device's */{const h=document.documentElement,m=n=>document.querySelector(`meta[name=${n}]`);h.classList.remove('flat');let t=null;try{t=localStorage.getItem('theme')}catch{}if(t==='light'||t!=='dark'&&matchMedia('(prefers-color-scheme:light)').matches){h.classList.add('light');m('theme-color').content='#f4f4f2';m('color-scheme').content='light'}h.classList.toggle('flow',h.classList.contains('light')||matchMedia('(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10),(max-height:560px) and (pointer:coarse)').matches)
-/* every picture exists twice, /img/x for dark and /img/light/x for light. Only the ones in use are asked for: the elements carry data-src. Contact shows open- again in dark, and has its own, end-, in light */
-const at=(v,e)=>h.classList.contains('light')?v.replace(/\/img\//g,'/img/light/').replace(/open-/g,e?.closest('.end')?'end-':'open-'):v;
-window.pictures=()=>{for(const e of document.querySelectorAll('[data-src],[data-srcset]')){if(e.closest('.first')&&h.matches('.is-live:not(.away)'))continue;for(const a of['srcset','src'])if(e.dataset[a]&&e.getAttribute(a)!==at(e.dataset[a],e))e.setAttribute(a,at(e.dataset[a],e))}};
+/* every picture exists twice, /img/x for dark and /img/light/x for light. Only the ones in use are asked for: the elements carry data-src. */
+const at=v=>h.classList.contains('light')?v.replace(/\/img\//g,'/img/light/'):v;
+window.pictures=()=>{for(const e of document.querySelectorAll('[data-src],[data-srcset]')){if(e.closest('.first')&&h.matches('.is-live:not(.away)'))continue;for(const a of['srcset','src'])if(e.dataset[a]&&e.getAttribute(a)!==at(e.dataset[a]))e.setAttribute(a,at(e.dataset[a]))}};
 const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)').matches;p.rel='preload';p.as='image';p.type='image/avif';p.fetchPriority='high';if(wide){p.imageSrcset=at('/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w');p.imageSizes='100vw'}p.href=at(wide?'/img/open-wide.avif':'/img/open-tall.avif');document.head.append(p)}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Virochana N Mourya, physical design</title>
@@ -223,16 +223,21 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
   </section>
 
   <section class="end" id="contact" aria-labelledby="contact-h">
-    <picture>
-      <source media="(max-aspect-ratio: 4/5)" data-srcset="/img/open-tall.avif" type="image/avif">
-      <source media="(max-aspect-ratio: 4/5)" data-srcset="/img/open-tall.webp" type="image/webp">
-      <source data-srcset="/img/open-wide.avif 1920w, /img/open-wide-2x.avif 2880w" sizes="100vw" type="image/avif">
-      <img data-src="/img/open-wide.webp" alt="" loading="lazy" decoding="async">
-    </picture>
-    <h2 id="contact-h">Open to physical design internships in Bangalore</h2>
-    <p class="mail"><a href="mailto:virochanmourya@gmail.com">virochanmourya@gmail.com</a></p>
-    <nav aria-label="Contact links"><a class="pad" href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a><a class="line" href="mailto:virochanmourya@gmail.com">Email</a><a class="line" href="https://www.linkedin.com/in/virochanmourya" target="_blank" rel="noopener">LinkedIn</a><a class="line" href="https://github.com/virochanmourya" target="_blank" rel="noopener">GitHub</a></nav>
-    <p class="small tools">I work with SystemVerilog, LibreLane, OpenROAD, Yosys, KLayout, Magic, Netgen, Vivado, KiCad and Python.</p>
+    <div class="show"><div class="lean">
+      <picture>
+        <source media="(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10)" data-srcset="/img/end-tall.avif" type="image/avif">
+        <source media="(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10)" data-srcset="/img/end-tall.webp" type="image/webp">
+        <source data-srcset="/img/end-wide.avif 1770w, /img/end-wide-2x.avif 2360w" sizes="52vw" type="image/avif">
+        <img data-src="/img/end-wide.webp" alt="" width="1770" height="936" loading="lazy" decoding="async">
+      </picture><i class="gleam" aria-hidden="true"></i>
+    </div></div>
+    <div class="talk">
+      <h2 id="contact-h">Open to physical design internships in Bangalore</h2>
+      <p class="when">Available from January 2027.</p>
+      <p class="mail"><a href="mailto:virochanmourya@gmail.com">virochanmourya@gmail.com</a></p>
+      <nav aria-label="Contact links"><a class="pad" href="/Virochana_N_Mourya_Resume.pdf" target="_blank" rel="noopener">Resume</a><a class="line" href="mailto:virochanmourya@gmail.com">Email</a><a class="line" href="https://www.linkedin.com/in/virochanmourya" target="_blank" rel="noopener">LinkedIn</a><a class="line" href="https://github.com/virochanmourya" target="_blank" rel="noopener">GitHub</a></nav>
+      <ul class="tags" aria-label="Tools I work with"><li>SystemVerilog</li><li>LibreLane</li><li>OpenROAD</li><li>Yosys</li><li>KLayout</li><li>Magic</li><li>Netgen</li><li>Vivado</li><li>KiCad</li><li>Python</li></ul>
+    </div>
   </section>
 </main>
 <script type="module" src="/src/main.ts"></script>

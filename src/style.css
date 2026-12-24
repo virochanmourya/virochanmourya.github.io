@@ -62,7 +62,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ---- the world: a canvas that stays, text that passes over it */
 .world{display:grid;position:relative}
 /* a picture of the scene that is being left, while the page moves under it */
-.ghost{position:fixed;left:0;right:0;z-index:5;overflow:hidden;pointer-events:none;background:var(--page);will-change:opacity}.ghost canvas{position:absolute;inset:0;width:100%;height:100%;will-change:scale}.flying :is(.who,.cap,.intro,.numbers,.now){transition:none!important}.flying .end{overflow:visible}
+.ghost{position:fixed;left:0;right:0;z-index:5;overflow:hidden;pointer-events:none;background:var(--page);will-change:opacity}.ghost canvas{position:absolute;inset:0;width:100%;height:100%;will-change:scale}.flying :is(.who,.cap,.intro,.numbers,.now){transition:none!important}
 .stage,.scenes{grid-area:1/1;min-width:0}
 .stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;align-self:start;background:var(--page)}
 .stage canvas,.first,.first img{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -226,9 +226,11 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 @media(max-width:1240px){.code{width:100%}.player{grid-template-columns:minmax(0,1fr) auto}.step{grid-area:2/1/auto/3;margin-top:10px}.keys{grid-area:1/2}.count{line-height:44px}}@media(max-width:1000px){.code{min-height:48px}}
 @media(max-height:560px){.player{gap:4px 20px}.step{grid-area:1/1/auto/3;margin:0}.keys{grid-area:2/2}.count{grid-area:2/1}}
 .bars{margin-top:26px}.bars th{width:8.5em;border:0!important}.bars th small{display:block;font-size:15px}.bars td{border:0!important;text-align:left;white-space:nowrap}.bars i{display:inline-block;vertical-align:-1px;height:13px;width:max(3px,calc(var(--v)/374*(100% - 3em)));background:var(--alu);border-radius:0 3px 3px 0;margin-right:10px}
-/* contact: half a screen, with the opening picture again, faint and only on the right, so it costs nothing to load */
-.end{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:center;min-height:50vh;min-height:50svh;margin:0 calc(var(--edge)*-1);padding:64px var(--edge) 56px;border-top:1px solid var(--end-line)}
-.end img{position:absolute;right:0;top:0;z-index:-1;width:46%;height:100%;object-fit:cover;object-position:72% 50%;opacity:var(--end-pic);-webkit-mask:linear-gradient(90deg,#0000,#000 60%);mask:linear-gradient(90deg,#0000,#000 60%)}
+#coreaccel{padding-bottom:clamp(28px,2.6vw,48px)}
+/* contact: the words and the whole chip beside them. .lean turns a little towards the mouse, .gleam is the light on its metal, see contact.ts */
+.end{position:relative;display:grid;grid-template-columns:minmax(0,auto) minmax(36%,1fr);align-items:center;gap:0 clamp(12px,1.5vw,32px);padding:0 0 clamp(32px,3vw,56px)}.talk{grid-area:1/1;position:relative;z-index:1}
+.show{grid-area:1/2;width:min(100%,1040px)}.lean{position:relative;transform-origin:50% 46%}.lean img{display:block;width:100%;height:auto}
+.gleam{position:absolute;inset:0;pointer-events:none;opacity:calc(var(--lit,0)*var(--gleam));background:radial-gradient(circle clamp(90px,11vw,210px) at var(--lx,50%) var(--ly,40%),var(--gleam-c),#0000)}.show:not(.near) .gleam{display:none}.near .gleam{-webkit-mask:url(/img/gleam-wide.webp) 0 0/100% 100%;mask:url(/img/gleam-wide.webp) 0 0/100% 100%}
 /* flown to from the opening: the menu and the whole name keep a clean ground */
 .light.flown .bar::before{opacity:1}@media(min-width:900px) and (min-aspect-ratio:9/10){.light.flown.at-open .shade{right:32%}}
 .light #how{border-color:#0000;box-shadow:var(--panel-edge);border-radius:var(--pane-round)}
@@ -261,9 +263,8 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 /* the card of a part: `row` is also a row of the timing chart, with its typewriter letters */
 .flow .place .row{background:none;position:static;font:400 16px/24px var(--text)}
 /* in light the chip lies whole on the page, and its picture ends in the colour of the page */
-.light .end{border-top-color:#0000}.light .end img{width:min(54%,1180px);object-fit:contain;object-position:100% 50%;opacity:1;-webkit-mask:none;mask:none}
 .end h2{font-size:clamp(24px,1.75vw,34px);line-height:1.2;max-width:26em}.mail{font-size:clamp(20px,1.2vw,24px);line-height:1.4;margin-top:14px}
-.end nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.end nav a{text-decoration:none}.end .tools{margin-top:34px;max-width:44em}
+.end nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.end nav a{text-decoration:none}.when{margin-top:10px;font-size:clamp(17px,1vw,20px);line-height:1.45;color:var(--ink)}.tags{list-style:none;margin:30px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px;max-width:33em}.tags li{font-size:13.5px;line-height:18px;padding:3px 10px;border:1px solid var(--tag-line);border-radius:13px;color:var(--quiet)}
 
 /* ---- phones and narrow windows */
 @media(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10){
@@ -294,7 +295,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .say{top:62px;bottom:auto;width:calc(100vw - 40px)}.exploring .say{top:78px}.saying .intro{opacity:0;visibility:hidden}
   .shade{right:0}.flown .shade{background:linear-gradient(var(--shade-e) 0,var(--shade-b) 36%,#0000 52%,#0000 60%,var(--shade-d) 78%)}.flown:not(.at-open) .shade{background:linear-gradient(#0000 56%,var(--shade-d) 80%)}
   .bars td{white-space:normal}.cols,.story{grid-template-columns:minmax(0,1fr)}.story .bars{grid-area:auto;margin-top:26px}.pipe{max-width:520px;margin-inline:auto;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}.pipe>*{grid-column:1/-1}.head,.player{display:contents}.pipe .chip>svg[class^=wide]{display:none}.pipe:not(.detailed) .chip>.tall,.pipe.detailed .chip>.tall-more{display:block}.pick{gap:0 18px}.pick button{font-size:15px}.title{grid-column:1;grid-row:2;font-size:16px;line-height:24px}.count{grid-area:2/2;line-height:24px;font-size:14px}.chip{grid-row:3}.step{grid-area:4/1/auto/-1;margin:0;min-height:4.5em}.keys{grid-area:5/1/auto/-1;gap:6px}.speeds{gap:6px}.keys button{padding:0 11px;font-size:14.5px;gap:5px}.keys .play{min-width:70px}.code{grid-area:6/1/auto/-1;margin-top:6px;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:0 8px;min-height:72px;font-size:12.5px;letter-spacing:-.02em}.rate{grid-row:7;font-size:13px;margin:0}.time{grid-row:8}.key{grid-row:9;font-size:13.5px}.pipe figcaption{grid-row:10}.row{min-width:0;padding-right:8px}.row .rest{display:none}.pick .level button{padding:11px 9px}.s{margin:3px 5px}
-  .end h2{max-width:16em}.end nav{gap:8px}.end nav a{padding:10px 13px;font-size:15px}.end img{width:100%;opacity:var(--end-pic-small)}.light .end{overflow:visible}.light .end picture{display:block;position:relative;height:0}.light .end img{inset:auto 0 10px;margin:auto;width:min(61vw,340px);height:auto;aspect-ratio:43/27;-webkit-mask:linear-gradient(#0000 11%,#000 18%);mask:linear-gradient(#0000 11%,#000 18%)}.end .tools{margin-top:28px}
+  .end h2{max-width:16em}.end nav{gap:8px}.end nav a{padding:10px 13px;font-size:15px}.end{grid-template-columns:minmax(0,1fr);padding:0 0 40px}.show{grid-area:1/1;width:min(74vw,380px);margin:0 auto -6px}.talk{grid-area:2/1}.lean img{aspect-ratio:430/294}.near .gleam{-webkit-mask-image:url(/img/gleam-tall.webp);mask-image:url(/img/gleam-tall.webp)}.tags{margin-top:24px;gap:7px}
   .cap{background:var(--cap-plate);box-shadow:0 0 0 var(--cap-pad) var(--cap-plate)}
   .hint{right:20px;left:20px;text-align:center;width:max-content;max-width:calc(100vw - 40px);margin:auto;bottom:calc(100lvh - 100svh + 74px)}
 }
