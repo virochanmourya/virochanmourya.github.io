@@ -158,6 +158,19 @@
   --wave:#d2d5d7;
   --point:#fff;
   --point-glow:0 0 5px 1px #cfe0ff,0 0 14px 3px #8fb8ff99;
+  /* the light on the waveforms: the signals, the clock's tail, the flash of a rising edge, and how strong the two halos and the fill are */
+  --sig-stall:#b7a2ff;
+  --sig-forward:#4fd8c8;
+  --sig-flush:#ff8cc6;
+  --beat:#6ea4ff;
+  --flash:#fff;
+  --flash-glow:0 0 6px 2px #a9c8ff,0 0 16px 5px #6ea4ff8c;
+  --halo-far:.13;
+  --halo-mid:.2;
+  --halo-near:.4;
+  --rest:.72;
+  --bulb:.42;
+  --core:55%;
   --grid-line:#1d2023;
   --at-hover:#ffffff12;
   --at-now:#ffffff1c;
@@ -329,6 +342,18 @@
   --wave:#3e4349;
   --point:#fff;
   --point-glow:0 0 0 2.5px #1d5cc0,0 1px 6px 3px #2f6fd04d;
+  --sig-stall:#6b45d6;
+  --sig-forward:#078c80;
+  --sig-flush:#c9307f;
+  --beat:#1f66f0;
+  --flash:#1f66f0;
+  --flash-glow:0 0 0 1px #1f66f0,0 0 0 4px #1f66f04d,0 0 10px 6px #1f66f02e;
+  --halo-far:.09;
+  --halo-mid:.14;
+  --halo-near:.26;
+  --rest:.8;
+  --bulb:.36;
+  --core:100%;
   --grid-line:#dfe0e0;
   --at-hover:#1c24300d;
   --at-now:#1c243017;
