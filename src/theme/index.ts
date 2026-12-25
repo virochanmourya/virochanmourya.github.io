@@ -10,10 +10,12 @@ export const theme = {
   /** 0: dark, 1: light. The renderers mix their two sets by it. */
   day: +root.classList.contains('light'),
   get light() { return this.day > .5; },
+  /** The light theme beside a phone: its chip and cells are a little richer in colour and firmer at the edges. The class says the same to style.css. */
+  get crisp() { return this.light && !phone.matches; },
   /** Whether the page moves the one shared way: the chip clear of the text, the words that stay in place, the shade that flows in over the metal. The light theme always does, the dark one on phones. Only the dark laptop has its own. The class says the same to style.css. */
   get flow() { return this.light || phone.matches; },
   /** To be called before anything is measured, when the window has changed. */
-  fit() { root.classList.toggle('flow', this.flow); },
+  fit() { root.classList.toggle('flow', this.flow); root.classList.toggle('crisp', this.crisp); },
   /** Changes over at once: the page, then everything that is drawn. The fade between the two pictures is made in button.ts. */
   set(light: boolean) {
     this.day = +light; names.clear(); root.classList.toggle('light', light); this.fit();
