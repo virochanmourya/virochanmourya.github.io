@@ -290,7 +290,11 @@ document.addEventListener('click', (e) => {
   if (calm.matches) { blink.get(t)?.animate({ opacity: [0, 1, 0] }, { duration: 520 }); reach(t); } else if (pulses.filter((p) => p.bright).length < FULL) send(t, true);
 }, { capture: true });
 
-const again = () => { if (!near) return; const now = [end, show, mail, ...links].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.top - end.getBoundingClientRect().top].map(Math.round).join(); }).join(';') + (onBoard() ? [((end.getBoundingClientRect().top + scrollY) % 1).toFixed(2), innerWidth, innerHeight, devicePixelRatio].join() : ''); if (now === size) return; size = now; pulses.forEach((p) => p.c.remove()); pulses = []; plan(); };
+/** After a link to Contact the words and the chip glide into their places, while the lines are laid already: they are measured where they come to rest. */
+function rested(f: () => void) {
+  const was = [show, end.querySelector<HTMLElement>('.talk')!].flatMap((e) => ['translate', 'scale'].map((k) => ({ e, k, v: e.style.getPropertyValue(k) }))); for (const { e, k } of was) e.style.setProperty(k, 'none', 'important'); f(); for (const { e, k, v } of was) if (v) e.style.setProperty(k, v); else e.style.removeProperty(k);
+}
+const again = () => { if (near) rested(() => { const now = [end, show, mail, ...links].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.top - end.getBoundingClientRect().top].map(Math.round).join(); }).join(';') + (onBoard() ? [((end.getBoundingClientRect().top + scrollY) % 1).toFixed(2), innerWidth, innerHeight, devicePixelRatio].join() : ''); if (now === size) return; size = now; pulses.forEach((p) => p.c.remove()); pulses = []; plan(); }); };
 const sizes = new ResizeObserver(again); for (const e of [document.body, end, mail, ...links]) sizes.observe(e); document.fonts?.ready.then(again); addEventListener('resize', again, { passive: true }); img.addEventListener('load', again);
 new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { near = true; again(); if (!eye) hang(); } }, { rootMargin: '60% 0px' }).observe(end);
 new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; if (seen) { wake(); next(); } else { clearTimeout(timer); for (const p of [...pulses]) drop(p); } }, { threshold: .15 }).observe(end);
