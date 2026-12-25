@@ -267,13 +267,13 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 @media(max-width:600px){.sk{display:none}}
 /* the traces from the chip's pads to the links (traces.ts). A pulse is one small canvas that is moved */
 @property --go{syntax:'<angle>';inherits:false;initial-value:0deg}
-.traces{position:absolute;top:0;bottom:0;pointer-events:none;overflow:hidden;z-index:0}.traces svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}.traces svg+svg{will-change:contents}
+.traces{position:absolute;top:-56px;bottom:0;pointer-events:none;overflow:hidden;z-index:0}.traces svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}.traces svg+svg{will-change:contents}
 .traces path{fill:none;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}.traces .gold{stroke:var(--trace-gold)}.traces .copper{stroke:var(--trace-copper)}.traces path.gold.fade{stroke:url(#t-gold)}.traces path.copper.fade{stroke:url(#t-copper)}.traces stop.gold{stop-color:var(--trace-gold)}.traces stop.copper{stop-color:var(--trace-copper)}
 .traces .via{fill:var(--page);stroke-width:1.4}.pulse{position:absolute;left:0;top:0;width:168px;height:168px;will-change:transform}.blink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.blink path{fill:var(--trace-core);stroke:var(--trace-light);stroke-width:1.5;opacity:0}
 .end nav a{position:relative}.end nav a::after{content:'';position:absolute;inset:-1px;border-radius:inherit;border:2px solid var(--trace-light);box-shadow:var(--trace-edge);pointer-events:none;opacity:0;--go:0deg;-webkit-mask:conic-gradient(from 180deg,#000 var(--go),#0000 0 calc(360deg - var(--go)),#000 0);mask:conic-gradient(from 180deg,#000 var(--go),#0000 0 calc(360deg - var(--go)),#000 0);transition:opacity .5s,--go 0s .5s}
 .end nav a.reached::after{opacity:1;--go:180deg;transition:opacity .08s,--go .32s cubic-bezier(.3,.6,.3,1)}
 /* contact: the words and the whole chip beside them. .lean turns a little towards the mouse, .gleam is the light on its metal, see contact.ts */
-.end{position:relative;display:grid;grid-template-columns:minmax(0,auto) minmax(36%,1fr);align-items:center;gap:0 clamp(12px,1.5vw,32px);padding:0 0 clamp(32px,3vw,56px)}.talk{grid-area:1/1;position:relative;z-index:1}
+.end{position:relative;display:grid;grid-template-columns:minmax(0,auto) minmax(36%,1fr);align-items:center;gap:0 clamp(12px,1.5vw,32px);padding:0 0 clamp(52px,3vw,56px)}.talk{grid-area:1/1;position:relative;z-index:1}
 .show{grid-area:1/2;width:min(100%,1040px)}.lean{position:relative;transform-origin:50% 46%}.lean img{display:block;width:100%;height:auto}
 .gleam{position:absolute;inset:0;pointer-events:none;opacity:calc(var(--lit,0)*var(--gleam));background:radial-gradient(circle clamp(90px,11vw,210px) at var(--lx,50%) var(--ly,40%),var(--gleam-c),#0000)}.show:not(.near) .gleam{display:none}.near .gleam{-webkit-mask:url(/img/gleam-wide.webp) 0 0/100% 100%;mask:url(/img/gleam-wide.webp) 0 0/100% 100%}
 /* flown to from the opening: the menu and the whole name keep a clean ground */
@@ -309,6 +309,8 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .flow .place .row{background:none;position:static;font:400 16px/24px var(--text)}
 /* in light the chip lies whole on the page, and its picture ends in the colour of the page */
 .end h2{font-size:clamp(24px,1.75vw,34px);line-height:1.2;max-width:26em}.mail{font-size:clamp(20px,1.2vw,24px);line-height:1.4;margin-top:14px}
+/* its underline is an element of its own: a trace runs into it, and browsers do not agree where they paint one */
+.mail a{position:relative;display:inline-block;white-space:nowrap;text-decoration:none}.mail a::before{content:'';position:absolute;left:0;right:0;top:calc(50% + .62em);height:1px;background:var(--rule);transition:background .15s}.mail a:hover::before{background:currentColor}
 .end nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.end nav a{text-decoration:none}.when{margin-top:10px;font-size:clamp(17px,1vw,20px);line-height:1.45;color:var(--ink)}
 
 /* ---- phones and narrow windows */
@@ -340,7 +342,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .say{top:62px;bottom:auto;width:calc(100vw - 40px)}.exploring .say{top:78px}.saying .intro{opacity:0;visibility:hidden}
   .shade{right:0}.flown .shade{background:linear-gradient(var(--shade-e) 0,var(--shade-b) 36%,#0000 52%,#0000 60%,var(--shade-d) 78%)}.flown:not(.at-open) .shade{background:linear-gradient(#0000 56%,var(--shade-d) 80%)}
   .bars td{white-space:normal}.cols,.story{grid-template-columns:minmax(0,1fr)}.story .bars{grid-area:auto;margin-top:26px}.pipe{max-width:520px;margin-inline:auto;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}.pipe>*{grid-column:1/-1}.head,.player{display:contents}.pipe .chip>svg[class^=wide]{display:none}.pipe:not(.detailed) .chip>.tall,.pipe.detailed .chip>.tall-more{display:block}.pick{gap:0 18px}.pick button{font-size:15px}.title{grid-column:1;grid-row:2;font-size:16px;line-height:24px}.count{grid-area:2/2;line-height:24px;font-size:14px}.chip{grid-row:3}.step{grid-area:4/1/auto/-1;margin:0;min-height:4.5em}.keys{grid-area:5/1/auto/-1;gap:6px}.speeds{gap:6px}.keys button{padding:0 11px;font-size:14.5px;gap:5px}.keys .play{min-width:70px}.code{grid-area:6/1/auto/-1;margin-top:6px;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:0 8px;min-height:72px;font-size:12.5px;letter-spacing:-.02em}.rate{grid-row:7;font-size:13px;margin:0;text-wrap:balance}.time{grid-row:8}.key{grid-row:9;font-size:13.5px}.pipe figcaption{grid-row:10}.row{min-width:0;padding-right:8px}.row .rest{display:none}.pick .level button{padding:11px 9px}.s{margin:3px 5px}
-  .end h2{max-width:16em}.end nav{gap:8px}.end nav a{padding:10px 13px;font-size:15px}.end{grid-template-columns:minmax(0,1fr);padding:0 0 40px}.show{grid-area:1/1;width:min(74vw,380px);margin:0 auto -6px}.talk{grid-area:2/1}.lean img{aspect-ratio:430/294}.near .gleam{-webkit-mask-image:url(/img/gleam-tall.webp);mask-image:url(/img/gleam-tall.webp)}
+  .end h2{max-width:16em}.end nav{gap:8px}.end nav a{padding:10px 13px;font-size:15px}.end{grid-template-columns:minmax(0,1fr);padding:0 0 40px}.show{grid-area:1/1;width:min(74vw,380px);margin:0 auto 6px}.talk{grid-area:2/1}.lean img{aspect-ratio:430/294}.near .gleam{-webkit-mask-image:url(/img/gleam-tall.webp);mask-image:url(/img/gleam-tall.webp)}
   .cap{background:var(--cap-plate);box-shadow:0 0 0 var(--cap-pad) var(--cap-plate)}
   .hint{right:20px;left:20px;text-align:center;width:max-content;max-width:calc(100vw - 40px);margin:auto;bottom:calc(100lvh - 100svh + 74px)}
 }
@@ -350,6 +352,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 /* short, wide windows: a phone on its side */
 @media(max-height:560px) and (min-aspect-ratio:9/10){
   h1{font-size:clamp(30px,9vh,52px)}h2{font-size:24px}.role{margin-top:.7em;font-size:17px}.who nav{margin-top:10px}.who nav svg{display:none}.who .line{margin-top:6px}.open{min-height:0;padding-top:18px}.cap{display:none}
+  .end nav{gap:8px;flex-wrap:nowrap}.end nav a{padding:10px 13px;font-size:15px}
   .theme{top:0}.exploring .theme{top:6px}.at-open .bar,.exploring .bar{opacity:0;visibility:hidden}.bar{gap:22px;font-size:14px}.bar a{padding:12px 0}.more{display:none}#cells .intro h2{font-size:26px}#cells .intro p:not(.small){font-size:14.5px;line-height:1.35;margin-top:5px}.now{min-height:4em}.now>*{border-left-width:4px;padding-left:10px}.now b{font-size:24px}.now span{font-size:15px;padding-top:2px}
   .col{width:35vw;gap:10px;padding-block:8px}.intro p{font-size:13.5px;line-height:1.4;margin-top:5px}.intro .small{font-size:12.5px}.numbers table{font-size:12.5px}.numbers caption{padding-bottom:3px;font-size:12px}.numbers :is(th,td){padding:3px 0}.numbers th{padding-right:8px}
   .panel{width:246px;gap:2px 16px;grid-template-columns:1fr 1fr;font-size:13px;line-height:18px;padding:4px 14px;margin-right:-10px;top:calc(50svh + 20px)}.layers{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:0 14px}.layers button{padding:0;gap:8px;white-space:nowrap;min-height:min(44px,11svh)}.layers i{width:16px}.slide{gap:0}.panel input[type=range]{height:44px;margin:-6px 0 -2px}.acts{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:0 14px}.acts button:not(.line){padding:13px 0}.acts .line{margin:0;padding:12px 14px}
@@ -362,7 +365,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .turns{display:block}#reset,#help,.back,.turns{overflow:visible}:is(#reset,#help,.back,.turns)::after{content:'';position:absolute;inset:-6px -5px}#reset,#help,#turns{position:relative}
   .bar a::before{content:'';position:absolute;inset:0 -6px}.bar a:first-of-type::before{left:-12px}
   .pins button{padding-block:13px;margin-top:-4px}.pins button::after{inset-block:8px}
-  .links a,.photo figcaption a{padding:11px 0}.mail a{display:inline-block;padding:9px 0}.parts button{min-width:44px;padding:12px 0}.parts{gap:0 16px}
+  .links a,.photo figcaption a{padding:11px 0}.mail a{padding:9px 0}.parts button{min-width:44px;padding:12px 0}.parts{gap:0 16px}
   .grip{padding-bottom:10px}.topbar nav a{min-width:44px;padding:13px 0;text-align:center}.bar a:nth-of-type(2)::before{inset-inline:-8px}
 }
 @media(pointer:coarse) and (max-width:899px){.acts .more{display:none}}
