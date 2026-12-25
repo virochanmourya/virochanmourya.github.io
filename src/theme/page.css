@@ -182,6 +182,10 @@
   --trace-shine:#0000;
   --trace-light:#ffd37a;
   --trace-core:#fffaf0;
+  --trace-lit:#d9b25f;
+  --trace-fill:#ffd37a1f;
+  --trace-ink:#ffdc92;
+  --trace-glow:0 0 14px #ffd37a66;
   --pulse-line:#ffd37a;
   --pulse-halo:#ffd37a;
   --pulse-glow:1;
@@ -383,6 +387,10 @@
   --trace-light:#dc820c;
   --trace-core:#fff3cc;
   --trace-edge:0 0 0 2px #f0a83a59,0 2px 12px #dc820c59;
+  --trace-lit:#dd8f2c;
+  --trace-fill:#f0a02a2e;
+  --trace-ink:#9c5200;
+  --trace-glow:none;
   --pulse-line:#f7a11a;
   --pulse-halo:#e07b00;
   --pulse-glow:2;
