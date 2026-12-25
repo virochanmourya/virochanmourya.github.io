@@ -3,6 +3,8 @@
 import { clamp, mix, smooth, type Camera } from './camera';
 
 const FULL = 2 * Math.PI, SPEED = .0062;                    // radians per CSS pixel
+/** How quickly a turn runs out after the hand has let go, per second. */
+const SLOWS = 5.5;
 /** Seconds in which a model steps back to where it fits at every angle, when a hand begins to turn it. */
 export const EASE = .5;
 /** What is being turned: the chip and its cells, or the circuit board. */
@@ -22,6 +24,8 @@ export function turned({ world, still, frame, fade, changed }: Page) {
     get off() { return off() && !back; },
     /** In somebody's hand. */
     get held() { return held; },
+    /** Where a turn that runs on by itself will come to rest. */
+    get rests() { return { turn: at.turn + spin.turn / SLOWS * +!held, tilt: at.tilt + spin.tilt / SLOWS * +!held }; },
     /** The planned view, turned. `all`: the largest size that fits at every angle. */
     on(c: Camera, all: number): Camera {
       if (!at.turn && !at.tilt && !at.x && !at.y && !room) return c;
@@ -55,7 +59,7 @@ export function turned({ world, still, frame, fade, changed }: Page) {
       }
       const eases = wide && t < 1; if (eases) { t = Math.min(1, t + dt / EASE); room = mix(was, 1, smooth(t)); changed(); }
       if (held || !spin.turn && !spin.tilt) { world.busy = eases; return; }
-      at.turn += spin.turn * dt; at.tilt += spin.tilt * dt; const k = Math.exp(-dt * 5.5); spin.turn *= k; spin.tilt *= k; if (Math.hypot(spin.turn, spin.tilt) < .02) { spin.turn = spin.tilt = 0; world.busy = eases; } changed();
+      at.turn += spin.turn * dt; at.tilt += spin.tilt * dt; const k = Math.exp(-dt * SLOWS); spin.turn *= k; spin.tilt *= k; if (Math.hypot(spin.turn, spin.tilt) < .02) { spin.turn = spin.tilt = 0; world.busy = eases; } changed();
     },
   };
   return o;

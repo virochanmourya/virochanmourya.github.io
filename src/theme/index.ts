@@ -4,7 +4,7 @@ declare global { function pictures(): void }
 const root = document.documentElement, names = new Map<string, string>(), dressed: (() => void)[] = [];
 
 /** Phones, either way up, and windows as narrow as one. The same in the head of index.html. */
-const phone = matchMedia('(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10),(max-height:560px) and (pointer:coarse)');
+export const phone = matchMedia('(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10),(max-height:560px) and (pointer:coarse)');
 
 export const theme = {
   /** 0: dark, 1: light. The renderers mix their two sets by it. */

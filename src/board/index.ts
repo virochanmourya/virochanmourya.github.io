@@ -6,7 +6,7 @@ import { flight } from '../nav';
 import { EASE, turned, type Turned } from '../orbit';
 import { clamp, smooth } from '../camera';
 import { guard, rotor, wants } from '../touch';
-import { theme } from '../theme';
+import { phone, theme } from '../theme';
 import type { BoardView } from './view';
 
 const PARTS: [string, string, string, string][] = [
@@ -27,7 +27,9 @@ const OPENS = .22;
 interface Trip { t: number; from: number[]; v: number[]; a: number[]; to: number[]; glow: number; home: boolean }
 /** From any place at any speed to rest at another, without a jerk at either end. */
 const along = (m: Pick<Trip, 't' | 'from' | 'to' | 'v' | 'a'>, t = m.t, secs = SECONDS) => { const x = clamp(t / secs); return m.from.map((p, i) => { const d = m.to[i] - p, w = m.v[i] * secs, q = m.a[i] * secs ** 2; return p + x * (w + x * (q / 2 + x * (10 * d - 6 * w - 1.5 * q + x * (-15 * d + 8 * w + 1.5 * q + x * (6 * d - 3 * w - q / 2))))); }); };
-/** Seconds in which it comes back to the size of the render, and the milliseconds it waits for another turn before that: after a hand, and after a key. */
+/** The pull of the spring that moves the camera away and back, per second. It never swings over. After .8 s it has done 99 % of its way, and so has the turn that runs on after a throw (orbit.ts): the two settle as one movement. */
+const PULL = 8;
+/** On phones only: seconds in which it comes back to the size of the render, and the milliseconds it waits for another turn before that: after a hand, and after a key. */
 const BACK = .8, REST = 160, KEYS = 650;
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
@@ -41,12 +43,18 @@ export function board(base: string) {
   const world: Turned = { cam: { x: 0, y: 0, z: 0, scale: 1, tilt: 0, turn: 0, gap: 0, ox: 0, oy: 0, vh: 1, tone: 1 } as Turned['cam'], busy: false, follow: (r = 9) => { rate = r; wake(); }, wake };
   const orbit = turned({ world, still, frame: () => size, fade: () => { Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); wake(); }, changed: () => {} });
 
-  /** How far the camera stands back. There are two: the size of the render, and further away while a hand turns it (view.ts). It goes to the second once when a turn begins, and back once when the board has come to rest, whatever the angle. It never follows the angle. */
-  let away = 0, fits: [number, number] = [0, 0], tall = 1, shape = 0, rest = 0, wait = REST, hides = false, tidy = false, stood = -1, step: { t: number; secs: number; from: number[]; to: number[]; v: number[]; a: number[] } | null = null;
+  /** How far the camera stands back, and how fast that changes. There are two places: the size of the render, and further away while a hand turns it (view.ts). It goes to the second when a turn begins, and back in the moment the hand lets go, while the board still runs on.
+   *  A hand moves it with a spring (`pull`), which only gets another goal and keeps its speed. Parts, Reset and the first moment are movements of a fixed length (`stand`), and so is all of it on phones, where it comes back once the board has come to rest. Each takes over from the other at the speed there is. */
+  let away = 0, speed = 0, sprung = false, fits: [number, number] = [0, 0], tall = 1, shape = 0, rest = 0, wait = REST, hides = false, tidy = false, stood = -1, step: { t: number; secs: number; from: number[]; to: number[]; v: number[]; a: number[] } | null = null;
   function stand(which: 0 | 1, secs: number) {
-    stood = which; const to = fits[which]; if ((step ? step.to[0] : away) === to) return; if (still()) { step = null; away = to; return; }
-    const at = (t: number) => along(step!, t, step!.secs)[0]; step = { t: 0, secs, from: [away], to: [to], v: [step ? (at(step.t + .004) - at(step.t - .004)) / .008 : 0], a: [0] };
+    stood = which; const to = fits[which]; if (step ? step.to[0] === to : away === to && !speed) return; sprung = false; if (still()) { step = null; away = to; speed = 0; return; }
+    step = { t: 0, secs, from: [away], to: [to], v: [speed], a: [0] };
   }
+  function pull(which: 0 | 1) { if (phone.matches || still()) { stand(which, which ? EASE : BACK); return; } if (stood === which) return; stood = which; step = null; sprung = true; wake(); }
+  /** The hand is off, or the last key: on the way back in the same moment. */
+  const free = () => { if (phone.matches) return; tidy = true; if (stood === 1) pull(0); };
+  /** The size of the render, or a little further away if the board would be cut off on its way to where the turn runs out. Asked ahead of the turn, so the spring is there in time. */
+  function home() { const v = view!, a = world.cam, b = orbit.rests; let to = fits[0]; for (let i = 0; i <= 8; i++) { const k = i / 8; to = v.clears(a.turn + (lead + b.turn - a.turn) * k, -(a.tilt + (b.tilt - a.tilt) * k), to, open([a.turn - lead + (b.turn - a.turn + lead) * k, a.tilt + (b.tilt - a.tilt) * k])); } return to; }
   /** The page turns it a little: straight on, as in the render, when it was swapped in. */
   const planned = () => { const at = (size.top - scrollY + size.h / 2) / innerHeight; return still() ? 0 : clamp(.5 - at, -.75, .75) * .62; };
   function frame(now: number) {
@@ -60,13 +68,14 @@ export function board(base: string) {
     const box3 = chosen ? v.head.boxes[chosen] : null, x = trip ? clamp(trip.t / SECONDS) * 3 : 3;
     if (trip && x < 2) { v.glow = trip.glow * (1 - smooth(x)); if (!v.glow) v.pick = null; } else if (trip && box3) { v.pick = box3; v.glow = smooth(x - 2); }
     else { const g = box3 && (v.pick === box3 || !v.pick) ? 1 : 0; if (g) v.pick = box3; v.glow += (g - v.glow) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(g - v.glow) > .01) busy = true; else { v.glow = g; if (!g) { v.pick = null; if (box3) busy = true; } } }
-    // let go and at rest: back to the size of the render, once
-    if (stood === 1) { if (orbit.held || world.busy || trip || step) rest = now; else if (now - rest > wait) { stand(0, BACK); room(Math.max(v.up, v.needs(v.turn, v.tilt, fits[0], 1))); } if (!orbit.held) busy = true; }
+    // phones: let go and at rest: back to the size of the render, once
+    if (stood === 1 && phone.matches) { if (orbit.held || world.busy || trip || step) rest = now; else if (now - rest > wait) { stand(0, BACK); room(Math.max(v.up, v.needs(v.turn, v.tilt, fits[0], 1)), true); } if (!orbit.held) busy = true; }
     v.turn = c.turn; v.tilt = -c.tilt; v.open = open(pose()); v.shift = [c.ox / size.w * 2, -c.oy / size.h * 2];
-    if (step) { step.t += clamp(late / 1000, .001, .1); if (step.t >= step.secs) { away = step.to[0]; step = null; tidy = true; } else { away = along(step, step.t, step.secs)[0]; busy = true; } }
+    if (step) { step.t += clamp(late / 1000, .001, .1); if (step.t >= step.secs) { away = step.to[0]; speed = 0; step = null; tidy = true; } else { const e = .004, at = (t: number) => along(step!, t, step!.secs)[0]; away = at(step.t); speed = (at(step.t + e) - at(step.t - e)) / 2 / e; busy = true; } }
+    if (sprung) { const to = stood ? fits[1] : home(), s = clamp(late / 1000, .001, .1), d = away - to, w = speed + PULL * d, k = Math.exp(-PULL * s); away = to + (d + w * s) * k; speed = (speed - PULL * w * s) * k; if (Math.abs(away - to) < 2e-4 && Math.abs(speed) < 3e-3 && (stood || !world.busy)) { away = to; speed = 0; sprung = false; tidy = !stood; } else busy = true; }
     // while the page scrolls faster than 3 px per picture, and pictures come late: see `less` in world.ts
     { const px = Math.abs(scrollY - scrolledTo) * (devicePixelRatio || 1) * Math.min(1, 14 / Math.max(7, late)); scrolledTo = scrollY; if (TIGHT && v.steady.strained) weak = true; less = weak && !still() && px > (less < 1 ? 2 : 3) ? .75 : 1; if (less < 1) busy = true; }
-    v.away = away; { const n = v.needs(); if (n > v.up + 1e-4) room(n + .1); else if (tidy && !step && !trip || !orbit.off && !busy) room(n); tidy = false; } v.draw(less); clear(v.top * size.h); v.steady.drawn(); pace = pose().map((p, i) => (p - was[i]) / dt); if (trip && trip.t >= SECONDS) trip = null;
+    v.away = away; { const n = v.needs(); if (n > v.up + 1e-4) room(n + .1, true); else if (phone.matches ? tidy && !step && !trip || !orbit.off && !busy : !busy && !orbit.held && (tidy || !orbit.off)) { room(n, true); tidy = false; } if (phone.matches) tidy = false; } v.draw(less); clear(v.top * size.h); v.steady.drawn(); pace = pose().map((p, i) => (p - was[i]) / dt); if (trip && trip.t >= SECONDS) trip = null;
     const off = orbit.off && !trip?.home; if (reset.classList.contains('on') !== off) reset.classList.toggle('on', off);
     // a GPU that cannot keep up gets fewer pixels, then the render back
     if (slow > 18) { slow = 0; frames = 0; if (sharp > .6) { sharp *= .7; measure(); } else { failed = true; drop(); return; } }
@@ -77,10 +86,11 @@ export function board(base: string) {
   function clear(top: number) { let on = false; if (top < -40) { const r = stage.getBoundingClientRect(); on = words.some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.right > r.left && q.left < r.right && q.top < r.top && q.bottom > r.top + top - 10; }); } if (on !== hides) { hides = on; document.documentElement.classList.toggle('under-board', on); } }
   /** Turned by hand or by a choice, 0 to 1. Whole turns do not count. */
   const open = (at: number[]) => { const [a, b] = at.map((p) => Math.abs(p - Math.round(p / (2 * Math.PI)) * 2 * Math.PI)); return smooth(clamp(Math.max(a, b) / OPENS)); };
-  /** The picture grows upwards only as far as the board needs, in few steps, because every pixel of it costs time, also an empty one. */
-  function room(up: number) {
+  /** The picture grows upwards only as far as the board needs, in few steps, because every pixel of it costs time, also an empty one. A hand gets all of it at once, before anything moves, so nothing changes while the board turns or zooms.
+   *  A new size empties the picture, so it is drawn again in the same moment, unless that comes anyway (`soon`). */
+  function room(up: number, soon = false) {
     const v = view, c = canvas; if (!v || !c) return; const px = Math.ceil(Math.min(up, v.most) * size.h), low = v.down * size.h, high = size.h + px + low, d = Math.min(devicePixelRatio || 1, 2, 1800 / size.w) * sharp, w = Math.round(size.w * d), h = Math.round(high * d);
-    v.up = px / size.h; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; c.style.top = `${-px}px`; c.style.height = `${high}px`; }
+    v.up = px / size.h; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; c.style.top = `${-px}px`; c.style.height = `${high}px`; if (!soon && box) v.draw(less); }
   }
   /** How it is turned by hand or by a choice, without what the page adds. */
   const pose = () => { const c = world.cam; return [c.turn - lead, c.tilt, c.ox, c.oy]; };
@@ -100,10 +110,10 @@ export function board(base: string) {
     const old = line.querySelector<HTMLElement>('span:not(.old)'); for (const e of line.querySelectorAll('.old')) e.remove(); if (old) { old.classList.add('old'); old.setAttribute('aria-hidden', 'true'); if (still()) old.remove(); else old.animate({ opacity: [getComputedStyle(old).opacity, 0] }, { duration: 300, easing: 'linear', fill: 'forwards' }).onfinish = () => old.remove(); }
     if (!b) return; const e = document.createElement('span'), n = document.createElement('b'); n.textContent = b; e.append(n, `: ${text}`); line.append(e); if (!still()) e.animate({ opacity: [0, 1] }, { duration: 300, delay: old ? 60 : 0, easing: 'linear', fill: 'backwards' });
   }
-  function measure() { const r = stage.getBoundingClientRect(); size = { w: r.width, h: r.height, top: r.top + scrollY }; if (!canvas || !view) return; const f = +(r.width / r.height).toFixed(2); if (f !== shape) { shape = f; ({ fits, tall } = view.distances(f, SWAY)); if (stood >= 0) { step = null; away = fits[stood]; } }
+  function measure() { const r = stage.getBoundingClientRect(); size = { w: r.width, h: r.height, top: r.top + scrollY }; if (!canvas || !view) return; const f = +(r.width / r.height).toFixed(2); if (f !== shape) { shape = f; ({ fits, tall } = view.distances(f, SWAY)); if (stood >= 0) { step = null; sprung = false; speed = 0; away = fits[stood]; } }
     // the picture reaches as far up as the board needs, or to the words above it, and down to the buttons
     const p = fig.previousElementSibling!.getBoundingClientRect(), under = Math.max(0, Math.floor(list.getBoundingClientRect().top - r.bottom) - 2), low = Math.min(under, 4), up = Math.round(Math.min((tall + .11) * r.height - r.height - low, p.right > r.left && p.bottom <= r.top + 1 ? r.top - p.bottom - 4 : 1e4));
-    view.most = up / r.height; view.down = under / r.height; view.floor = 1 - .035 + low / r.height; room(view.needs()); wake(); }
+    view.most = up / r.height; view.down = under / r.height; view.floor = 1 - .035 + low / r.height; room(!phone.matches && (orbit.held || sprung || stood === 1) ? view.most : view.needs()); wake(); }
 
   async function load() {
     if (view || stop || failed) return; const s = stop = new AbortController(), c = document.createElement('canvas');
@@ -111,7 +121,7 @@ export function board(base: string) {
       while (flight.on) { await new Promise((r) => setTimeout(r, 120)); if (s.signal.aborted) return; }                  // a move across the page keeps its frames
       const b = document.createElement('div'); b.className = 'model'; b.tabIndex = 0; b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'My circuit board in 3D. Turn it with the arrow keys. The buttons below name its main parts.'); b.append(c);
       const { BoardView } = await import('./view'), v = await BoardView.load(c, base, s.signal, () => flight.on); if (s.signal.aborted) { v.free(); return; }
-      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = away = tries = 0; trip = step = null; shape = 0; stood = -1; controls(b); stage.insertBefore(b, reset); measure(); v.draw();
+      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = away = speed = tries = 0; sprung = false; trip = step = null; shape = 0; stood = -1; controls(b); stage.insertBefore(b, reset); measure(); v.draw();
       c.addEventListener('webglcontextlost', () => { if (view === v) { drop(); failed = ++lost > 3; setTimeout(again, 600); } });
       requestAnimationFrame(() => requestAnimationFrame(() => { if (view !== v) return; fig.classList.add('is-live'); b.classList.add('on'); setTimeout(() => { if (view !== v) return; since = performance.now(); start = planned(); stand(0, 1.6); wake(); }, still() ? 0 : 650); }));
     } catch (e) {
@@ -131,13 +141,13 @@ export function board(base: string) {
   const pill = glide(list, [...list.querySelectorAll('button')]);
   reset.onclick = () => { choose(''); goHome(); box?.focus({ preventScroll: true }); wake(); };
 
-  /** Turned by hand: the first of it makes the camera step back, once. Not with reduced motion: there is room for it at its own size. */
-  const spin = (dx: number, dy: number, rate?: number) => { orbit.turn(dx, dy, rate); wait = rate ? KEYS : REST; if (orbit.off && !still()) stand(1, EASE); };
+  /** Turned by hand: the first of it makes the camera step back. Not with reduced motion: there is room for it at its own size. */
+  const spin = (dx: number, dy: number, rate?: number) => { orbit.turn(dx, dy, rate); wait = rate ? KEYS : REST; if (!still() && (orbit.off || !phone.matches)) pull(1); };
   const spinner = rotor(turns, '.turns,.back', () => box, () => true);
   // ---- the same hands as on the chip: left, middle or Ctrl + left turns, right or Shift moves, one finger sideways turns, two fingers do both
   function controls(c: HTMLElement) {
     const pts = new Map<number, { x: number; y: number }>(); let down = { x: 0, y: 0, t: 0, moved: false }, way = '', slide = false, mid = { x: 0, y: 0, a: 0 }, pasted = -1e9;
-    const at = (e: { clientX: number; clientY: number }) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }, hold = () => { trip = null; orbit.grab(CAMERA - world.cam.tilt); }, two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+    const at = (e: { clientX: number; clientY: number }) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }, hold = () => { trip = null; orbit.grab(CAMERA - world.cam.tilt); if (view && !phone.matches) room(view.most); }, keys = new Set<string>(), two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: Math.atan2(b.y - a.y, b.x - a.x) }; };
     c.addEventListener('pointerdown', (e) => { const p = at(e); pts.set(e.pointerId, p); if (pts.size === 1) down = { ...p, t: performance.now(), moved: false }; else { down.moved = true; mid = two(); } if (e.pointerType === 'mouse' || pts.size > 1) c.setPointerCapture(e.pointerId); slide = e.pointerType === 'mouse' && (e.shiftKey || e.button === 2); way = pts.size > 1 || e.pointerType !== 'mouse' && spinner.on ? 'turn' : ''; hold(); });
     const lean = (q: { x: number; y: number }) => { if (pts.size === 1) way ||= wants(q.x - down.x, q.y - down.y); };
     c.addEventListener('pointermove', (e) => {
@@ -146,16 +156,17 @@ export function board(base: string) {
       if (e.pointerType !== 'mouse') lean(q); if (Math.hypot(q.x - down.x, q.y - down.y) > (e.pointerType === 'mouse' ? 4 : 9)) down.moved = true; if (!down.moved || way === 'page') return;
       c.classList.add('held'); if (slide) orbit.pan(q.x - p.x, q.y - p.y); else spin(q.x - p.x, q.y - p.y);
     });
-    const up = (e: PointerEvent) => { const had = pts.delete(e.pointerId), q = at(e); if (!pts.size) { c.classList.remove('held'); if (had) orbit.drop(down.moved && !slide && e.type !== 'pointercancel'); wake(); } if (!had || e.type === 'pointercancel' || down.moved || e.button > 0 || performance.now() - down.t > 600 || !view) return; const id = view.hit(q.x / size.w, q.y / size.h); if (id !== chosen) choose(id ?? ''); };
+    const up = (e: PointerEvent) => { const had = pts.delete(e.pointerId), q = at(e); if (!pts.size) { c.classList.remove('held'); if (had) { orbit.drop(down.moved && !slide && e.type !== 'pointercancel'); free(); } wake(); } if (!had || e.type === 'pointercancel' || down.moved || e.button > 0 || performance.now() - down.t > 600 || !view) return; const id = view.hit(q.x / size.w, q.y / size.h); if (id !== chosen) choose(id ?? ''); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', (e) => { if (e.ctrlKey || down.moved) e.preventDefault(); });
     for (const n of ['mousedown', 'mouseup', 'auxclick'] as const) c.addEventListener(n, (e) => { if (e.button === 1) { e.preventDefault(); pasted = e.timeStamp; } }); c.addEventListener('paste', (e) => { if (e.timeStamp - pasted < 400) e.preventDefault(); });
     guard(c, (e) => { if (e.type === 'touchmove') lean(at(e.touches[0])); return way === 'turn'; });
-    c.addEventListener('keydown', (e) => { const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]; if (d && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.shiftKey) orbit.pan(d[0] * size.w * .08, d[1] * size.h * .08); else { hold(); spin(d[0] * 28, d[1] * 24, 11); orbit.drop(false); rest = performance.now(); } } else if (e.key === 'Escape' && (orbit.off || chosen)) { choose(''); goHome(); } });
+    const lift = (e: KeyboardEvent | FocusEvent) => { if (!keys.size) return; if (e instanceof KeyboardEvent) keys.delete(e.key); else keys.clear(); if (!keys.size && !pts.size) { free(); wake(); } }; c.addEventListener('keyup', lift); c.addEventListener('blur', lift);
+    c.addEventListener('keydown', (e) => { const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]; if (d && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (e.shiftKey) orbit.pan(d[0] * size.w * .08, d[1] * size.h * .08); else { hold(); keys.add(e.key); spin(d[0] * 28, d[1] * 24, 11); orbit.drop(false); rest = performance.now(); } } else if (e.key === 'Escape' && (orbit.off || chosen)) { choose(''); goHome(); } });
   }
 
   new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; if (near) load(); else if (!view) stop?.abort(); }, { rootMargin: '80% 0px' }).observe(stage);
   new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; if (seen) { measure(); wake(); } }, { rootMargin: '4% 0px 50%' }).observe(stage);
   addEventListener('scroll', () => { if (view && Math.abs(size.top + size.h / 2 - scrollY - innerHeight / 2) > innerHeight * 2.5) drop(); if (seen && view) { if (orbit.off && Math.abs(scrollY - orbit.from) > innerHeight * .9) goHome(); wake(); } }, { passive: true }); new ResizeObserver(measure).observe(stage); calm.addEventListener('change', wake);
   theme.onset(() => { view?.draw(); wake(); });
-  if (import.meta.env.DEV) Object.assign(window, { pcb: { orbit, world, get view() { return view; }, get size() { return size; }, get trip() { return trip; }, get fits() { return fits; }, drop } });
+  if (import.meta.env.DEV) Object.assign(window, { pcb: { orbit, world, get view() { return view; }, get size() { return size; }, get trip() { return trip; }, get fits() { return fits; }, get speed() { return speed; }, home, drop } });
 }

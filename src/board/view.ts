@@ -74,6 +74,16 @@ export class BoardView {
   needs(turn = this.turn, tilt = this.tilt, away = this.away, open = this.open) {
     const was = [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line]; Object.assign(this, { turn, tilt, away, open }); this.lift(this.canvas.width, this.canvas.height); const n = this.line; [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line] = was; return n;
   }
+  /** How much of the board would be cut off or faded away at the borders of all the room there is around the box, in parts of the box. Up to 0 is what the render itself has. */
+  private cut(): number {
+    this.lift(this.canvas.width, this.canvas.height); this.look(this.canvas.width, this.canvas.height); let a = 9, b = -9, l = 9, r = -9; for (const q of this.hull) { const p = this.project(q); a = Math.min(a, p.y); b = Math.max(b, p.y); l = Math.min(l, p.x); r = Math.max(r, p.x); }
+    const side = .05 - .012 * this.open; return this.open ? Math.max(this.over - this.line - a - .017, b - 1 - this.down + EDGES * this.open - .004, side - l - .012, r - 1 + side - .012) : 0;
+  }
+  /** How far back the camera has to stand at an angle so that nothing is cut off, at least as far as `least`. Almost always that is `least` itself: the picture reaches far enough above its box (`most`). */
+  clears(turn: number, tilt: number, least: number, open: number) {
+    const was = [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line], shift = this.shift; Object.assign(this, { turn, tilt, open, shift: [0, 0] }); const ok = (a: number) => { this.away = a; return this.cut() <= 0; };
+    let lo = least, hi = ok(least) ? least : Math.max(least, 1.4); for (let i = 0; hi > lo && i < 12; i++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; } [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line] = was; this.shift = shift; return hi;
+  }
   /** How far to step back at an angle until no corner touches the edge of the picture, but at least as far as asked. */
   private reach(aspect: number, turn: number, tilt: number, least: number) {
     const undo = this.plain(); this.turn = turn; this.tilt = tilt; const ok = (a: number) => { this.away = a; this.look(aspect, 1); for (const q of this.hull) { const p = this.project(q); if (Math.abs(p.x - .5) > .49 || Math.abs(p.y - .5) > .485) return false; } return true; };
