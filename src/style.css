@@ -197,7 +197,9 @@ main{position:relative;z-index:3;background:var(--page);padding:clamp(56px,6vw,9
 .cols p+p,.story p{margin-top:1em}.links{display:flex;flex-wrap:wrap;gap:4px 24px}.links a{padding:8px 0}code{font:inherit;color:var(--strong)}
 h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-height:1.2}.story{display:grid;grid-template-columns:minmax(0,min(34em,47%)) minmax(0,1fr);gap:0 clamp(36px,6vw,96px);margin-top:clamp(40px,5vw,72px);border-top:1px solid var(--line);padding-top:clamp(28px,3vw,44px)}.story>*{grid-column:1}.story .bars{grid-area:1/2/span 5/auto;align-self:start;margin:0}
 .photo img{display:block;width:100%;height:auto}
-.bench{position:relative;background:var(--model-ground)}.model{position:absolute;inset:0;opacity:0;transition:opacity .6s linear}.model.on{opacity:1}.model canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}.model canvas.part{cursor:pointer}.model canvas.held{cursor:grabbing}.model canvas:focus-visible{outline-offset:-3px}
+.bench{position:relative;background:var(--model-ground)}.model{position:absolute;inset:0;opacity:0;transition:opacity .6s linear}.model.on{opacity:1}.model{touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}.model.part{cursor:pointer}.model.held{cursor:grabbing}.model:focus-visible{outline-offset:-3px}
+/* the drawing is larger than its box, so a turned board keeps its size and is never cut off. Hands go to the box: what lies around it stays free */
+.model canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}.under-board .stage :is(.hint,.hold,.scale){opacity:0!important;visibility:hidden;transition:opacity .25s,visibility .25s}
 .board.is-live .bench img{opacity:0;transition:opacity 0s .7s}
 .back{position:absolute;right:0;bottom:4px;font-size:15px;line-height:20px;border:1px solid var(--border);border-radius:17px;background:var(--field);padding:6px 14px;transition:border-color .15s,background .15s,opacity .2s,visibility .2s}.back:hover{border-color:var(--border-hover);background:var(--fill-hover)}.back:not(.on){opacity:0;visibility:hidden}
 .parts{display:flex;flex-wrap:wrap;gap:0 22px;margin-top:6px;font-size:15px;line-height:20px;transition:opacity .3s,visibility .3s}.parts button{padding:8px 0;color:var(--quiet)}.parts button[aria-pressed=true]{color:var(--strong)}.board:not(.is-live) .parts{opacity:0;visibility:hidden}.says{min-height:24px;font-size:15px;line-height:24px;color:var(--ink)}.says{overflow-wrap:anywhere}@media(max-width:420px){.parts{gap:0 15px}.says{font-size:14px}}.says{position:relative}.says .old{position:absolute;inset:0}.says b{font-weight:600;color:var(--strong)}.board figcaption{margin-top:6px}
@@ -328,6 +330,8 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .col{position:static;width:auto;height:auto;justify-content:flex-start;gap:0;padding:0}
   .theme{right:11px;top:0}.exploring .theme{top:10px}.bar{left:0;justify-content:space-between;gap:0;padding:0 64px 0 16px;font-size:13.5px;max-width:none}.bar::before{inset:0 0 -14px}.bar a{padding:12px 0}.at-open .bar{opacity:0;visibility:hidden}
   .intro{position:sticky;top:26px;padding:26px 20px 26px;z-index:1;margin-bottom:24px}.intro h2{font-size:26px}.intro p{margin-top:6px;font-size:15px;line-height:1.45}.intro .small{font-size:13px}
+  /* room for the board when it stands upright at its own size, up to the words above it */
+  .board:has(.parts button) .bench{margin-top:max(0px,calc(.405*(100vw - 2*var(--edge)) - 79px))}
   #die .col{margin-bottom:0;height:126lvh}.dive{height:160vh}
   /* the sign-off results: a sheet over the controls */
   html:not(.flat) .numbers{position:fixed;inset:auto 0 0;z-index:5;padding:26px 20px max(18px,calc(100lvh - 100svh + 14px));background:var(--sheet-big);border-radius:16px 16px 0 0;box-shadow:var(--sheet-edge);visibility:hidden;transform:translateY(102%);transition:transform .38s cubic-bezier(.3,.75,.2,1),translate .25s,visibility 0s .38s;pointer-events:auto;touch-action:none;overscroll-behavior:contain}
@@ -371,7 +375,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .at-die .scale,.exploring .scale{opacity:0}.place{bottom:24px;width:41vw}.place p{font-size:14px;line-height:1.4}.place .row{margin-top:8px}.who :is(nav,.line){transition:opacity .2s}.at-open.telling .who :is(nav,.line){opacity:0;visibility:hidden}.topbar{padding-block:6px}.say{bottom:5%;left:54%}.say small{font-size:13px;max-width:32vw}
 }
 @media(pointer:coarse){
-  .turns{display:block}#reset,#help,.back,.turns{overflow:visible}:is(#reset,#help,.back,.turns)::after{content:'';position:absolute;inset:-6px -5px}#reset,#help,#turns{position:relative}
+  .turns{display:block}.bench :is(.turns,.back){bottom:-40px}.parts{margin-top:46px}#reset,#help,.back,.turns{overflow:visible}:is(#reset,#help,.back,.turns)::after{content:'';position:absolute;inset:-6px -5px}#reset,#help,#turns{position:relative}
   .bar a::before{content:'';position:absolute;inset:0 -6px}.bar a:first-of-type::before{left:-12px}
   .pins button{padding-block:13px;margin-top:-4px}.pins button::after{inset-block:8px}
   .links a,.photo figcaption a{padding:11px 0}.mail a{padding:9px 0}.parts button{min-width:44px;padding:12px 0}.parts{gap:0 16px}

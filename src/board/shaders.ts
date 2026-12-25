@@ -10,11 +10,11 @@ void main(){
   vN = normalize(n); vO = aL.a; vF = aN.w; vL = aL.rgb * aL.rgb * uMax; vU = aU; vS = aS; gl_Position = uVP * vec4(vP + vN * uLift, 1.);
 }`;
 
-/** The loose wires run out of the picture and fade there: 5 % at both sides, 7 % at the top. Multiplies what is drawn. In here and not as a mask in the page, which costs Firefox a copy of the picture in every frame. */
+/** The loose wires run out of the picture and fade there: at both sides, at a line above, and below only when the board is turned. Multiplies what is drawn. In here and not as a mask in the page, which costs Firefox a copy of the picture in every frame. */
 export const EDGE_VS = `#version 300 es
 void main(){ gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }`;
 export const EDGE = `#version 300 es
-precision highp float; uniform vec2 uSize; out vec4 o; void main(){ vec2 p = gl_FragCoord.xy / uSize; o = vec4(clamp(min(p.x, 1. - p.x) / .05, 0., 1.) * clamp((1. - p.y) / .07, 0., 1.)); }`;
+precision highp float; uniform vec2 uSize; uniform vec4 uFade; out vec4 o; void main(){ vec2 p = gl_FragCoord.xy; o = vec4(clamp(min(p.x, uSize.x - p.x) / uFade.x, 0., 1.) * clamp((uSize.y - p.y) / uFade.y, 0., 1.) * mix(1., clamp(p.y / uFade.z, 0., 1.), uFade.w)); }`;
 
 /** The smaller surface, spread over the canvas. */
 export const WIDE = `#version 300 es

@@ -20,6 +20,8 @@ export function turned({ world, still, frame, fade, changed }: Page) {
   const o = {
     at, SPEED, from: 0,
     get off() { return off() && !back; },
+    /** In somebody's hand. */
+    get held() { return held; },
     /** The planned view, turned. `all`: the largest size that fits at every angle. */
     on(c: Camera, all: number): Camera {
       if (!at.turn && !at.tilt && !at.x && !at.y && !room) return c;
