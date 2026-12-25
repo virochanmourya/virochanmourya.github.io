@@ -13,7 +13,9 @@ export function pipeline() {
   const fig = document.querySelector<HTMLElement>('.pipe')!, $ = <T extends Element>(s: string) => fig.querySelector<T>(s)!, pick = $<HTMLElement>('.pick'), title = $<HTMLElement>('.title'), code = $<HTMLElement>('.code'), step = $<HTMLElement>('.step'), count = $<HTMLElement>('.count'), prev = $<HTMLButtonElement>('.prev'), next = $<HTMLButtonElement>('.next'), play = $<HTMLButtonElement>('.play'), canvas = $<HTMLCanvasElement>('canvas'), speeds = [...fig.querySelectorAll<HTMLButtonElement>('[data-pace]')];
   const level = $<HTMLElement>('.level'), calm = matchMedia('(prefers-reduced-motion: reduce)'), svgs = [...fig.querySelectorAll<SVGSVGElement>('.chip > svg')]; let scenes: Scene[] = [], scene: Scene | null = null;
   let more = false, busy = 0, hurry = false; let run = 0, t = -LEAD, pace = .9, playing = !calm.matches, only = false, seen = false, frame = 0, last = 0, goal: number | null = null, asked: Block | null = null, held = false, shown = '', names: string[] = []; const tabs: HTMLElement[] = [];
-  const N = () => RUNS[run].cycles.length, cycle = () => Math.max(0, Math.min(N() - 1, Math.floor(t))), still = () => !playing || asked !== null;
+  const N = () => RUNS[run].cycles.length, cycle = () => Math.max(0, Math.min(N() - 1, Math.floor(t)));
+  /** Whether the program stands still, for whatever reason: the button, a step, or a block that was asked about. What moves and what the button says both come from here. */
+  const still = () => !playing || asked !== null;
 
   /** "[2]" becomes the small numbered dot of that instruction. */
   function marked(s: string) { return s.split(/(\[\d\])/).filter(Boolean).map((p) => { if (!/^\[\d\]$/.test(p)) return document.createTextNode(p); const n = document.createElement('i'); n.textContent = p[1]; n.style.background = `var(${COLOURS[+p[1] - 1]})`; return n; }); }
@@ -59,7 +61,7 @@ export function pipeline() {
   /** The words and numbers. They change once per cycle, or when something is pressed. */
   function words() {
     const R = RUNS[run], n = N(), i = Math.floor(t), k = cycle(), c = R.cycles[k], quick = !still() && pace < 2, id = [run, i, still(), asked, quick, goal !== null].join(); if (id === shown) return; shown = id;
-    play.textContent = playing ? 'Pause' : 'Play'; { const s = slower(); if (rate.textContent !== s) rate.textContent = s; } prev.disabled = k === 0; count.textContent = `Cycle ${k + 1} of ${n}`; step.setAttribute('aria-live', still() ? 'polite' : 'off'); fig.classList.toggle('asked', asked !== null);
+    play.textContent = still() ? 'Play' : 'Pause'; { const s = slower(); if (rate.textContent !== s) rate.textContent = s; } prev.disabled = k === 0; count.textContent = `Cycle ${k + 1} of ${n}`; step.setAttribute('aria-live', still() ? 'polite' : 'off'); fig.classList.toggle('asked', asked !== null);
     step.replaceChildren(...marked(asked ? c.b[asked] : quick ? R.about : c.t)); for (const s of speeds) s.setAttribute('aria-pressed', String(+s.dataset.pace! === pace));
     // registers and memory as the cycle begins; after the last cycle, with its own write
     const live = i >= 0 && i < n, regs = i < 0 ? R.regs.map(() => '') : i < n ? c.r : c.r.map((v, q) => c.w.wb?.startsWith(R.regs[q] + ' = ') ? c.w.wb.split(' = ')[1] : v), acc = i < 0 ? 0 : c.a, put = (e: Element, v: string) => { if (e.textContent !== v) e.textContent = v; };
@@ -102,7 +104,7 @@ export function pipeline() {
   for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); b.onclick = () => { choose(i); show(); }; pick.insertBefore(b, level); tabs.push(b); }
   const pills = glide(pick, tabs);
   for (const b of level.querySelectorAll('button')) b.onclick = () => { more = b.dataset.level === '1'; fig.classList.toggle('detailed', more); for (const o of level.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b)); if (!more && asked === 'hz') release(); fit.now(); shown = ''; wake(); };
-  play.onclick = () => { const on = asked !== null || !playing; release(); playing = on; if (on) { goal = null; show(); } else halt(); shown = ''; wake(); };
+  play.onclick = () => { const on = still(); release(); playing = on; if (on) { goal = null; show(); } else halt(); shown = ''; wake(); };
   prev.onclick = () => by(-1); next.onclick = () => by(1);
   for (const s of speeds) s.onclick = () => { pace = +s.dataset.pace!; release(); playing = true; goal = null; shown = ''; wake(); };
   $<HTMLElement>('.player').addEventListener('keydown', (e) => { if (e.altKey || e.ctrlKey || e.metaKey || e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); by(e.key === 'ArrowLeft' ? -1 : 1); });
