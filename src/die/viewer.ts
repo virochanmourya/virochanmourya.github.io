@@ -363,14 +363,14 @@ export class DieViewer {
 
   /** Builds the programs of the views to come, one at a time while nothing happens, so the first flight does not wait for them. */
   async warm(idle: () => Promise<void>) {
-    for (const m of ['near', 'both', 'apart', 'below'] as Mode[]) { await idle(); if (this.gl.isContextLost()) return; const day = theme.day > 0, name = day ? m + '-day' : m; if (!this.compose.has(name)) this.compose.set(name, this.program(FULL_VS, composeShader(m, day))); }
+    for (const m of ['near', 'both', 'apart', 'below'] as Mode[]) { await idle(); if (this.gl.isContextLost()) return; const day = theme.day > 0, crisp = day && theme.crisp, name = m + (crisp ? '-crisp' : day ? '-day' : ''); if (!this.compose.has(name)) this.compose.set(name, this.program(FULL_VS, composeShader(m, day, crisp))); }
   }
 
   /** Stacks the layers and lights them. `at`: lower left corner and size on the canvas, device pixels. `round`: radius of the lens, or 0. */
   private stack(cam: Camera, v: View, mode: Mode, near: number, nearMasks: Mask[], shown: (l: LayerName) => number, at: [number, number, number, number], round: number) {
     const gl = this.gl, size = this.info!.size, cx = cam.x * 200, cy = cam.y * 200, pxPerUm = v.unit * 200, tone = cam.scale * cam.tone;
     gl.viewport(...at);
-    const day = theme.day > 0, name = day ? mode + '-day' : mode; if (!this.compose.has(name)) this.compose.set(name, this.program(FULL_VS, composeShader(mode, day)));
+    const day = theme.day > 0, crisp = day && theme.crisp, name = mode + (crisp ? '-crisp' : day ? '-day' : ''); if (!this.compose.has(name)) this.compose.set(name, this.program(FULL_VS, composeShader(mode, day, crisp)));
     const p = this.compose.get(name)!; gl.useProgram(p); gl.bindVertexArray(this.empty);
     const L = (n: string) => this.loc(p, n);
     [...this.far, ...nearMasks].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(L(['uFarA', 'uFarB', 'uFarC', 'uNear0', 'uNear1', 'uNear2', 'uNear3'][i]), i); });

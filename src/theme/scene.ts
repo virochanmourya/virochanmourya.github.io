@@ -34,6 +34,8 @@ export const SHADOW = { colour: hex('#10141b'), near: .92, wide: .50 };
 export const CHIP = {
   bed: vec([.040, .054, .084]), sheen: vec([.150, .185, .245]), edge: vec([.50, .56, .64]), side: vec(lin('#1d2531')), brim: vec([.42, .47, .54]), under: vec(lin('#6d757f')), white: vec([1, .985, .95]),
 };
+/** What makes the wires a little crisper on a pale ground (theme.crisp): more colour, more contrast, more light, and less of the white that lies over them where the light falls. Only the wires: package, ground and shadow stay as they are. The first pictures (open-desk) are made with it. */
+export const CRISP = { colour: .13, contrast: .07, light: .05, haze: .32 };
 /** Layer colours of the chip in the light theme. Metal 4 is a golden orange and metal 5 a paler gold, as in the cells. */
 export const chipColour = { nwell: '#b0697c', comp: '#bd74bd', poly: '#2e9521', contact: '#d7dbe0', m1: '#5b8def', via1: '#dfe6f5', m2: '#9fd14a', via2: '#eef5d8', m3: '#3fb5b0', via3: '#d8f2f0', m4: '#f0a030', via4: '#f7e6c0', m5: '#f3e3a2', pad: '#ccd2d9' };
 
