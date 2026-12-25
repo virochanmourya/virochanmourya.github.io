@@ -181,17 +181,18 @@ goals.forEach((a, k) => { a.addEventListener('pointerenter', (e) => { if (e.poin
 // ---- the traces themselves: found by where the pointer is, so nothing lies over the page. Words, buttons and links come first
 let words: { l: number; r: number; t: number; b: number }[] = [], hot: Trace | null = null, finger = false, from: P = [0, 0]; const lit = svg('svg', { class: 'lit' }), litPath = svg('path', {}, lit); board.append(lit);
 function find(X: number, Y: number, near: number): Trace | null {
-  const E = end.getBoundingClientRect(), x = X - E.left, y = Y - E.top; if (words.some((w) => x > w.l - 1 && x < w.r + 1 && y > w.t - 3 && y < w.b + 3) || goals.some((g) => { const r = g.getBoundingClientRect(); return X >= r.left && X <= r.right && Y >= r.top && Y <= r.bottom; })) return null;
+  const E = end.getBoundingClientRect(); if (!seen || Y < E.top - ABOVE || Y > E.bottom) return null; const x = X - E.left, y = Y - E.top; if (words.some((w) => x > w.l - 1 && x < w.r + 1 && y > w.t - 3 && y < w.b + 3) || [...goals, ...others].some((g) => { const r = g.getBoundingClientRect(); return X >= r.left && X <= r.right && Y >= r.top && Y <= r.bottom; })) return null;
   let best: Trace | null = null; for (const t of all) { const l = line(t); for (let i = 1; i < l.length; i++) { const [a, b] = [l[i - 1], l[i]], dx = b[0] - a[0], dy = b[1] - a[1], f = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)), d = Math.hypot(a[0] + dx * f - x, a[1] + dy * f - y); if (d <= near) { near = d; best = t; } } } return best;
 }
-function point(t: Trace | null) { if (t === hot) return; hot = t; end.classList.toggle('on-trace', !!t); lit.classList.toggle('on', !!t); if (t) litPath.setAttribute('d', path(line(t))); }
-end.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') point(e.buttons ? null : find(e.clientX, e.clientY, NEAR.mouse)); }, { passive: true }); end.addEventListener('pointerleave', () => point(null));
-end.addEventListener('pointerdown', (e) => { finger = e.pointerType !== 'mouse'; from = [e.clientX, e.clientY]; });
+function point(t: Trace | null) { if (t === hot) return; hot = t; document.documentElement.classList.toggle('on-trace', !!t); lit.classList.toggle('on', !!t); if (t) litPath.setAttribute('d', path(line(t))); }
+// The runs go on in the margins of the page, beside the section: so the whole page is asked
+const others = document.querySelectorAll<HTMLElement>('.up,.bar'); document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') if (seen || hot) point(e.buttons ? null : find(e.clientX, e.clientY, NEAR.mouse)); }, { passive: true }); document.documentElement.addEventListener('pointerleave', () => point(null)); addEventListener('scroll', () => point(null), { passive: true });
+document.addEventListener('pointerdown', (e) => { finger = e.pointerType !== 'mouse'; from = [e.clientX, e.clientY]; });
 // Taken before a link gets it, and judged by where the finger came down: a phone may move a tap that lies beside a link onto the link
-end.addEventListener('click', (e) => {
-  if (e.button || !e.detail || !finger && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) return; const t = find(...from, finger ? NEAR.touch : NEAR.mouse); if (!t) return; e.preventDefault(); e.stopPropagation();
+document.addEventListener('click', (e) => {
+  const on = e.target as Element; if (!end.contains(on) && on.closest?.('a,button,summary') || e.button || !e.detail || !finger && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) return; const t = find(...from, finger ? NEAR.touch : NEAR.mouse); if (!t) return; e.preventDefault(); e.stopPropagation();
   if (calm.matches) { blink.get(t)?.animate({ opacity: [0, 1, 0] }, { duration: 520 }); reach(t); } else if (pulses.filter((p) => p.bright).length < FULL) send(t, true);
-}, true);
+}, { capture: true });
 
 const again = () => { if (!near) return; const now = [end, show, mail, ...links].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.top - end.getBoundingClientRect().top].map(Math.round).join(); }).join(';'); if (now === size) return; size = now; pulses.forEach((p) => p.c.remove()); pulses = []; plan(); };
 new ResizeObserver(again).observe(end); document.fonts?.ready.then(again); img.addEventListener('load', again);
