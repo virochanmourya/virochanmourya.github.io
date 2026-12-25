@@ -16,6 +16,7 @@ import { keeping, kept as turnedPage } from './keep';
 import { theme } from './theme';
 import './theme/button';
 import './contact';
+import { seenNow } from './traces';
 import { LIGHT, reduced, SWITCHES, World } from './world';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -487,7 +488,7 @@ const place = () => { const w = lensName.offsetWidth, h = lensName.offsetHeight,
   // where the shade's solid part ends on a phone: under the words, also when their letters arrive late
   new ResizeObserver(() => $('.shade').style.setProperty('--foot-y', `${$('#cells .intro').offsetHeight - 6}px`)).observe($('#cells .intro'), { box: 'border-box' });
   new ResizeObserver(measure).observe(stage); reduced.addEventListener('change', measure); syncPanel(); measure();
-  if (import.meta.env.DEV) Object.assign(window, { world, page: { PLACES, flyTo, explore, leave, place, isolate, pull, look, orbit, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });
+  if (import.meta.env.DEV) Object.assign(window, { world, traces: seenNow, page: { PLACES, flyTo, explore, leave, place, isolate, pull, look, orbit, state: () => ({ mode, scene, y, marks }), remeasure: measure, STILLS }, CellStack });
 }
 start(); board(base); pipeline(); bars();
 export type { Box };

@@ -171,6 +171,12 @@
   --rest:.72;
   --bulb:.42;
   --core:55%;
+  /* the traces in Contact: two layers of metal, the light that runs along them, and the edge of a link where it arrives */
+  --trace-gold:#9c7f3f;
+  --trace-copper:#8a5a3e;
+  --trace-light:#ffd37a;
+  --trace-core:#fffaf0;
+  --trace-edge:0 0 12px 1px #ffd37a80,inset 0 0 8px #ffd37a40;
   --grid-line:#1d2023;
   --at-hover:#ffffff12;
   --at-now:#ffffff1c;
@@ -354,6 +360,11 @@
   --rest:.8;
   --bulb:.36;
   --core:100%;
+  --trace-gold:#c09a4a;
+  --trace-copper:#bd8661;
+  --trace-light:#c18a00;
+  --trace-core:#fffdf5;
+  --trace-edge:0 0 0 2px #e2b23a59,0 2px 12px #c18a0059;
   --grid-line:#dfe0e0;
   --at-hover:#1c24300d;
   --at-now:#1c243017;
