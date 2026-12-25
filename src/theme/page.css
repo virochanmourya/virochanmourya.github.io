@@ -203,6 +203,10 @@
   /* the two projects in Skills */
   --proof-g:#d8b256;
   --proof-c:#6ea4ff;
+  /* on a phone they are a panel above the skills */
+  --proof-panel:#0e1113;
+  --proof-rim:#3a3f44;
+  --proof-shadow:#000;
   --grid-line:#1d2023;
   --at-hover:#ffffff12;
   --at-now:#ffffff1c;
@@ -415,6 +419,9 @@
   --pulse-glow:2;
   --proof-g:#a87a10;
   --proof-c:#2f6fd0;
+  --proof-panel:#fff;
+  --proof-rim:#c6c9cd;
+  --proof-shadow:#1c243026;
   --grid-line:#dfe0e0;
   --at-hover:#1c24300d;
   --at-now:#1c243017;
