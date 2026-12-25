@@ -10,6 +10,13 @@ const PADS: Record<keyof typeof SIDES, Pads> = {
   farRight: { along: [5, 6], row: [1, 2, 3], past: [4], vdd: [7], vss: [0] },
   nearRight: { side: [1, 2], along: [5, 6], past: [3, 4], vdd: [7], vss: [0] },
 };
+/** Where the chip is really small, in a zoomed window or on a phone held sideways, only some of the pads: the lines stay as fine as they are, so there must be fewer. */
+const FEW: Record<keyof typeof SIDES, Pads> = {
+  nearLeft: { past: [], vdd: [7], vss: [10] }, farLeft: { side: [3, 4], past: [6], vdd: [0], vss: [8] },
+  farRight: { along: [4, 5], past: [2], vdd: [7], vss: [0] }, nearRight: { side: [2, 3], past: [5], vdd: [7], vss: [0] },
+};
+/** And there on the near left side, beside the links: one pad for each ring, and one more between them. */
+const spare = (used: Set<number>): Partial<Pads> => { const free = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].filter((i) => !used.has(i) && !used.has(i - 1) && !used.has(i + 1)), vss = [10, 1].filter((i) => free.includes(i)).slice(0, 1), vdd = free.includes(7) ? [7] : []; return { vss, vdd, past: free.filter((i) => [...vss, ...vdd].every((k) => Math.abs(k - i) > 1)).filter((_, i) => i % 3 === 1) }; };
 /** The near left side where the chip is small: the links need other pads there, and the rest is given out anew. The supply pads stay supply pads: 1 and 10 are ground, 7 is 3.3 V. */
 function rest(p: Pads, used: Set<number>): Pads {
   if (used.has(0) && ![...p.along!, ...p.past, ...p.vdd, ...p.vss].some((i) => used.has(i))) return p;
@@ -18,30 +25,35 @@ function rest(p: Pads, used: Set<number>): Pads {
 }
 
 /** Two rings around the package, as the supply of a chip has them, on a light grid of straps, and lines that start at the pads. */
-function wired(r: Router) {
-  const inner = r.brim + 11, outer = inner + 9, bay = 24, /** As the nearest pads allow: 103 um. */ gap = Math.min(7, Math.floor(103 / r.step)), L = [0, -1], U = [0, 1], { nearLeft } = SIDES;
+function wired(r: Router, few: boolean) {
+  const inner = r.brim + (few ? 5 : 11), outer = inner + (few ? 5 : 9), wide = few ? .5 : 1, past = outer + (few ? 5 : 6), bay = 24, /** As the nearest pads allow: 103 um. */ gap = Math.min(7, Math.floor(103 / r.step)), L = [0, -1], U = [0, 1], { nearLeft } = SIDES;
   const lay = (s: Side, pins: number[] | undefined, b: Omit<Bus, 'pins' | 'tone'>): boolean => !pins?.length || r.bus(s, { pins, tone: 1, ...b }, gap) || !!b.need && r.bus(s, { pins, tone: 1, ...b, need: undefined }, gap);
   /** A short line: to its ring or past both, or as far as there is room. */
   const short = (s: Side, i: number, stop: number, ends = 'o') => { if (!lay(s, [i], { ways: [0], ends, stop, fade: [900, 1600] }) && import.meta.env.DEV) console.warn('no room at a pad', s.x, s.u, i); };
   // the four links take the pads in the middle of the near left side, the address the first pad that can turn at its height
-  const links = (p: number, ways: number[], lead?: number[]) => r.bus(nearLeft, { pins: [p, p + 1, p + 2, p + 3], ways, lead, ends: 'llll', fade: [900, 2900], tone: 1 }, gap);
+  const links = (p: number, ways: number[], lead?: number[], n = 4) => r.bus(nearLeft, { pins: [p, p + 1, p + 2, p + 3].slice(0, n), ways, lead, ends: 'llll'.slice(0, n), fade: [900, 2900], tone: 1 }, gap);
   // in the narrowest windows even the last pads lie too high for a straight way below the links: there the four step down together first
-  const four = [3, 4, 2, 5, 6, 7, 1].find((p) => links(p, L)) ?? ([6, 10, 14, 18, 22, 28].some((down) => links(7, [0, 1, 0, -1], [3, down, 3])) ? 7 : 11);
-  const mail = [0, 1, 2, 3, 4, 5, 6].find((p) => p < four && r.bus(nearLeft, { pins: [p], ways: L, ends: 'm', fade: [500, 1700], tone: 1 }, gap)) ?? -1; if ((four > 7 || mail < 0) && import.meta.env.DEV) console.warn('no line to a goal', four, mail);
-  const used = new Set([mail, four, four + 1, four + 2, four + 3]);
+  const steps = [6, 10, 14, 18, 22, 28], low = (n: number) => [3, 4, 2, 5, 6, 7, 1].find((p) => links(p, L, undefined, n)) ?? (steps.some((down) => links(11 - n, [0, 1, 0, -1], [3, down, 3], n)) ? 11 - n : -1);
+  let n = few ? Math.min(4, r.page.low) : 4, four = low(n); while (few && four < 0 && n > 1) four = low(--n); // a small window may have no room for all of them: a link whose line does not fit has none
+  const mail = [0, 1, 2, 3, 4, 5, 6].find((p) => (four < 0 || p < four) && r.bus(nearLeft, { pins: [p], ways: L, ends: 'm', fade: [500, 1700], tone: 1 }, gap)) ?? -1; if (!few && (four < 0 || mail < 0) && import.meta.env.DEV) console.warn('no line to a goal', four, mail);
+  const used = new Set([mail, ...four < 0 ? [] : [0, 1, 2, 3].slice(0, n).map((i) => four + i)]);
   for (const [name, s] of Object.entries(SIDES) as [keyof typeof SIDES, Side][]) {
-    const p = s === nearLeft ? rest(PADS[name], used) : PADS[name], far = s.u > 0, ends = '---';
-    const groups: [number[] | undefined, Omit<Bus, 'pins' | 'tone'>][] = [[p.side, { ways: L, ends, lead: [far ? 24 : 30], most: 70, need: far ? 100 : undefined, fade: far ? [900, 3400] : [500, 1500] }], [p.row, { ways: L, ends: 'ooo', lead: [24], most: 70, row: 10, fade: [500, 1600] }], [p.along, { ways: U, ends, lead: [30], most: 70, fade: [700, 1700] }]];
+    const p = few ? { ...FEW[name], ...s === nearLeft ? spare(used) : {} } : s === nearLeft ? rest(PADS[name], used) : PADS[name], far = s.u > 0, ends = '---';
+    const groups: [number[] | undefined, Omit<Bus, 'pins' | 'tone'>][] = [[p.side, { ways: L, ends, lead: [far ? 24 : 30], most: 70, need: far ? 100 : undefined, fade: far ? [900 * wide, 3400 * wide] : [500, 1500] }], [p.row, { ways: L, ends: 'ooo', lead: [24], most: 70, row: 10, fade: [500, 1600] }], [p.along, { ways: U, ends, lead: [30], most: 70, fade: [700 * wide, 1700 * wide] }]];
     const all = (l: [number[] | undefined, number, string][]) => { for (const [list, stop, ends] of l) for (const i of list ?? []) short(s, i, stop, ends); };
     all([[p.vdd, outer, 'j'], [p.vss, inner, 'j']]); // these have to reach their ring: the groups go around them
-    for (const [pins, b] of groups) if (!lay(s, pins, b)) for (const i of pins!) short(s, i, outer + 6);
-    all([[p.past, outer + 6, 'o']]);
+    for (const [pins, b] of groups) if (!lay(s, pins, b)) for (const i of pins!) short(s, i, past);
+    all([[p.past, past, 'o']]);
   }
   r.ring('inner', inner, 12, 2, 1); r.ring('outer', outer, 16, 2, 1);
-  for (const across of [false, true]) for (let i = -9; i <= 9; i++) r.strap(across, i * bay, i % 2 ? inner : outer, [350, 1500], 3, across ? 2 : 3);
+  for (const across of [false, true]) for (let i = -9; i <= 9; i++) r.strap(across, i * bay, i % 2 ? inner : outer, [350 * wide, 1500 * wide], 3, across ? 2 : 3);
 }
 
 /** The step of the grid in micrometres: coarser where the chip is small, or level lines would run into each other. */
 export const grid = (L: Lens) => Math.max(12.8, 2 / L.scale);
-/** All lines. */
-export function lay(L: Lens, page: Page): Line[] { const r = router(L, page, grid(L)); wired(r); return r.lines; }
+/** Whether a ring runs into the words, or out of the page. */
+const cut = (lines: Line[], { field, shut }: Page) => lines.some((l) => l.ring && l.run.some(([x, y]) => x < field.l || x > field.r || y > field.b || shut.some((q) => x > q.l && x < q.r && y > q.t && y < q.b)));
+/** All lines: every pad where there is room for that, else some of them and closer rings. */
+export function lay(L: Lens, page: Page): { lines: Line[]; few: boolean } {
+  for (const few of [false, true]) { if (!few && L.scale < .088) continue; const r = router(L, page, grid(L)); wired(r, few); if (few || !cut(r.lines, page)) return { lines: r.lines, few }; } return { lines: [], few: true };
+}

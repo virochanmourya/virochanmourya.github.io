@@ -4,9 +4,9 @@
 import { clamp, FOV, smooth } from './camera';
 
 export type P = [number, number];
-/** Phones, either way up, and windows of that size keep a layout of their own (traces.ts). The same two conditions stand at the pictures in index.html. */
-const upright = matchMedia('(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10)'), sideways = matchMedia('(max-height:560px) and (max-width:1000px)');
-export const onBoard = () => !upright.matches && !sideways.matches;
+/** Phones held upright keep a layout of their own (traces.ts). The same condition stands at the pictures in index.html and in style.css. */
+const upright = matchMedia('(max-width:899px) and (min-height:561px) and (orientation:portrait),(max-aspect-ratio:9/10)');
+export const onBoard = () => !upright.matches;
 
 /** The camera of the picture (portfolio tools: stills_board.mjs): pixels in a micrometre, its tilt, where the middle of the chip stands in the picture, and its distance in micrometres. */
 const SIZE = 1180, SCALE = .292, TILT = 1.02, AT: P = [SIZE / 2 + 20, 624 / 2 - 82], AWAY = 900 / 2 / Math.tan(FOV / 2) / SCALE, ct = Math.cos(TILT), st = Math.sin(TILT);
@@ -50,7 +50,7 @@ const dot = (p: P, n: P) => p[0] * n[0] + p[1] * n[1];
 export interface Box { l: number; r: number; t: number; b: number }
 /** What the router has to know of the page, in pixels of the section. */
 export interface Page {
-  /** Nothing is drawn outside. */ field: Box; /** Kept empty: the words with the links, and the button back to the top where it stands at the end of the page. */ shut: Box[]; links: Box[];
+  /** Nothing is drawn outside. */ field: Box; /** Kept empty: the words with the links, in one piece or in several, and last the button back to the top where it stands at the end of the page. */ shut: Box[]; links: Box[]; /** So many of the last links stand in the lowest row: only these can be reached from below. */ low: number;
   /** The right end of the email address, on the line under it. */ mail: P;
   /** The nearest height at which a level line fills whole pixels of the screen, the same for one that runs down, and how far pixels are apart. */ snap: (y: number) => number; across: (x: number) => number; unit: number;
 }
@@ -118,6 +118,8 @@ export function router(L: Lens, page: Page, step: number) {
   function bus(s: Side, b: Bus, gap = 11): boolean {
     const { ways, ends, layer = 0, pins } = b, n = pins.length, on = [...Array(n).keys()], out = s.u > 0 ? H + brim : H, k0 = ways[0];
     const starts = on.map((i): P => [track(s, pins[i]), out]), /** The tracks of every line, one a heading. */ tracks = starts.map((p) => [dot(p, normal(k0))]); let from = starts;
+    /** Lines to the links run below all of them, never between the words. */
+    const under = Math.max(...page.links.map((q) => q.b)) + 6;
     /** The email address lies at a height of its own: only one place to turn will do. */
     const m = ends.indexOf('m'), rule = m < 0 ? 0 : L.back(page.mail)[1] * s.u / (Q * step);
     /** How far a line has to go to its goal. */
@@ -127,7 +129,7 @@ export function router(L: Lens, page: Page, step: number) {
       for (let t = b.lead?.[j - 1] ?? 4; t <= Math.min(before[inner], j === 1 && b.most || 1e4) && !done; t++) {
         const c = from[inner], w = way(k), v = m >= 0 && last ? Math.round(rule) - m * apart(l) : dot([c[0] + w[0] * t, c[1] + w[1] * t], normal(l)) - inner * apart(l), to = on.map((i) => meet(k, tracks[i][j - 1], l, v + i * apart(l))), long = on.map((i) => dot([to[i][0] - from[i][0], to[i][1] - from[i][1]], w) / dot(w, w));
         if (long.some((d, i) => d < 2 || d > before[i])) { if (m >= 0 && last) return false; continue; }
-        if (on.some((i) => { const d = last ? want(i, to[i]) : 6; return d < 1 || free(s, to[i], l, layer, i === m, d) < d; })) { if (m >= 0 && last) return false; continue; }
+        if (on.some((i) => { const d = last ? want(i, to[i]) : 6; return d < 1 || last && ends[i] === 'l' && L.to(board(s, to[i]))[1] < under || free(s, to[i], l, layer, i === m, d) < d; })) { if (m >= 0 && last) return false; continue; }
         done = true; from = to; on.forEach((i) => tracks[i].push(v + i * apart(l)));
       }
       if (!done) return false;
@@ -136,7 +138,7 @@ export function router(L: Lens, page: Page, step: number) {
     const room = on.map((i) => free(s, from[i], ways[ways.length - 1], layer, i === m));
     // level runs lie on whole pixels of the screen, the same number apart in all of the group
     ways.forEach((k, j) => {
-      if ((k & 7) !== 7) return; const y = on.map((i) => L.to(board(s, meet(k, tracks[i][j], 2, 0)))[1]), by = n > 1 ? Math.sign(y[n - 1] - y[0]) * Math.max(3, Math.round(Math.abs(y[n - 1] - y[0]) / (n - 1) / page.unit)) * page.unit : 0, first = m >= 0 ? page.mail[1] - m * by : page.snap((y[0] + y[n - 1]) / 2 - by * (n - 1) / 2);
+      if ((k & 7) !== 7) return; const y = on.map((i) => L.to(board(s, meet(k, tracks[i][j], 2, 0)))[1]), by = n > 1 ? Math.sign(y[n - 1] - y[0]) * Math.max(Math.ceil(3 / page.unit), Math.round(Math.abs(y[n - 1] - y[0]) / (n - 1) / page.unit)) * page.unit : 0, first = m >= 0 ? page.mail[1] - m * by : page.snap((y[0] + y[n - 1]) / 2 - by * (n - 1) / 2);
       on.forEach((i) => { tracks[i][j] = s.u * L.back([0, first + i * by])[1] / (Q * step); });
     });
     const turn = on.map((i) => ways.slice(1).map((k, j) => meet(ways[j], tracks[i][j], k, tracks[i][j + 1]))), k = ways[ways.length - 1], d = way(k), begin = on.map((i): P => [starts[i][0], H - 6]);

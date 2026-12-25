@@ -1,12 +1,12 @@
 // Circuit-board traces in Contact, from the chip to the email address and the links, and out into the page around it. Where they run is worked out in traces-board.ts: in the plane of the board, seen by the camera of the chip's picture. They lie under that
-// picture, so the package and its shadow cover them. Phones have a layout of their own (`phone` here), over their own picture. This file draws both, and moves what runs along them.
+// picture, so the package and its shadow cover them. Phones held upright have a layout of their own (`phone` here), over their own picture. This file draws both, and moves what runs along them.
 // A trace can be clicked: a light runs from the chip to its end, where the link lights up as if it were pointed at, or the via flashes. The link itself is never opened by that.
 // The lines are drawn once, on a canvas (SVG on phones); a pulse is one small canvas that is moved, so the page is never drawn again as a whole.
 import { clamp, mix } from './camera';
 import { faded, named, theme } from './theme';
-import { frame as gold, GOLD, HOLE, lens, onBoard, type Lens, type Line, type P, type Page } from './traces-board';
+import { frame as gold, GOLD, HOLE, lens, onBoard, type Box, type Lens, type Line, type P, type Page } from './traces-board';
 import type { Found } from './traces-check';
-import { grid, lay } from './traces-plan';
+import { lay } from './traces-plan';
 
 interface Side { pads: number[]; at: (v: number, t: number) => P }
 /** `lane`: on the board. All of it is `run` then, and `from` and `way` are not used. */
@@ -15,9 +15,9 @@ interface Trace { lane?: Line; pad: P; /** Where the fixed part begins, and the 
 interface Loop { name: 'inner' | 'outer' | 'frame'; s: number[]; /** All of it, softly: drawn once, only its opacity changes. */ glow: HTMLCanvasElement; /** What lies on it, by its place, and what a light does there as it passes. */ meets: [number, () => void][] }
 interface Pulse { trace: Trace; s: number; v: number; tail: number; /** Called by a visitor. */ bright: boolean; there: boolean; c: HTMLCanvasElement; /** On the board, where nothing moves: its way, measured once. */ far?: number[]; /** Runs around a loop, and what it still passes. */ loop?: Trace; stops?: [number, () => void][] }
 
-/** On phones: the surface of the chip as the camera of the picture sees it (`end` in tools/stills_light.mjs): micrometres from the middle of the chip to pixels of the picture. */
+/** On phones held upright: the surface of the chip as the camera of the picture sees it (`end` in tools/stills_light.mjs): micrometres from the middle of the chip to pixels of the picture. */
 const surface = (W: number, H: number, scale: number, ox: number, oy: number, vh: number, k: number) => { const far = vh / 2 / Math.tan(13 * Math.PI / 180), ca = Math.cos(-.62), sa = Math.sin(-.62), ct = Math.cos(1.02), st = Math.sin(1.02); return ([x, y]: P): P => { const up = sa * x + ca * y, w = 1 + st * up * scale / far; return [k * (W / 2 + ox + (ca * x - sa * y) * scale / w), k * (H / 2 + oy - ct * up * scale / w)]; }; };
-const BROAD = 1770, TALL = 860, ON_WIDE = surface(1180, 624, .292, 20, -46, 900, 1.5), ON_TALL = surface(430, 294, .128, 0, -12, 400, 2);
+const TALL = 860, ON_TALL = surface(430, 294, .128, 0, -12, 400, 2);
 /** The pads: a row along each edge, `t` further out. Upper left and lower left begin at the left corner, upper right at the top, lower right at the right corner. */
 const PAD = 938, UL: Side = { pads: [-522, -392, -261, -131, 2, 133, 266, 396, 525], at: (v, t) => [-PAD - t, v] }, UR: Side = { pads: [-515, -369, -221, -75, 71, 215, 362, 508], at: (v, t) => [v, PAD + t] };
 const LR: Side = { pads: [512, 365, 222, 73, -72, -219, -362, -510], at: (v, t) => [PAD + t, v] }, LL: Side = { pads: [-552, -414, -312, -209, -71, 31, 134, 237, 340, 445, 546], at: (v, t) => [v, -PAD - t] };
@@ -72,25 +72,27 @@ function letters(e: Element, x: number, y: number) { const r = document.createRa
 /** The middle of the line under the email address (.mail a::before in style.css), on whole pixels of the screen as the browser paints it. */
 function underline(y: number) { const r = mail.getBoundingClientRect(), d = devicePixelRatio || 1, down = onBoard() ? scrollY : 0; return Math.round(((r.top + r.bottom) / 2 + down + parseFloat(getComputedStyle(mail).fontSize) * .62) * d + .06) / d + .5 - down - y; }
 
-interface Look { tone: string; /** From here on, after a via, the other metal. */ then?: string; cut?: number; via?: boolean; to?: number; round?: number | number[]; quiet?: boolean }
+interface Look { tone: string; via?: boolean; to?: number; round?: number | number[] }
 /** Where things stand in the section. */
 function measured() {
   const E = end.getBoundingClientRect(), S = show.getBoundingClientRect(), R = (e: Element) => { const r = e.getBoundingClientRect(); return { l: r.left - E.left, r: r.right - E.left, t: r.top - E.top, b: r.bottom - E.top }; };
-  const head = letters(end.querySelector('h2')!, E.left, E.top), when = letters(end.querySelector('.when')!, E.left, E.top), address = letters(mail, E.left, E.top); edge = E.left; words = [...head, ...when, ...address]; return { E, S, R, head, address, nav: links.map(R), rule: underline(E.top) };
+  const head = letters(end.querySelector('h2')!, E.left, E.top), when = letters(end.querySelector('.when')!, E.left, E.top), address = letters(mail, E.left, E.top); edge = E.left; words = [...head, ...when, ...address]; return { E, S, head, when, address, nav: links.map(R), rule: underline(E.top) };
 }
 function plan() {
   all = []; point(null); const on = onBoard(); end.classList.toggle('on-board', on); eye = null; if (on) table(); else { for (const a of goals) a.style.removeProperty('--trace-light'); wire.removeAttribute('d'); for (const t of loops) t.loop!.glow.remove(); loops = []; rise = ABOVE; board.style.top = ''; phone(); hang(); }
 }
 /** The board: fine lines in its plane, all worked out in traces-board.ts. It lies still: only the chip leans, and as every trace begins below it, nothing comes apart. */
 function table() {
-  const { E, S, nav, rule } = measured(), W = E.width, H = E.height, dpr = devicePixelRatio || 1, off = E.top + scrollY; box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * 624 / 1180 }; const L = eye = lens(box.x, box.y, box.w); scale = L.scale;
+  const { E, S, head, when, address, nav, rule } = measured(), W = E.width, H = E.height, dpr = devicePixelRatio || 1, off = E.top + scrollY; box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * 624 / 1180 }; const L = eye = lens(box.x, box.y, box.w); scale = L.scale;
   /** The middle of a pixel of the screen: a level line lies there with a full core. */
   const pixel = (o: number) => (v: number) => (Math.floor((v + o) * dpr) + .5) / dpr - o, foot = document.documentElement.scrollHeight - innerHeight - off, r = document.querySelector('.up')!.getBoundingClientRect(), up = { l: r.left - E.left - 16, r: 1e4, t: r.top + foot - 14, b: 1e4 }, solid = [...words, ...nav];
   /** The words with the links are one quiet area, from the edge of the page on. */
-  const talk = { l: -1e4, r: Math.max(...solid.map((q) => q.r)) + 24, t: Math.min(...solid.map((q) => q.t)) - 30, b: Math.max(...nav.map((q) => q.b)) + 12 };
+  const area = (l: Box[], above: number, below: number) => ({ l: -1e4, r: Math.max(...l.map((q) => q.r)) + (W < 700 ? 13 : 24), t: Math.min(...l.map((q) => q.t)) - above, b: Math.max(...l.map((q) => q.b)) + below }), whole = area(solid, 30, 12);
+  // where the chip stands beside the heading and above the links, every part of the words has its own
+  const talk = whole.r < box.x + box.w * .1 ? [whole] : [area(head, 30, 5), area(when, 5, 8), area(address, 8, 9), area(nav, 10, 12)], deepest = Math.max(...nav.map((q) => q.b));
   rise = ABOVE + (off - ABOVE) - Math.floor(off - ABOVE); // the section begins somewhere between two pixels, the drawing must not, or all lines would be blurred
-  const page: Page = { field: { l: 1 - edge, r: W + edge - 1, t: 4 - rise, b: H - 3 }, shut: [talk, up], links: nav, mail: [mail.getBoundingClientRect().right - E.left, rule], snap: pixel(off), across: pixel(edge), unit: 1 / dpr }, lines = lay(L, page);
-  if (import.meta.env.DEV) void import('./traces-check').then(({ check }) => { found = check(lines, lay(L, page), page, [...words, ...nav], grid(L)); if (found.flaws.length) console.error('traces:', found.flaws.slice(0, 6)); });
+  const page: Page = { field: { l: 1 - edge, r: W + edge - 1, t: 4 - rise, b: H - 3 }, shut: [...talk, up], links: nav, low: nav.filter((q) => deepest - q.b < 4).length, mail: [mail.getBoundingClientRect().right - E.left, rule], snap: pixel(off), across: pixel(edge), unit: 1 / dpr }, { lines, few } = lay(L, page);
+  if (import.meta.env.DEV) void import('./traces-check').then(({ check }) => { found = check(lines, lay(L, page).lines, few, page, [...words, ...nav], L); if (found.flaws.length) console.error('traces:', found.flaws.slice(0, 6)); });
   for (const lane of lines) {
     const c = (lane.pad ? [0, 1].map((k) => lane.pad!.reduce((n, p) => n + p[k], 0) / 4) : lane.run[0]) as P; all.push({ lane, pad: c, from: c, way: [0, 0], run: lane.run, to: lane.to, at: c, via: lane.via });
   }
@@ -115,7 +117,7 @@ function ramp({ run, way, light }: Line): { a: P; b: P; steps: P[] } {
 const origin = (chip: boolean): P => chip ? [-box.x, -box.y] : [edge, rise];
 /** Draws all lines of the board, once: again only when the page changes its size or its theme. */
 function draw() {
-  const dpr = Math.min(devicePixelRatio || 1, 3), g = field.getContext('2d')!; field.width = Math.round(parseFloat(board.style.width) * dpr); field.height = Math.round((end.offsetHeight + rise) * dpr); field.style.width = `${field.width / dpr}px`; field.style.height = `${field.height / dpr}px`; g.setTransform(dpr, 0, 0, dpr, edge * dpr, rise * dpr); g.lineJoin = 'round';
+  const dpr = Math.min(devicePixelRatio || 1, 5), g = field.getContext('2d')!; field.width = Math.round(parseFloat(board.style.width) * dpr); field.height = Math.round((end.offsetHeight + rise) * dpr); field.style.width = `${field.width / dpr}px`; field.style.height = `${field.height / dpr}px`; g.setTransform(dpr, 0, 0, dpr, edge * dpr, rise * dpr); g.lineJoin = 'round';
   const glow = +named('--t-glow'), last = +named('--t-last') || 1, order = [...all].sort((a, b) => b.lane!.layer - a.lane!.layer || b.lane!.tone - a.lane!.tone);
   const strokes = (t: Trace) => { const { a, b, steps } = ramp(t.lane!), way = new Path2D(path(t.run)), even = steps.every(([, v]) => v === steps[0][1]); return (name: string, width: number, much: number) => { const tint = (v: number) => faded(name, Math.round(255 * v ** last * much)), c = g.createLinearGradient(...a, ...b); for (const [at, v] of steps) c.addColorStop(at, tint(v)); g.strokeStyle = even ? tint(steps[0][1]) : c; g.lineWidth = width; g.stroke(way); }; };
   if (glow) for (const t of order) if (t.lane!.tone < 3) { const f = strokes(t); for (const [w, m] of [[6, .35], [4, .5], [2.6, .8]]) f(`--t-${t.lane!.tone}`, w, glow * m); }
@@ -132,70 +134,43 @@ function draw() {
 theme.onset(() => { if (eye) draw(); });
 /** Phones: straight out of the pads in the chip's perspective, then level or down the margins. */
 function phone() {
-  const { E, S, R, head, address, nav, rule } = measured(), W = E.width, H = E.height, talk = R(end.querySelector('.talk')!), top = Math.min(...head.map((q) => q.t)), wide = Math.max(...head.map((q) => q.r)), row = nav[0].t, out: { t: Trace; look: Look; cut: number }[] = [], vias: [P, string][] = [];
-  const tall = talk.t > S.top - E.top + S.height * .7; box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * (tall ? 588 / TALL : 936 / BROAD) }; const k = scale = box.w / (tall ? TALL / .583 : BROAD), m = box.w / (tall ? TALL : BROAD), on = tall ? ON_TALL : ON_WIDE; onto = (p) => { const q = on(p); return [box.x + q[0] * m, box.y + q[1] * m]; };
+  const { E, S, head, address, nav, rule } = measured(), W = E.width, H = E.height, top = Math.min(...head.map((q) => q.t)), row = nav[0].t, out: { t: Trace; look: Look }[] = [], vias: [P, string][] = [];
+  box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * 588 / TALL }; const k = scale = box.w / (TALL / .583), m = box.w / TALL; onto = (p) => { const q = ON_TALL(p); return [box.x + q[0] * m, box.y + q[1] * m]; };
   // level runs lie on whole pixels of the page: a thin line there is sharp
-  const off = E.top + scrollY, flat = (y: number) => Math.round(y + off) - off, whole = (v: number) => Math.max(1, Math.floor(v + .3)), spot = (s: Side, i: number, t = 0) => onto(s.at(s.pads[i], t));
+  const off = E.top + scrollY, flat = (y: number) => Math.round(y + off) - off, spot = (s: Side, i: number, t = 0) => onto(s.at(s.pads[i], t));
   /** Where the way out of a pad meets a height or a margin. */
   const meet = (s: Side, i: number, axis: 0 | 1, v: number): P => { const from = spot(s, i)[axis], sign = Math.sign(v - from); let a = 0, b = 5000; for (let n = 0; n < 40; n++) { const c = (a + b) / 2; if ((spot(s, i, c)[axis] - v) * sign < 0) a = c; else b = c; } return spot(s, i, a); };
   const solid = [...words, ...nav], clear = (l: P[], gap: number) => l.every((p, i) => { const q = l[Math.max(0, i - 1)], n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / 6) + 1; for (let j = 0; j <= n; j++) { const x = mix(q[0], p[0], j / n), y = mix(q[1], p[1], j / n); if (solid.some((w) => x > w.l - gap && x < w.r + gap && y > w.t - gap && y < w.b + gap)) return false; } return true; });
   const add = (s: Side, i: number, line: P[], look: Look) => {
-    const p = spot(s, i), c = line[0], from: P = [mix(p[0], c[0], .55), mix(p[1], c[1], .55)], d = Math.hypot(c[0] - p[0], c[1] - p[1]), stop = line[line.length - 1]; if (d < 8) return; let run = smooth([from, ...line], look.round ?? bend), cut = 0;
-    if (look.cut !== undefined) { const y = stop[1]; run = [...run.slice(0, -1), [look.cut, y], stop]; cut = run.length - 2; vias.push([[look.cut, y], look.tone]); } if (look.via) vias.push([stop, look.then ?? look.tone]);
-    const t: Trace = { pad: p, from, way: [(c[0] - p[0]) / d, (c[1] - p[1]) / d], run, to: look.to ?? -1, at: p, via: !!look.via }; all.push(t); out.push({ t, look, cut });
+    const p = spot(s, i), c = line[0], from: P = [mix(p[0], c[0], .55), mix(p[1], c[1], .55)], d = Math.hypot(c[0] - p[0], c[1] - p[1]), stop = line[line.length - 1]; if (d < 8) return; const run = smooth([from, ...line], look.round ?? bend); if (look.via) vias.push([stop, look.tone]);
+    const t: Trace = { pad: p, from, way: [(c[0] - p[0]) / d, (c[1] - p[1]) / d], run, to: look.to ?? -1, at: p, via: !!look.via }; all.push(t); out.push({ t, look });
   };
   const bend = clamp(78 * k, 16, 60), left = -edge - 40, right = W + edge + 40;
 
-  if (!tall) {
-    // ---- held sideways. Upper left: short ones that end at a via, and one to the email address
-    const lift = 44 * k, air = clamp(46 * k, 15, 30), step = whole(clamp((top + ABOVE - air - 8) / 5.2, 7, 27 * k + 1)), low = flat(Math.min(top - air, spot(UL, 3)[1] - lift)), own = spot(UL, 2)[1] - lift, near = Math.abs(own - (low + step)) < step * 1.2 ? low + step : own;
-    for (const [i, long] of k < .2 ? [[4, 330], [8, 260]] : [[4, 330], [6, 210], [8, 300]]) { const y = flat(spot(UL, i)[1] - 74 * k), c = meet(UL, i, 1, y), stop = Math.max(c[0] - long * k, wide + 22); if (c[0] - stop > 14) add(UL, i, [c, [stop, y]], { tone: i % 4 ? 'copper' : 'gold', via: true }); }
-    { const y = flat(near), c = meet(UL, 2, 1, y), stop = Math.max(c[0] - 150 * k, wide + 26); if (c[0] - stop > 14) add(UL, 2, [c, [stop, y]], { tone: 'copper', via: true }); }
-    { // level for a moment, down along the other edge of the chip, and level again into the underline
-      const y = flat(spot(UL, 0)[1] - 20 * k - 4), c = meet(UL, 0, 1, y), a = spot(LL, 0), b = spot(LL, 0, 400), slope = (b[1] - a[1]) / (a[0] - b[0]), stop = Math.max(...address.map((q) => q.r)) + 1.5; let line: P[] = [];
-      for (const rest of [58, 40, 24, 10]) { const x = c[0] - rest * k; line = [c, [x, y], [x - (rule - y) / slope, rule], [stop, rule]]; if (clear([spot(UL, 0), ...line.slice(0, 3)], 12)) break; } add(UL, 0, line, { tone: 'gold', to: 4, round: [bend * .8, bend * .8, bend] });
-    }
-    // ---- upper right and lower right: out to the edge of the page
-    const rise = whole(clamp(24 * k, 6.5, 15)), high = Math.min(spot(UR, 7)[1] - lift, onto([1000, 1000])[1] - 30 * k), fall = whole(Math.min(clamp(28 * k, 5, 17), (spot(LR, 7)[1] - spot(LR, 0)[1]) / 7 * .96)), deep = spot(LR, 7)[1] + 40 * k, brim = W + edge;
-    const TO_UR = [0, .5, 0, 0, .66, 0, .34, 0], TO_LR = [0, 0, .56, 0, 0, .74, 0, .4];
-    for (let i = 1; i < 8; i += 2) {
-      const y = flat(high - (7 - i) * rise), c = meet(UR, i, 1, y), f = brim - c[0] > 90 ? TO_UR[i] : 0; if (y > 5 - ABOVE) add(UR, i, [c, [f ? mix(c[0], brim, f) : right, y]], f ? { tone: i === 4 ? 'copper' : 'gold', via: true } : i % 4 === 2 ? { tone: 'gold', then: 'copper', cut: c[0] + 62 * k } : { tone: i % 4 === 3 ? 'copper' : 'gold' });
-      const z = flat(deep - (7 - i) * fall), d = meet(LR, i, 1, z), g = brim - d[0] > 90 ? TO_LR[i] : 0; if (z < H - 6) add(LR, i, [d, [g ? mix(d[0], brim, g) : right, z]], g ? { tone: i === 5 ? 'gold' : 'copper', via: true } : i % 4 === 1 ? { tone: 'copper', then: 'gold', cut: d[0] + 74 * k } : { tone: i % 4 === 0 ? 'gold' : 'copper' });
-    }
-    // ---- lower left: under the links. The first four lanes belong to them, the last link the highest, so nothing crosses
-    const foot = Math.max(...nav.map((q) => q.b)), first = clamp((H - foot) * .1, 8, 12), room = H - foot - first - 4, pitch = whole(clamp(room / 3, 7, Math.max(9, 20.5 * k)));
-    for (let i = 0; i < 5; i++) {
-      const j = [0, 4, 6, 8, 10][i], aside = !i, y = flat(aside ? (nav[3].t + nav[3].b) / 2 : foot + first + (i - 1) * pitch), c = meet(LL, j, 1, y); if (y < spot(LL, j)[1] + 16 * k) continue; if (aside) { const r = nav[3].r; add(LL, j, c[0] > r + 14 ? [c, [r, y]] : [meet(LL, j, 0, r)], { tone: 'gold', to: 3 }); continue; }
-      if (i < 4) { const b = nav[3 - i], x = (b.l + b.r) / 2; if (c[0] < x + 20) continue; add(LL, j, [c, [x, y], [x, b.b]], { tone: 'gold', to: 3 - i, round: [bend, Math.min(14, y - b.b - 2)] }); }
-      else add(LL, j, [c, [left, y]], { tone: 'copper', via: false, quiet: true });
-    }
-  } else {
-    // ---- narrow. Down the margins: the outer line to the outer link, the inner one to the inner link, across in the space over the links. The address has a line of its own on the right
-    const g = Math.min(edge, 26), soft = 13, aims: [Side, number, number][] = [[LL, 0, -g * .76], [LL, 2, -g * .42], [LR, 0, W + g * .74], [LR, 2, W + g * .4], [LR, 4, W + g * .06]];
-    /** Straight into the margin where the words leave room for that, and above the line inside it. Otherwise level over the heading first. */
-    const straight = (n: number): boolean => { const [s, i, x] = aims[n], a = meet(s, i, 0, x), inner = n + 1 < 5 && aims[n + 1][0] === s ? n + 1 : -1; return a[1] < rule - 40 && clear([spot(s, i), a], 6) && (inner < 0 || a[1] < (straight(inner) ? meet(s, aims[inner][1], 0, aims[inner][2])[1] : top - 13) - 4); };
-    const down = (n: number, rest: P[], to: number, r: number, line: number) => { const [s, i, x] = aims[n], c: P[] = straight(n) ? [meet(s, i, 0, x)] : [meet(s, i, 1, line), [x, line]]; add(s, i, [...c, ...rest], { tone: 'gold', to, round: [...c.map(() => soft), ...rest.map(() => r)] }); };
-    for (const [n, to, up] of [[0, 0, 11], [1, 1, 20], [2, 3, 11], [3, 2, 20]]) {
-      const x = aims[n][2], b = nav[to], c = (b.l + b.r) / 2, way = x < 0 ? 1 : -1, line = top - (up < 15 ? 22 : 13); if (b.t > row + 10) down(n, [[x, flat((b.t + b.b) / 2)], [way > 0 ? b.l : b.r, flat((b.t + b.b) / 2)]], to, 7, line); else { const y = flat(b.t - up); down(n, [[x, y], [c, y], [c, b.t]], to, 7, line); }
-    }
-    down(4, [[aims[4][2], rule], [Math.max(...address.map((q) => q.r)) + 1.5, rule]], 4, 7, top - 4);
-    // ---- the two upper sides: level, off the page. And short ones at the foot of the chip that end at a via
-    for (const [s, x, list, lift] of [[UL, left, [8, 6, 4, 2], 11], [UR, right, [1, 3, 5, 7], 9]] as [Side, number, number[], number][]) list.forEach((i, j) => { const y = flat(spot(s, list[3])[1] - lift - (3 - j) * 10), c = meet(s, i, 1, y), brim = x < 0 ? -edge : W + edge, via = j === (x < 0 ? 1 : 2); if (y > 5 - ABOVE) add(s, i, [c, [via ? mix(c[0], brim, .62) : x, y]], { tone: j % 2 ? 'copper' : 'gold', via }); });
-    for (const [s, i, long] of [[LL, 5, 230], [LL, 8, 170], [LR, 6, 260]] as [Side, number, number][]) { const e = spot(s, i, long); if (clear([spot(s, i), e], 9)) add(s, i, [spot(s, i, long * .9), e], { tone: 'copper', via: true }); }
+  // ---- narrow. Down the margins: the outer line to the outer link, the inner one to the inner link, across in the space over the links. The address has a line of its own on the right
+  const g = Math.min(edge, 26), soft = 13, aims: [Side, number, number][] = [[LL, 0, -g * .76], [LL, 2, -g * .42], [LR, 0, W + g * .74], [LR, 2, W + g * .4], [LR, 4, W + g * .06]];
+  /** Straight into the margin where the words leave room for that, and above the line inside it. Otherwise level over the heading first. */
+  const straight = (n: number): boolean => { const [s, i, x] = aims[n], a = meet(s, i, 0, x), inner = n + 1 < 5 && aims[n + 1][0] === s ? n + 1 : -1; return a[1] < rule - 40 && clear([spot(s, i), a], 6) && (inner < 0 || a[1] < (straight(inner) ? meet(s, aims[inner][1], 0, aims[inner][2])[1] : top - 13) - 4); };
+  const down = (n: number, rest: P[], to: number, r: number, line: number) => { const [s, i, x] = aims[n], c: P[] = straight(n) ? [meet(s, i, 0, x)] : [meet(s, i, 1, line), [x, line]]; add(s, i, [...c, ...rest], { tone: 'gold', to, round: [...c.map(() => soft), ...rest.map(() => r)] }); };
+  for (const [n, to, up] of [[0, 0, 11], [1, 1, 20], [2, 3, 11], [3, 2, 20]]) {
+    const x = aims[n][2], b = nav[to], c = (b.l + b.r) / 2, way = x < 0 ? 1 : -1, line = top - (up < 15 ? 22 : 13); if (b.t > row + 10) down(n, [[x, flat((b.t + b.b) / 2)], [way > 0 ? b.l : b.r, flat((b.t + b.b) / 2)]], to, 7, line); else { const y = flat(b.t - up); down(n, [[x, y], [c, y], [c, b.t]], to, 7, line); }
   }
+  down(4, [[aims[4][2], rule], [Math.max(...address.map((q) => q.r)) + 1.5, rule]], 4, 7, top - 4);
+  // ---- the two upper sides: level, off the page. And short ones at the foot of the chip that end at a via
+  for (const [s, x, list, lift] of [[UL, left, [8, 6, 4, 2], 11], [UR, right, [1, 3, 5, 7], 9]] as [Side, number, number[], number][]) list.forEach((i, j) => { const y = flat(spot(s, list[3])[1] - lift - (3 - j) * 10), c = meet(s, i, 1, y), brim = x < 0 ? -edge : W + edge, via = j === (x < 0 ? 1 : 2); if (y > 5 - ABOVE) add(s, i, [c, [via ? mix(c[0], brim, .62) : x, y]], { tone: j % 2 ? 'copper' : 'gold', via }); });
+  for (const [s, i, long] of [[LL, 5, 230], [LL, 8, 170], [LR, 6, 260]] as [Side, number, number][]) { const e = spot(s, i, long); if (clear([spot(s, i), e], 9)) add(s, i, [spot(s, i, long * .9), e], { tone: 'copper', via: true }); }
   // ---- draw them
   field.width = field.height = 0;
   for (const s of [still, roots, lit]) { if (s !== lit) s.replaceChildren(); s.setAttribute('viewBox', `${-edge} ${-ABOVE} ${W + 2 * edge} ${H + ABOVE}`); } board.style.left = `${-edge}px`; board.style.width = `${W + 2 * edge}px`;
-  const defs = svg('defs', {}, still); for (const tone of ['gold', 'copper', 'shade', 'shine']) { const g = svg('linearGradient', { id: `t-${tone}`, gradientUnits: 'userSpaceOnUse', x1: 0, x2: wide + 40, y1: 0, y2: 0 }, defs); for (const [at, c] of [[0, ' low'], [.9, ' low'], [1, '']]) svg('stop', { offset: at, class: tone + c }, g); }
   // in the light theme they are metal on paper: a very fine shadow under all of them, and a thin light along their upper edge
-  const relief = (to: Element) => (quiet: string, loud: string, kind: string) => { for (const c of kind === 'shade' ? ['shade wide', 'shade'] : ['shine']) { if (quiet) svg('path', { d: quiet, class: `${c} fade` }, to); if (loud) svg('path', { d: loud, class: c }, to); } }, sum = (quiet: boolean) => out.filter((o) => !!(o.look.quiet && !tall) === quiet).map((o) => path(o.t.run)).join(''), [soft, full] = [sum(true), sum(false)]; relief(still)(soft, full, 'shade');
+  const every = out.map((o) => path(o.t.run)).join(''), relief = (...kinds: string[]) => { for (const c of kinds) svg('path', { d: every, class: c }, still); }; relief('shade wide', 'shade');
   // clipped to where they are needed: only this small picture is drawn again when the chip leans
   let l = 1e9, r = -1e9, b = 0, t = 1e9;
-  for (const { t: tr, look, cut } of out) { const calmer = look.quiet ? ' fade' : '', first = cut ? tr.run.slice(0, cut + 1) : tr.run; svg('path', { d: path(first), class: `${look.tone}${calmer}` }, still); if (cut) svg('path', { d: path(tr.run.slice(cut)), class: `${look.then}${calmer}` }, still); tr.el = svg('path', { class: look.tone }, roots) as SVGPathElement; for (const p of [tr.pad, tr.from]) { l = Math.min(l, p[0] - 30); r = Math.max(r, p[0] + 30); t = Math.min(t, p[1] - 30); b = Math.max(b, p[1] + 30); } }
+  for (const { t: tr, look } of out) { svg('path', { d: path(tr.run), class: look.tone }, still); tr.el = svg('path', { class: look.tone }, roots) as SVGPathElement; for (const p of [tr.pad, tr.from]) { l = Math.min(l, p[0] - 30); r = Math.max(r, p[0] + 30); t = Math.min(t, p[1] - 30); b = Math.max(b, p[1] + 30); } }
   // on whole pixels of the page, or the two pictures would not meet exactly
-  const down = E.top + scrollY; l = Math.floor(l + edge) - edge; r = Math.ceil(r + edge) - edge; t = Math.floor(t + down) - down; b = Math.ceil(b + down) - down;
+  l = Math.floor(l + edge) - edge; r = Math.ceil(r + edge) - edge; t = Math.floor(t + off) - off; b = Math.ceil(b + off) - off;
   if (all.length) { roots.setAttribute('viewBox', `${l} ${t} ${r - l} ${b - t}`); Object.assign(roots.style, { left: `${l + edge}px`, top: `${t + ABOVE}px`, width: `${r - l}px`, height: `${b - t}px` }); }
-  relief(still)(soft, full, 'shine'); under = [svg('path', { class: 'shade wide' }), svg('path', { class: 'shade' })]; roots.prepend(...under); over = svg('path', { class: 'shine' }, roots);
+  relief('shine'); under = [svg('path', { class: 'shade wide' }), svg('path', { class: 'shade' })]; roots.prepend(...under); over = svg('path', { class: 'shine' }, roots);
   // a hole on the same surface: a circle seen at an angle
   for (const [p, tone] of vias) { svg('ellipse', { cx: p[0], cy: p[1], rx: 3.9, ry: 2.6, class: 'shade' }, still); svg('ellipse', { cx: p[0], cy: p[1], rx: 3.9, ry: 2.6, class: `via ${tone}` }, still); }
   // the pads that can light up, in the picture itself: they lean with it
@@ -315,8 +290,8 @@ document.addEventListener('click', (e) => {
   if (calm.matches) { blink.get(t)?.animate({ opacity: [0, 1, 0] }, { duration: 520 }); reach(t); } else if (pulses.filter((p) => p.bright).length < FULL) send(t, true);
 }, { capture: true });
 
-const again = () => { if (!near) return; const now = [end, show, mail, ...links].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.top - end.getBoundingClientRect().top].map(Math.round).join(); }).join(';') + (onBoard() ? ((end.getBoundingClientRect().top + scrollY) % 1).toFixed(2) : ''); if (now === size) return; size = now; pulses.forEach((p) => p.c.remove()); pulses = []; plan(); };
-const sizes = new ResizeObserver(again); for (const e of [document.body, end, mail, ...links]) sizes.observe(e); document.fonts?.ready.then(again); img.addEventListener('load', again);
+const again = () => { if (!near) return; const now = [end, show, mail, ...links].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.top - end.getBoundingClientRect().top].map(Math.round).join(); }).join(';') + (onBoard() ? [((end.getBoundingClientRect().top + scrollY) % 1).toFixed(2), innerWidth, innerHeight, devicePixelRatio].join() : ''); if (now === size) return; size = now; pulses.forEach((p) => p.c.remove()); pulses = []; plan(); };
+const sizes = new ResizeObserver(again); for (const e of [document.body, end, mail, ...links]) sizes.observe(e); document.fonts?.ready.then(again); addEventListener('resize', again, { passive: true }); img.addEventListener('load', again);
 new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { near = true; again(); if (!eye) hang(); } }, { rootMargin: '60% 0px' }).observe(end);
 new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; if (seen) { wake(); next(); } else { clearTimeout(timer); for (const p of [...pulses]) drop(p); } }, { threshold: .15 }).observe(end);
 calm.addEventListener('change', () => { for (const p of [...pulses]) drop(p); next(); });

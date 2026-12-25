@@ -186,7 +186,6 @@
   --trace-gold:#9c7f3f;
   --trace-copper:#8a5a3e;
   --trace-w:1.4;
-  --trace-quiet:.5;
   --trace-relief:none;
   --trace-shade:#0000;
   --trace-shade-far:#0000;
@@ -400,7 +399,6 @@
   --trace-gold:#b87a2a;
   --trace-copper:#9a5b1e;
   --trace-w:1.9;
-  --trace-quiet:.74;
   --trace-relief:inline;
   --trace-shade:#4a2a0a38;
   --trace-shade-far:#4a2a0a17;
