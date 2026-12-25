@@ -35,7 +35,7 @@ export const CHIP = {
   bed: vec([.040, .054, .084]), sheen: vec([.150, .185, .245]), edge: vec([.50, .56, .64]), side: vec(lin('#1d2531')), brim: vec([.42, .47, .54]), under: vec(lin('#6d757f')), white: vec([1, .985, .95]),
 };
 /** What makes the wires a little crisper on a pale ground (theme.crisp): more colour, more contrast, more light, and less of the white that lies over them where the light falls. Only the wires: package, ground and shadow stay as they are. The first pictures (open-desk) are made with it. */
-export const CRISP = { colour: .13, contrast: .07, light: .05, haze: .32 };
+export const CRISP = { colour: .07, contrast: .04, light: .03, haze: .32 };
 /** Layer colours of the chip in the light theme. Metal 4 is a golden orange and metal 5 a paler gold, as in the cells. */
 export const chipColour = { nwell: '#b0697c', comp: '#bd74bd', poly: '#2e9521', contact: '#d7dbe0', m1: '#5b8def', via1: '#dfe6f5', m2: '#9fd14a', via2: '#eef5d8', m3: '#3fb5b0', via3: '#d8f2f0', m4: '#f0a030', via4: '#f7e6c0', m5: '#f3e3a2', pad: '#ccd2d9' };
 
@@ -69,11 +69,11 @@ export const cellLight = both<[number, number, number, number]>([.035, 1.55, 1, 
 /** The fine frame around a layer, and how strong it is when nothing points at it. */
 export const cellFrame = both<[number, number, number, number]>([.8, .86, .93, .13], [.17, .19, .23, .22]);
 /** The crisp light theme. At rest: more colour, more contrast, darker walls. Pointed at: a layer gets so much more of its own colour, that much deeper, a dark line along its edges, and the others go that far towards the page. Gold made deeper turns brown, so metal 5 gets lighter instead, and stays yellow. */
-export const CELLS = { colour: .12, contrast: .06, wall: .08, hot: .42, deep: .07, edge: .42, back: .14, gold: 1.27, page: vec([.957, .957, .949]) };
+export const CELLS = { colour: .06, contrast: .03, wall: .04, hot: .28, deep: .06, edge: .36, back: .14, gold: 1.32, page: vec([.957, .957, .949]) };
 /** Around a picked layer, in its colour: how much, and how bright that colour is. A light in the dark, a deep tint on a pale ground. */
 export const cellGlow = both<[number, number]>([.34, 1], [.62, .42]);
-/** The colours below for the crisp light theme: a little richer, and metal 5 a deep gold that stands out from the page. */
-const RICH = ['#b85abf', '#37a328', '#5c8ff6', '#9cd844', '#33c0b9', '#f09320', '#ffd047'].flatMap((c, i) => lin(c).map((v) => v * (i === 6 ? 1.55 : i === 5 ? 1.15 : 1)));
+/** The colours below for the crisp light theme: a touch richer, and metal 5 a soft gold that stands out from the page. */
+const RICH = ['#b860be', '#3ba42c', '#6494f6', '#a0d84c', '#3cc1ba', '#ef9626', '#ffdc70'].flatMap((c, i) => lin(c).map((v) => v * (i === 6 ? 1.65 : i === 5 ? 1.15 : 1)));
 export const metals = () => theme.crisp ? RICH : plain();
 /** The colour of each layer's metal in the cells. In the light theme metal 4 is copper and metal 5 pale gold, polished a little brighter than the rest. */
 const plain = both<number[]>(...([['#b56bbd', '#45a837', '#7ba2f0', '#aed764', '#5cc9c4', '#dca45a', '#f3df98'], ['#b765be', '#3fa531', '#6c9af5', '#a4d855', '#46c2bc', '#ee9a2b', '#ffe9a0']].map((l, day) => l.flatMap((c, i) => day ? lin(c).map((v) => v * (i === 6 ? 1.75 : i === 5 ? 1.15 : 1)) : hex(c).map((v) => v ** 2.2)))) as [number[], number[]]);

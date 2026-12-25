@@ -26,7 +26,7 @@ uniform vec4 uMood;       // the crisp light theme, how far it is pointed at, ho
 vec3 mood(vec3 c, float wall){
   if (uMood.x < .5) return c;
   c = mix(vec3(dot(c, vec3(.213, .715, .072))), c, ${(1 + CELLS.colour).toFixed(3)} + ${CELLS.hot.toFixed(3)} * uMood.y) * ${(1 + CELLS.contrast).toFixed(3)} - ${(CELLS.contrast / 2).toFixed(3)};
-  if (uMood.w > 0.) { vec3 g = c * ${CELLS.gold.toFixed(3)}; g.r = min(g.r, 1.); g.g = clamp(g.g, g.r * .755, g.r * .82); c = mix(c, g, smoothstep(.12, .35, c.r - c.b) * mix(.35, 1., uMood.y)); }      // not the grey posts below it
+  if (uMood.w > 0.) { vec3 g = c * ${CELLS.gold.toFixed(3)}; g.r = min(g.r, 1.); g.g = clamp(g.g, g.r * .755, g.r * .85); g.b = min(g.b, g.r * .42); c = mix(c, g, smoothstep(.12, .35, c.r - c.b) * mix(.35, 1., uMood.y)); }      // not the grey posts below it
   c *= 1. - ${CELLS.wall.toFixed(3)} * wall;
   if (uMood.y > 0.) c *= 1. - (${CELLS.deep.toFixed(3)} + ${CELLS.edge.toFixed(3)} * min(1., 5. * wall * (1. - wall))) * uMood.y;      // darkest on the bevels: neither top nor wall
   return mix(clamp(c, 0., 1.), ${CELLS.page}, uMood.z);
