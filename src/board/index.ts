@@ -36,7 +36,7 @@ export function board(base: string) {
   const net = (navigator as { connection?: { saveData?: boolean } }).connection, small = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4 || (navigator.hardwareConcurrency || 8) < 4;
   if (net?.saveData || small || document.documentElement.classList.contains('flat')) { list.remove(); line.remove(); return; }
 
-  let near = false, lost = 0, view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', trip: Trip | null = null, lead = 0, less = 1, weak = false, scrolledTo = 0, pace = [0, 0, 0, 0], size = { w: 1, h: 1, top: 0 };
+  let near = false, lost = 0, tries = 0, view: BoardView | null = null, box: HTMLElement | null = null, canvas: HTMLCanvasElement | null = null, stop: AbortController | null = null, seen = false, failed = false, run = 0, last = 0, rate = 9, since = 0, start = 0, sharp = 1, slow = 0, frames = 0, chosen = '', trip: Trip | null = null, lead = 0, less = 1, weak = false, scrolledTo = 0, pace = [0, 0, 0, 0], size = { w: 1, h: 1, top: 0 };
   const still = () => calm.matches, wake = () => { if (!run && view && seen) { last = performance.now(); run = requestAnimationFrame(frame); } };
   const world: Turned = { cam: { x: 0, y: 0, z: 0, scale: 1, tilt: 0, turn: 0, gap: 0, ox: 0, oy: 0, vh: 1, tone: 1 } as Turned['cam'], busy: false, follow: (r = 9) => { rate = r; wake(); }, wake };
   const orbit = turned({ world, still, frame: () => size, fade: () => { Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); wake(); }, changed: () => {} });
@@ -106,15 +106,18 @@ export function board(base: string) {
     view.most = up / r.height; view.down = under / r.height; view.floor = 1 - .035 + low / r.height; room(view.needs()); wake(); }
 
   async function load() {
-    if (view || stop || failed) return; const s = stop = new AbortController();
+    if (view || stop || failed) return; const s = stop = new AbortController(), c = document.createElement('canvas');
     try {
       while (flight.on) { await new Promise((r) => setTimeout(r, 120)); if (s.signal.aborted) return; }                  // a move across the page keeps its frames
-      const b = document.createElement('div'), c = document.createElement('canvas'); b.className = 'model'; b.tabIndex = 0; b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'My circuit board in 3D. Turn it with the arrow keys. The buttons below name its main parts.'); b.append(c);
+      const b = document.createElement('div'); b.className = 'model'; b.tabIndex = 0; b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'My circuit board in 3D. Turn it with the arrow keys. The buttons below name its main parts.'); b.append(c);
       const { BoardView } = await import('./view'), v = await BoardView.load(c, base, s.signal, () => flight.on); if (s.signal.aborted) { v.free(); return; }
-      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = away = 0; trip = step = null; shape = 0; stood = -1; controls(b); stage.insertBefore(b, reset); measure(); v.draw();
+      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = away = tries = 0; trip = step = null; shape = 0; stood = -1; controls(b); stage.insertBefore(b, reset); measure(); v.draw();
       c.addEventListener('webglcontextlost', () => { if (view === v) { drop(); failed = ++lost > 3; setTimeout(again, 600); } });
       requestAnimationFrame(() => requestAnimationFrame(() => { if (view !== v) return; fig.classList.add('is-live'); b.classList.add('on'); setTimeout(() => { if (view !== v) return; since = performance.now(); start = planned(); stand(0, 1.6); wake(); }, still() ? 0 : 650); }));
-    } catch (e) { if (!s.signal.aborted) { failed = true; if (import.meta.env.DEV) console.error(e); fig.classList.remove('is-live'); } } finally { if (stop === s && !view) stop = null; }
+    } catch (e) {
+      // a phone loses its connection now and then: then once more, a little later. Without WebGL, or after some tries, the render stays
+      c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      if (!s.signal.aborted) { if ((e as Error).message === 'no WebGL' || ++tries > 5) failed = true; else setTimeout(again, 1500 * tries); if (import.meta.env.DEV) console.error(e); fig.classList.remove('is-live'); } } finally { if (stop === s && !view) stop = null; }
   }
   /** A phone took the graphics away while another app was in front. The render stood in: load the model again once somebody looks. */
   const again = () => { if (near && !document.hidden) void load(); }; document.addEventListener('visibilitychange', again);
