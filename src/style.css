@@ -290,6 +290,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .end .mail a.reached::after{opacity:1;clip-path:inset(-9px 0 -9px 0);transition:opacity .06s,clip-path .42s cubic-bezier(.3,.5,.3,1)}
 /* contact: the words and the whole chip beside them. .lean turns a little towards the mouse, .gleam is the light on its metal, see contact.ts */
 .end{position:relative;display:grid;grid-template-columns:minmax(0,auto) minmax(36%,1fr);align-items:center;gap:0 clamp(12px,1.5vw,32px);padding:0 0 clamp(52px,3vw,56px)}.talk{grid-area:1/1;position:relative;z-index:1}
+/* the words stand a little lower than the middle: there the address and the links lie at heights that the pads of the chip can reach */.talk{padding-top:calc(10px + 1.45*clamp(17px,1vw,20px))}
 /* room above the chip for the lines on the board: not on phones, which have a layout of their own */.end{padding-top:clamp(28px,2.4vw,46px)}@media(max-width:899px) and (min-height:561px) and (orientation:portrait),(max-aspect-ratio:9/10){.end{padding-top:0}}
 .show{grid-area:1/2;width:min(100%,1040px)}.lean{position:relative;transform-origin:50% 46%}.lean img{display:block;width:100%;height:auto}
 .gleam{position:absolute;inset:0;pointer-events:none;opacity:calc(var(--lit,0)*var(--gleam));background:radial-gradient(circle clamp(90px,11vw,210px) at var(--lx,50%) var(--ly,40%),var(--gleam-c),#0000)}.show:not(.near) .gleam{display:none}.near .gleam{-webkit-mask:url(/img/gleam-board.webp) 0 0/100% 100%;mask:url(/img/gleam-board.webp) 0 0/100% 100%}
@@ -330,7 +331,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .end h2{font-size:clamp(24px,1.75vw,34px);line-height:1.2;max-width:26em}.mail{font-size:clamp(20px,1.2vw,24px);line-height:1.4;margin-top:14px}
 /* its underline is an element of its own: a trace runs into it, and browsers do not agree where they paint one */
 .mail a{position:relative;display:inline-block;white-space:nowrap;text-decoration:none}.mail a::before{content:'';position:absolute;left:0;right:0;top:calc(50% + .62em);height:1px;background:var(--rule);transition:background .15s}.mail a:hover::before{background:currentColor}
-.end nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.end nav a{text-decoration:none}.when{margin-top:10px;font-size:clamp(17px,1vw,20px);line-height:1.45;color:var(--ink)}
+.end nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.end nav a{text-decoration:none}
 
 /* ---- phones and narrow windows */
 @media(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10){
@@ -366,7 +367,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
   .cap{background:var(--cap-plate);box-shadow:0 0 0 var(--cap-pad) var(--cap-plate)}
   .hint{right:20px;left:20px;text-align:center;width:max-content;max-width:calc(100vw - 40px);margin:auto;bottom:calc(100lvh - 100svh + 74px)}
 }
-@media(max-width:899px) and (min-height:561px) and (orientation:portrait),(max-aspect-ratio:9/10){.end h2{max-width:16em}.end nav{gap:8px;--in:0deg}.end nav a{padding:10px 13px;font-size:15px}.end{grid-template-columns:minmax(0,1fr);padding:0 0 40px}.show{grid-area:1/1;width:min(74vw,380px);margin:0 auto 6px}.talk{grid-area:2/1}.lean img{aspect-ratio:430/294}.near .gleam{-webkit-mask-image:url(/img/gleam-tall.webp);mask-image:url(/img/gleam-tall.webp)}}
+@media(max-width:899px) and (min-height:561px) and (orientation:portrait),(max-aspect-ratio:9/10){.end h2{max-width:16em}.end nav{gap:8px;--in:0deg}.end nav a{padding:10px 13px;font-size:15px}.end{grid-template-columns:minmax(0,1fr);padding:0 0 40px}.show{grid-area:1/1;width:min(74vw,380px);margin:0 auto 6px}.talk{grid-area:2/1;padding-top:0}.lean img{aspect-ratio:430/294}.near .gleam{-webkit-mask-image:url(/img/gleam-tall.webp);mask-image:url(/img/gleam-tall.webp)}}
 @media(max-aspect-ratio:4/5){.first img{object-position:50% 50%}}
 @media(max-width:899px) and (max-aspect-ratio:9/10){.who nav{gap:2px 20px;margin-top:18px}.who .line{margin-top:10px}.role{margin-top:1em}.cap{left:20px;bottom:16px;max-width:none;right:20px;font-size:13px}}
 @media(max-width:480px){.topbar nav a:nth-child(n+3){display:none}}@media(max-width:380px){.topbar nav a:nth-child(2){display:none}}/* six links and the theme button on a phone */@media(max-width:430px){.bar{padding:0 57px 0 13px;font-size:12.5px}.theme{right:8px}}@media(max-width:380px){.bar{padding:0 51px 0 10px;font-size:12px}.theme{right:3px}}@media(max-width:385px){.res{display:none}}@media(max-width:400px){.keys .next svg{display:none}.panel .more{display:none}}@media(max-width:340px){.step{min-height:6em}.keys{flex-wrap:wrap}.bar a:last-of-type{display:none}}
@@ -374,7 +375,7 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 @media(max-height:560px) and (min-aspect-ratio:9/10),(max-width:899px) and (orientation:landscape){.end nav{gap:8px;flex-wrap:nowrap}.end nav a{padding:10px 13px;font-size:15px}}
 @media(max-height:560px) and (max-width:1000px) and (min-aspect-ratio:9/10),(max-width:899px) and (orientation:landscape){.end{grid-template-columns:auto minmax(0,1fr);gap:0;padding:30px 0 76px}.talk{width:min-content}.end nav a{white-space:nowrap}.show{width:auto;margin-right:calc(-1*var(--edge))}}
 /* still narrower: the chip stands beside the heading, above the links */
-@media(max-width:599px) and (max-height:560px) and (min-aspect-ratio:9/10),(max-width:599px) and (orientation:landscape){.end{grid-template-columns:minmax(0,1fr)}.talk{width:auto}.show{grid-area:1/1;justify-self:end;align-self:start;width:min(50vw,270px)}.end h2{font-size:22px}.end :is(h2,.when){max-width:calc(100% - min(50vw,270px) + 20px)}.when{text-wrap:balance}}
+@media(max-width:599px) and (max-height:560px) and (min-aspect-ratio:9/10),(max-width:599px) and (orientation:landscape){.end{grid-template-columns:minmax(0,1fr)}.talk{width:auto;padding-top:0}.mail{margin-top:49px}.show{grid-area:1/1;justify-self:end;align-self:start;width:min(50vw,270px)}.end h2{font-size:22px;max-width:calc(100% - min(50vw,270px) + 20px)}}
 @media(max-width:439px) and (max-height:560px) and (min-aspect-ratio:9/10),(max-width:439px) and (orientation:landscape){.end h2{font-size:19px}.end nav{flex-wrap:wrap;max-width:230px}}
 /* short, wide windows: a phone on its side */
 @media(max-height:560px) and (min-aspect-ratio:9/10){

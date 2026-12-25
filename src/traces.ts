@@ -76,20 +76,20 @@ interface Look { tone: string; via?: boolean; to?: number; round?: number | numb
 /** Where things stand in the section. */
 function measured() {
   const E = end.getBoundingClientRect(), S = show.getBoundingClientRect(), R = (e: Element) => { const r = e.getBoundingClientRect(); return { l: r.left - E.left, r: r.right - E.left, t: r.top - E.top, b: r.bottom - E.top }; };
-  const head = letters(end.querySelector('h2')!, E.left, E.top), when = letters(end.querySelector('.when')!, E.left, E.top), address = letters(mail, E.left, E.top); edge = E.left; words = [...head, ...when, ...address]; return { E, S, head, when, address, nav: links.map(R), rule: underline(E.top) };
+  const head = letters(end.querySelector('h2')!, E.left, E.top), address = letters(mail, E.left, E.top); edge = E.left; words = [...head, ...address]; return { E, S, head, address, nav: links.map(R), rule: underline(E.top) };
 }
 function plan() {
   all = []; point(null); const on = onBoard(); end.classList.toggle('on-board', on); eye = null; if (on) table(); else { for (const a of goals) a.style.removeProperty('--trace-light'); wire.removeAttribute('d'); for (const t of loops) t.loop!.glow.remove(); loops = []; rise = ABOVE; board.style.top = ''; phone(); hang(); }
 }
 /** The board: fine lines in its plane, all worked out in traces-board.ts. It lies still: only the chip leans, and as every trace begins below it, nothing comes apart. */
 function table() {
-  const { E, S, head, when, address, nav, rule } = measured(), W = E.width, H = E.height, dpr = devicePixelRatio || 1, off = E.top + scrollY; box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * 624 / 1180 }; const L = eye = lens(box.x, box.y, box.w); scale = L.scale;
+  const { E, S, head, address, nav, rule } = measured(), W = E.width, H = E.height, dpr = devicePixelRatio || 1, off = E.top + scrollY; box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * 624 / 1180 }; const L = eye = lens(box.x, box.y, box.w); scale = L.scale;
   /** The middle of a pixel of the screen: a level line lies there with a full core. */
   const pixel = (o: number) => (v: number) => (Math.floor((v + o) * dpr) + .5) / dpr - o, foot = document.documentElement.scrollHeight - innerHeight - off, r = document.querySelector('.up')!.getBoundingClientRect(), up = { l: r.left - E.left - 16, r: 1e4, t: r.top + foot - 14, b: 1e4 }, solid = [...words, ...nav];
   /** The words with the links are one quiet area, from the edge of the page on. */
   const area = (l: Box[], above: number, below: number) => ({ l: -1e4, r: Math.max(...l.map((q) => q.r)) + (W < 700 ? 13 : 24), t: Math.min(...l.map((q) => q.t)) - above, b: Math.max(...l.map((q) => q.b)) + below }), whole = area(solid, 30, 12);
   // where the chip stands beside the heading and above the links, every part of the words has its own
-  const talk = whole.r < box.x + box.w * .1 ? [whole] : [area(head, 30, 5), area(when, 5, 8), area(address, 8, 9), area(nav, 10, 12)], deepest = Math.max(...nav.map((q) => q.b));
+  const talk = whole.r < box.x + box.w * .1 ? [whole] : [area(head, 30, 5), area(address, 8, 9), area(nav, 10, 12)], deepest = Math.max(...nav.map((q) => q.b));
   rise = ABOVE + (off - ABOVE) - Math.floor(off - ABOVE); // the section begins somewhere between two pixels, the drawing must not, or all lines would be blurred
   const page: Page = { field: { l: 1 - edge, r: W + edge - 1, t: 4 - rise, b: H - 3 }, shut: [...talk, up], links: nav, low: nav.filter((q) => deepest - q.b < 4).length, mail: [mail.getBoundingClientRect().right - E.left, rule], snap: pixel(off), across: pixel(edge), unit: 1 / dpr }, { lines, few } = lay(L, page);
   if (import.meta.env.DEV) void import('./traces-check').then(({ check }) => { found = check(lines, lay(L, page).lines, few, page, [...words, ...nav], L); if (found.flaws.length) console.error('traces:', found.flaws.slice(0, 6)); });
