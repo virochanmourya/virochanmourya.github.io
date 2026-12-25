@@ -4,6 +4,7 @@ import { RUNS, type Block, type Wire } from './runs';
 import { COLOURS, REST, Scene, working } from './scene';
 import { NS, SIGNALS, Wave } from './wave';
 import { theme } from '../theme';
+import { Fit } from './fit';
 
 /** A program begins a little before its first cycle and stays a little after its last. In cycles. */
 const LEAD = .45, TAIL = .75;
@@ -19,7 +20,7 @@ export function pipeline() {
   function open(i: number, at = -LEAD) {
     run = i; t = at; goal = null; shown = ''; const R = RUNS[run]; names = R.code.map((c) => c.split(' ')[0].toLowerCase()); title.textContent = R.title;
     code.replaceChildren(...R.code.map((s, k) => { const li = document.createElement('li'); li.append(...marked(`[${k + 1}]`), ...marked(s)); return li; }));
-    for (const svg of svgs) { svg.querySelectorAll('[data-rv] .n').forEach((e, k) => { e.textContent = R.regs[k] ?? ''; e.parentElement!.classList.toggle('none', !R.regs[k]); }); svg.querySelectorAll('[data-mv]').forEach((e, k) => { e.classList.toggle('none', R.cycles[0].m[k] === undefined); e.querySelector('.n')!.textContent = svg.classList[0].startsWith('tall') ? `w${k}` : `word ${k}`; }); }
+    for (const svg of svgs) { svg.querySelectorAll('[data-rv] .n').forEach((e, k) => { e.textContent = R.regs[k] ?? ''; e.parentElement!.classList.toggle('none', !R.regs[k]); }); svg.querySelectorAll('[data-mv]').forEach((e, k) => { e.classList.toggle('none', R.cycles[0].m[k] === undefined); e.querySelector('.n')!.textContent = svg.classList[0].startsWith('tall') || svg.dataset.small !== undefined ? `w${k}` : `word ${k}`; }); }
     chart(); for (const b of tabs) { const k = +b.dataset.run!; b.setAttribute('aria-pressed', String(only ? k === run : k < 0)); b.classList.toggle('current', k === run); } pills.mark(tabs[only ? run + 1 : 0]); pills.trail(only ? null : tabs[run + 1]);
   }
 
@@ -93,13 +94,15 @@ export function pipeline() {
     release(); const moving = playing; playing = false; let k = Math.floor(goal ?? t) + d; if (moving && d > 0 && t < Math.floor(t) + REST) k = Math.floor(t);
     if (k >= N()) { open(only ? run : (run + 1) % RUNS.length); k = 0; } k = Math.max(0, k); if (calm.matches) t = k + REST; else goal = k + REST; wake();
   }
+  /** Choosing a program or Play brings the whole panel into the window, once: one glide that any scrolling ends. */
+  const fit = new Fit(fig, canvas.parentElement!, pick, time), show = () => { if (fit.on && !fit.seen) scrollTo({ top: fit.top, behavior: calm.matches ? 'instant' : 'smooth' }); };
   const choose = (i: number) => { only = i >= 0; release(); if (i >= 0 || calm.matches) open(Math.max(0, i), calm.matches ? REST : -LEAD); else open(run, t); if (!calm.matches) playing = true; wake(); };
   function ask(b: Block | null, keep = false) { if (b === asked && keep === held) return; const first = asked === null; asked = b; held = keep && b !== null; if (b && first && playing) halt(); else if (!b && playing) goal = null; shown = ''; wake(); }
 
-  for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); b.onclick = () => choose(i); pick.insertBefore(b, level); tabs.push(b); }
+  for (const [i, name] of [[-1, 'All four'], ...RUNS.map((r, i) => [i, r.name])] as [number, string][]) { const b = document.createElement('button'), s = document.createElement('span'); b.type = 'button'; b.dataset.run = String(i); s.textContent = name; b.append(s); b.onclick = () => { choose(i); show(); }; pick.insertBefore(b, level); tabs.push(b); }
   const pills = glide(pick, tabs);
-  for (const b of level.querySelectorAll('button')) b.onclick = () => { more = b.dataset.level === '1'; fig.classList.toggle('detailed', more); for (const o of level.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b)); if (!more && asked === 'hz') release(); shown = ''; wake(); };
-  play.onclick = () => { const on = asked !== null || !playing; release(); playing = on; if (on) goal = null; else halt(); shown = ''; wake(); };
+  for (const b of level.querySelectorAll('button')) b.onclick = () => { more = b.dataset.level === '1'; fig.classList.toggle('detailed', more); for (const o of level.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b)); if (!more && asked === 'hz') release(); fit.now(); shown = ''; wake(); };
+  play.onclick = () => { const on = asked !== null || !playing; release(); playing = on; if (on) { goal = null; show(); } else halt(); shown = ''; wake(); };
   prev.onclick = () => by(-1); next.onclick = () => by(1);
   for (const s of speeds) s.onclick = () => { pace = +s.dataset.pace!; release(); playing = true; goal = null; shown = ''; wake(); };
   $<HTMLElement>('.player').addEventListener('keydown', (e) => { if (e.altKey || e.ctrlKey || e.metaKey || e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); by(e.key === 'ArrowLeft' ? -1 : 1); });
@@ -115,8 +118,8 @@ export function pipeline() {
   document.addEventListener('click', (e) => { if (held && !(e.target as Element).closest?.('.pipe,.theme')) ask(null); });
 
   scenes = svgs.map((s) => new Scene(s, canvas)); const still0 = () => { fig.classList.toggle('calm', calm.matches); if (calm.matches) { playing = false; goal = null; t = cycle() + REST; } };
-  still0(); calm.addEventListener('change', () => { still0(); wake(); }); open(0, calm.matches ? REST : -LEAD); paint(); document.fonts?.ready.then(() => { scenes.forEach((s) => s.fresh()); paint(); }); theme.onset(() => { scenes.forEach((s) => s.fresh(true)); paint(); });
-  new ResizeObserver(() => { if (seen) wake(); else paint(); }).observe(canvas.parentElement!);
+  still0(); calm.addEventListener('change', () => { still0(); wake(); }); open(0, calm.matches ? REST : -LEAD); paint(); document.fonts?.ready.then(() => { fit.now(); scenes.forEach((s) => s.fresh()); paint(); }); theme.onset(() => { scenes.forEach((s) => s.fresh(true)); paint(); });
+  fit.now(); addEventListener('resize', () => fit.now()); new ResizeObserver(() => { if (seen) wake(); else paint(); }).observe(canvas.parentElement!);
   // out of sight it stops, and goes on from there
   const inView = new Set<Element>(), eye = new IntersectionObserver((L) => { for (const e of L) if (e.isIntersecting) inView.add(e.target); else inView.delete(e.target); const was = seen; seen = inView.size > 0; if (seen && !was) wake(); else if (!seen) { cancelAnimationFrame(frame); frame = 0; } });
   eye.observe(canvas.parentElement!); eye.observe(time);
