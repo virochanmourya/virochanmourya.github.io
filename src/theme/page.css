@@ -174,8 +174,17 @@
   /* the traces in Contact: two layers of metal, the light that runs along them, and the edge of a link where it arrives */
   --trace-gold:#9c7f3f;
   --trace-copper:#8a5a3e;
+  --trace-w:1.4;
+  --trace-quiet:.5;
+  --trace-relief:none;
+  --trace-shade:#0000;
+  --trace-shade-far:#0000;
+  --trace-shine:#0000;
   --trace-light:#ffd37a;
   --trace-core:#fffaf0;
+  --pulse-line:#ffd37a;
+  --pulse-halo:#ffd37a;
+  --pulse-glow:1;
   --trace-edge:0 0 12px 1px #ffd37a80,inset 0 0 8px #ffd37a40;
   /* the two projects in Skills */
   --proof-g:#d8b256;
@@ -363,11 +372,20 @@
   --rest:.8;
   --bulb:.36;
   --core:100%;
-  --trace-gold:#c09a4a;
-  --trace-copper:#bd8661;
-  --trace-light:#c18a00;
-  --trace-core:#fffdf5;
-  --trace-edge:0 0 0 2px #e2b23a59,0 2px 12px #c18a0059;
+  --trace-gold:#b87a2a;
+  --trace-copper:#9a5b1e;
+  --trace-w:1.9;
+  --trace-quiet:.74;
+  --trace-relief:inline;
+  --trace-shade:#4a2a0a38;
+  --trace-shade-far:#4a2a0a17;
+  --trace-shine:#eec283b3;
+  --trace-light:#dc820c;
+  --trace-core:#fff3cc;
+  --trace-edge:0 0 0 2px #f0a83a59,0 2px 12px #dc820c59;
+  --pulse-line:#f7a11a;
+  --pulse-halo:#e07b00;
+  --pulse-glow:2;
   --proof-g:#a87a10;
   --proof-c:#2f6fd0;
   --grid-line:#dfe0e0;
