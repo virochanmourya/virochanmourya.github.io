@@ -7,7 +7,7 @@ import { clamp, mix, type Camera } from './camera';
 import { current, PAGED } from './glass';
 
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion:reduce)'), main = document.querySelector<HTMLElement>('main')!;
-const texts = [document.querySelector<HTMLElement>('.scenes')!, ...main.children] as HTMLElement[], stops = ['top', 'die', 'cells', 'grid', 'coreaccel', 'contact'].map((id) => document.getElementById(id)!);
+const texts = [document.querySelector<HTMLElement>('.scenes')!, ...main.children] as HTMLElement[], stops = ['top', 'die', 'cells', 'grid', 'coreaccel', 'skills', 'contact'].map((id) => document.getElementById(id)!);
 
 /** What the 3D page tells the flight, and hears from it. */
 export const flight = {

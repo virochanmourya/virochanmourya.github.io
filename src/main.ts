@@ -15,6 +15,7 @@ import { flight, spy } from './nav';
 import { keeping, kept as turnedPage } from './keep';
 import { theme } from './theme';
 import './theme/button';
+import './skills';
 import './contact';
 import { seenNow } from './traces';
 import { LIGHT, reduced, SWITCHES, World } from './world';

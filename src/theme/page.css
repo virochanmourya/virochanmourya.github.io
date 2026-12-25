@@ -177,6 +177,9 @@
   --trace-light:#ffd37a;
   --trace-core:#fffaf0;
   --trace-edge:0 0 12px 1px #ffd37a80,inset 0 0 8px #ffd37a40;
+  /* the two projects in Skills */
+  --proof-g:#d8b256;
+  --proof-c:#6ea4ff;
   --grid-line:#1d2023;
   --at-hover:#ffffff12;
   --at-now:#ffffff1c;
@@ -365,6 +368,8 @@
   --trace-light:#c18a00;
   --trace-core:#fffdf5;
   --trace-edge:0 0 0 2px #e2b23a59,0 2px 12px #c18a0059;
+  --proof-g:#a87a10;
+  --proof-c:#2f6fd0;
   --grid-line:#dfe0e0;
   --at-hover:#1c24300d;
   --at-now:#1c243017;
