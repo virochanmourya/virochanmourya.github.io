@@ -5,7 +5,6 @@
 import { theme } from './theme';
 import { clamp, mix, type Camera } from './camera';
 import { current, PAGED } from './glass';
-import { crossed } from './traces';
 
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion:reduce)'), main = document.querySelector<HTMLElement>('main')!;
 const texts = [document.querySelector<HTMLElement>('.scenes')!, ...main.children] as HTMLElement[], stops = ['top', 'die', 'cells', 'grid', 'coreaccel', 'skills', 'contact'].map((id) => document.getElementById(id)!);
@@ -56,12 +55,14 @@ const look = (from: number[], to: number[], v: number) => { let a = 0, b = from.
 const section = (y: number) => { const g = stops.map(goal); let i = 0; while (i < g.length - 2 && y >= g[i + 1]) i++; return i + Math.max(0, Math.min(1, (y - g[i]) / Math.max(1, g[i + 1] - g[i]))); };
 
 // ---- one loop for both ways of travelling: `move` flies along the page, `hop` dissolves from one place to another
-let settle = 0, run = 0, tick = 0, pos = 0, speed = 0, push = 0, rising: Animation[] = [], landed = true, move: ((now: number) => boolean) | null = null;
+let settle = 0, anchored = 0, run = 0, tick = 0, pos = 0, speed = 0, push = 0, rising: Animation[] = [], landed = true, move: ((now: number) => boolean) | null = null;
 const fade = (v: number) => { for (const e of texts) e.style.opacity = v > .995 ? '' : v.toFixed(3); };
 const ease = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const loop = (now: number) => { run = requestAnimationFrame(loop); if (move && !move(now)) move = null; if (hop) hopStep(now); if (!move && !hop) rest(); };
-const go = () => { if (!run) run = requestAnimationFrame(loop); };
-function rest() { cancelAnimationFrame(run); run = 0; move = null; flight.on = false; flight.soft = 0; pos = speed = push = 0; fade(1); land(); flight.end(); place(); clearTimeout(settle); settle = window.setTimeout(keep, 250); }
+/** While words glide into their place Firefox would take that for a change of the page and scroll along: a link to the end of the page would stop short of it. */
+const anchor = (on: boolean) => { root.style.setProperty('overflow-anchor', on ? '' : 'none'); };
+const go = () => { anchor(false); clearTimeout(anchored); if (!run) run = requestAnimationFrame(loop); };
+function rest() { cancelAnimationFrame(run); run = 0; move = null; flight.on = false; flight.soft = 0; pos = speed = push = 0; fade(1); land(); flight.end(); place(); clearTimeout(anchored); anchored = window.setTimeout(anchor, 1400, true); clearTimeout(settle); settle = window.setTimeout(keep, 250); }
 
 /** What a section shows, in pieces. */
 const pieces = (e: HTMLElement) => [...e.querySelectorAll<HTMLElement>(e.id === 'top' ? '.who,.cap' : e.id === 'die' || e.id === 'cells' ? '.intro,.numbers,.now' : ':scope>:not(.cols,picture),:scope>picture>img,.cols>*')];
@@ -208,9 +209,11 @@ addEventListener('popstate', (e: PopStateEvent) => {
 
 // ---- back to top: up after the first screen, and out of the way while something to press lies under it
 const up = document.querySelector<HTMLElement>('.up')!; let looked = 0;
+/** In Contact, but on a phone held upright, it always stays: the links stand clear of it there, and the traces end before it (traces.ts). */
+const contact = document.getElementById('contact')!, stays = (r: DOMRect) => contact.classList.contains('on-board') && contact.getBoundingClientRect().top < r.top;
 function clear() {
   looked = 0; const r = up.getBoundingClientRect(), hit = [...document.querySelectorAll<Element>('main :is(a,button,[role=button],.chart,.model canvas),.names button,.panel :is(button,input),.hold,.scale')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right + 6 && q.right > r.left - 6 && q.top < r.bottom + 6 && q.bottom > r.top - 6 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); });
-  up.classList.toggle('yield', hit || crossed(r));
+  up.classList.toggle('yield', hit && !stays(r));
 }
 /** Set while the words about the cells stand over the metal, before their section has come: they are what the menu marks. */
 let early = false; export const spy = { set cells(on: boolean) { if (on !== early) { early = on; place(); } } };
