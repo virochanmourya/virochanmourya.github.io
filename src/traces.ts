@@ -1,17 +1,19 @@
-// Circuit-board traces in Contact, from the chip's pads to the email address and the links, and out over the page. Where they run is worked out in traces-board.ts: in the plane of the board, seen by the camera of the chip's picture. They lie under that picture,
-// so the package and its shadow cover them. Phones have a layout of their own (`phone` here), over their own picture. This file draws both, and moves what runs along them.
-// A trace can be clicked: a light runs from its pad to its end, where the link lights up as if it were pointed at, or the via flashes. The link itself is never opened by that.
-// The lines are SVG; a pulse is one small canvas that is moved, so the page is never drawn again as a whole.
+// Circuit-board traces in Contact, from the chip to the email address and the links, and out into the page around it. Where they run is worked out in traces-board.ts: in the plane of the board, seen by the camera of the chip's picture. They lie under that
+// picture, so the package and its shadow cover them. Phones have a layout of their own (`phone` here), over their own picture. This file draws both, and moves what runs along them.
+// A trace can be clicked: a light runs from the chip to its end, where the link lights up as if it were pointed at, or the via flashes. The link itself is never opened by that.
+// The lines are drawn once, on a canvas (SVG on phones); a pulse is one small canvas that is moved, so the page is never drawn again as a whole.
 import { clamp, mix } from './camera';
-import { faded, named } from './theme';
-import { HOLE, lay, lens, onBoard, VIA, WIDE, type Lens, type Line, type P } from './traces-board';
+import { faded, named, theme } from './theme';
+import { frame as gold, GOLD, HOLE, lens, onBoard, type Lens, type Line, type P, type Page } from './traces-board';
+import type { Found } from './traces-check';
+import { grid, lay } from './traces-plan';
 
 interface Side { pads: number[]; at: (v: number, t: number) => P }
-/** One place along a lane on the board: its middle, its upper and its lower side, and how far down the lighter edge goes. */
-interface Dot { c: P; a: P; b: P; e: P }
-/** `lane`: on the board. Its places on the page are `dots`, and `from`, `way` and `run` are not used. */
-interface Trace { lane?: Line; dots?: Dot[]; pad: P; /** Where the fixed part begins, and the direction in which it leaves the chip. */ from: P; way: P; run: P[]; /** The link it ends at: 0 to 3 are the buttons, 4 is the email address, -1 is none. */ to: number; el?: SVGPathElement; at: P; /** Ends at a via, which can flash. */ via: boolean }
-interface Pulse { trace: Trace; s: number; v: number; tail: number; /** Called by a visitor. */ bright: boolean; there: boolean; c: HTMLCanvasElement }
+/** `lane`: on the board. All of it is `run` then, and `from` and `way` are not used. */
+interface Trace { lane?: Line; pad: P; /** Where the fixed part begins, and the direction in which it leaves the chip. */ from: P; way: P; run: P[]; /** The link it ends at: 0 to 3 are the buttons, 4 is the email address, -1 is none. */ to: number; el?: SVGPathElement; at: P; /** Ends at a via, which can flash. */ via: boolean; loop?: Loop }
+/** A ring on the board or the gold frame on the chip: lights run around it. */
+interface Loop { name: 'inner' | 'outer' | 'frame'; s: number[]; /** All of it, softly: drawn once, only its opacity changes. */ glow: HTMLCanvasElement; /** What lies on it, by its place, and what a light does there as it passes. */ meets: [number, () => void][] }
+interface Pulse { trace: Trace; s: number; v: number; tail: number; /** Called by a visitor. */ bright: boolean; there: boolean; c: HTMLCanvasElement; /** On the board, where nothing moves: its way, measured once. */ far?: number[]; /** Runs around a loop, and what it still passes. */ loop?: Trace; stops?: [number, () => void][] }
 
 /** On phones: the surface of the chip as the camera of the picture sees it (`end` in tools/stills_light.mjs): micrometres from the middle of the chip to pixels of the picture. */
 const surface = (W: number, H: number, scale: number, ox: number, oy: number, vh: number, k: number) => { const far = vh / 2 / Math.tan(13 * Math.PI / 180), ca = Math.cos(-.62), sa = Math.sin(-.62), ct = Math.cos(1.02), st = Math.sin(1.02); return ([x, y]: P): P => { const up = sa * x + ca * y, w = 1 + st * up * scale / far; return [k * (W / 2 + ox + (ca * x - sa * y) * scale / w), k * (H / 2 + oy - ct * up * scale / w)]; }; };
@@ -25,11 +27,21 @@ const ABOVE = 56, NS = 'http://www.w3.org/2000/svg';
 const SPEED = 330, PAUSE = [420, 1900], MOST = 3, CALL = .55;
 /** Half the width of the area that belongs to a trace, for a mouse and for a finger, and how many lights visitors can have running. */
 const NEAR = { mouse: 6, touch: 12 }, FULL = 14;
+/** So much nearer, in pixels, a ring has to be than a trace. */
+const TIE = 1;
+/** The same on the board, where every light runs to something that can light up: at least three at a time where there is room, at most four. */
+const CALM = { most: 4, pause: [180, 620], rest: [700, 1900], tail: 54 };
+/** A light around a ring: seconds from the point that was clicked to where the two meet, and around the frame. How often a ring is the next to send one by itself. */
+const ROUND = { ring: .95, frame: 1.1, own: .025 };
 
 const end = document.querySelector<HTMLElement>('#contact')!, show = end.querySelector<HTMLElement>('.show')!, card = show.querySelector<HTMLElement>('.lean')!, img = card.querySelector('img')!, mail = end.querySelector<HTMLAnchorElement>('.mail a')!, links = [...end.querySelectorAll<HTMLAnchorElement>('nav a')], calm = matchMedia('(prefers-reduced-motion: reduce)');
 const svg = (name: string, a: Record<string, string | number> = {}, to?: Element) => { const e = document.createElementNS(NS, name); for (const k in a) e.setAttribute(k, String(a[k])); to?.append(e); return e; };
-const board = document.createElement('div'), still = svg('svg'), roots = svg('svg'), pads = svg('svg', { class: 'blink', 'aria-hidden': 'true' }); board.className = 'traces'; board.setAttribute('aria-hidden', 'true'); board.append(still, roots); end.append(board); card.append(pads);
-let all: Trace[] = [], pulses: Pulse[] = [], spare: HTMLCanvasElement[] = [], lean = [0, 0], size = '', seen = false, near = false, run = 0, last = 0, timer = 0, blink = new Map<Trace, Element>(), under: Element[] = [], over: Element | null = null, edge = 0, scale = 1, box = { x: 0, y: 0, w: 1, h: 1 };
+const board = document.createElement('div'), field = document.createElement('canvas'), still = svg('svg'), roots = svg('svg'), pads = svg('svg', { class: 'blink', 'aria-hidden': 'true' }); board.className = 'traces'; board.setAttribute('aria-hidden', 'true'); field.className = 'field'; board.append(field, still, roots); end.append(board); card.append(pads);
+/** On the board: the leads from the pads to the lines, over the picture of the chip. */
+const wires = svg('svg', { class: 'wires', 'aria-hidden': 'true' }), wire = svg('path', {}, wires), warm = svg('path', { class: 'warm' }, wires); show.append(wires);
+/** The rings and the frame, and the frame a little brighter while it is pointed at. */
+let loops: Trace[] = []; const rim = svg('path', { class: 'rim' });
+let all: Trace[] = [], pulses: Pulse[] = [], spare: HTMLCanvasElement[] = [], lean = [0, 0], size = '', seen = false, near = false, run = 0, last = 0, timer = 0, blink = new Map<Trace, Element>(), under: Element[] = [], over: Element | null = null, edge = 0, rise = ABOVE, scale = 1, box = { x: 0, y: 0, w: 1, h: 1 };
 let onto = (p: P): P => p;
 /** On the board: the eye. */
 let eye: Lens | null = null;
@@ -39,7 +51,7 @@ const path = (l: P[]) => l.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(2)} ${p
 const clean = (l: P[]) => l.filter((p, i) => !i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > .05);
 /** The pad in the picture that leans towards the mouse: the same turn as in contact.ts. */
 function leant([x, y]: P): P {
-  if (!lean[0] && !lean[1]) return [x, y]; const ox = box.x + box.w / 2, oy = box.y + box.h * .46, a = lean[0] * Math.PI / 180, b = lean[1] * Math.PI / 180, X = x - ox, Y = y - oy, x1 = X * Math.cos(b), z1 = -X * Math.sin(b), y2 = Y * Math.cos(a) - z1 * Math.sin(a), z2 = Y * Math.sin(a) + z1 * Math.cos(a), k = 1500 / (1500 - z2); return [ox + x1 * k, oy + y2 * k];
+  if (!lean[0] && !lean[1]) return [x, y]; const ox = box.x + box.w * (eye ? .517 : .5), oy = box.y + box.h * (eye ? .369 : .46), a = lean[0] * Math.PI / 180, b = lean[1] * Math.PI / 180, X = x - ox, Y = y - oy, x1 = X * Math.cos(b), z1 = -X * Math.sin(b), y2 = Y * Math.cos(a) - z1 * Math.sin(a), z2 = Y * Math.sin(a) + z1 * Math.cos(a), k = 1500 / (1500 - z2); return [ox + x1 * k, oy + y2 * k];
 }
 
 /** Every corner of a line turned into an arc, as a row of points close enough to look round. */
@@ -58,7 +70,7 @@ function root(t: Trace): P[] {
 /** The boxes of the letters, line by line, from the top of a capital to the foot of a letter. */
 function letters(e: Element, x: number, y: number) { const r = document.createRange(), f = parseFloat(getComputedStyle(e).fontSize); r.selectNodeContents(e); return [...r.getClientRects()].map((q) => { const m = (q.top + q.bottom) / 2 - y; return { l: q.left - x, r: q.right - x, t: m - f * .37, b: m + f * .37 }; }); }
 /** The middle of the line under the email address (.mail a::before in style.css), on whole pixels of the screen as the browser paints it. */
-function underline(y: number) { const r = mail.getBoundingClientRect(), d = devicePixelRatio || 1; return Math.round(((r.top + r.bottom) / 2 + parseFloat(getComputedStyle(mail).fontSize) * .62) * d + .06) / d + .5 - y; }
+function underline(y: number) { const r = mail.getBoundingClientRect(), d = devicePixelRatio || 1, down = onBoard() ? scrollY : 0; return Math.round(((r.top + r.bottom) / 2 + down + parseFloat(getComputedStyle(mail).fontSize) * .62) * d + .06) / d + .5 - down - y; }
 
 interface Look { tone: string; /** From here on, after a via, the other metal. */ then?: string; cut?: number; via?: boolean; to?: number; round?: number | number[]; quiet?: boolean }
 /** Where things stand in the section. */
@@ -67,35 +79,57 @@ function measured() {
   const head = letters(end.querySelector('h2')!, E.left, E.top), when = letters(end.querySelector('.when')!, E.left, E.top), address = letters(mail, E.left, E.top); edge = E.left; words = [...head, ...when, ...address]; return { E, S, R, head, address, nav: links.map(R), rule: underline(E.top) };
 }
 function plan() {
-  all = []; point(null); const on = onBoard(); end.classList.toggle('on-board', on); eye = null; if (on) table(); else { phone(); hang(); }
+  all = []; point(null); const on = onBoard(); end.classList.toggle('on-board', on); eye = null; if (on) table(); else { for (const a of goals) a.style.removeProperty('--trace-light'); wire.removeAttribute('d'); for (const t of loops) t.loop!.glow.remove(); loops = []; rise = ABOVE; board.style.top = ''; phone(); hang(); }
 }
-/** The board: strips of metal in its plane, all worked out in traces-board.ts. It lies still: only the chip leans, and as every trace begins below it, nothing comes apart. */
+/** The board: fine lines in its plane, all worked out in traces-board.ts. It lies still: only the chip leans, and as every trace begins below it, nothing comes apart. */
 function table() {
-  const { E, S, nav, rule } = measured(), W = E.width, H = E.height; box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * 624 / 1180 }; const L = eye = lens(box.x, box.y, box.w), flat = L.scale * Math.cos(1.02); scale = L.scale;
-  // never thinner than two pixels, or it would be a hairline in a small window. Its lighter edge is a little under a third of it
-  const half = Math.max(WIDE, 2 / flat) / 2, rim = Math.max(half * .56, .7 / flat), wide = half * 2 / WIDE, vias: P[] = [];
-  for (const lane of lay(L, { w: W, h: H, edge, words, links: nav, mail: [mail.getBoundingClientRect().right - E.left, rule] })) {
-    const way = lane.way.slice(), last = way[way.length - 1], up = last[0] < way[0][0] ? 1 : -1; if (lane.thin) way.splice(-1, 0, ...[1, .8, .6, .4, .2].map((f): P => [last[0] + 220 * f, last[1]]));
-    /** How much of its width a line has: it narrows to the fine line under the email address, and a little on the way up to a link, where the camera shows it wider. */
-    const width = (p: P, i: number) => lane.thin ? mix(.5 / (flat * half), 1, clamp((p[0] - last[0]) / 220) ** .7) : lane.neck !== undefined && i > way.length / 2 ? 1 - .4 * clamp((p[1] - lane.neck) / 40) : 1;
-    const dots = way.map((p, i): Dot => { const a = way[Math.max(0, i - 1)], b = way[Math.min(way.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), f = width(p, i) * up / l, at = (h: number) => L.to([p[0] + (b[1] - a[1]) * h * f, p[1] + (a[0] - b[0]) * h * f]); return { c: L.to(p), a: at(half), b: at(-half), e: at(half - rim) }; });
-    if (lane.cut !== undefined) { const [p, q] = dots.slice(-2); dots[dots.length - 1] = toward(p, q, (lane.cut - p.c[1]) / (q.c[1] - p.c[1])); for (const k of ['a', 'b', 'e'] as const) dots[dots.length - 1][k] = [mix(p[k][0], q[k][0], (lane.cut - p[k][1]) / (q[k][1] - p[k][1])), lane.cut]; }
-    const c = [0, 1].map((k) => lane.pad.reduce((n, p) => n + p[k], 0) / 4) as P; all.push({ lane, dots, pad: c, from: c, way: [0, 0], run: [], to: lane.to, at: c, via: lane.via }); if (lane.via) vias.push(last);
+  const { E, S, nav, rule } = measured(), W = E.width, H = E.height, dpr = devicePixelRatio || 1, off = E.top + scrollY; box = { x: S.left - E.left, y: S.top - E.top, w: S.width, h: S.width * 624 / 1180 }; const L = eye = lens(box.x, box.y, box.w); scale = L.scale;
+  /** The middle of a pixel of the screen: a level line lies there with a full core. */
+  const pixel = (o: number) => (v: number) => (Math.floor((v + o) * dpr) + .5) / dpr - o, foot = document.documentElement.scrollHeight - innerHeight - off, r = document.querySelector('.up')!.getBoundingClientRect(), up = { l: r.left - E.left - 16, r: 1e4, t: r.top + foot - 14, b: 1e4 }, solid = [...words, ...nav];
+  /** The words with the links are one quiet area, from the edge of the page on. */
+  const talk = { l: -1e4, r: Math.max(...solid.map((q) => q.r)) + 24, t: Math.min(...solid.map((q) => q.t)) - 30, b: Math.max(...nav.map((q) => q.b)) + 12 };
+  rise = ABOVE + (off - ABOVE) - Math.floor(off - ABOVE); // the section begins somewhere between two pixels, the drawing must not, or all lines would be blurred
+  const page: Page = { field: { l: 1 - edge, r: W + edge - 1, t: 4 - rise, b: H - 3 }, shut: [talk, up], links: nav, mail: [mail.getBoundingClientRect().right - E.left, rule], snap: pixel(off), across: pixel(edge), unit: 1 / dpr }, lines = lay(L, page);
+  if (import.meta.env.DEV) void import('./traces-check').then(({ check }) => { found = check(lines, lay(L, page), page, [...words, ...nav], grid(L)); if (found.flaws.length) console.error('traces:', found.flaws.slice(0, 6)); });
+  for (const lane of lines) {
+    const c = (lane.pad ? [0, 1].map((k) => lane.pad!.reduce((n, p) => n + p[k], 0) / 4) : lane.run[0]) as P; all.push({ lane, pad: c, from: c, way: [0, 0], run: lane.run, to: lane.to, at: c, via: lane.via });
   }
-  for (const s of [still, lit]) s.setAttribute('viewBox', `${-edge} ${-ABOVE} ${W + 2 * edge} ${H + ABOVE}`); board.style.left = `${-edge}px`; board.style.width = `${W + 2 * edge}px`; still.replaceChildren(); roots.replaceChildren();
-  const ring = (p: P, r: number, to = 24) => Array.from({ length: to + 1 }, (_, i) => L.to([p[0] + r * wide * Math.cos(i * Math.PI / 12), p[1] + r * wide * Math.sin(i * Math.PI / 12)])), sum = (d: string[]) => d.join(''), rings = sum(vias.map((p) => path(ring(p, VIA)) + 'z')), metal = sum(all.map((t) => strip(t, 'b'))) + rings, around = sum(all.map((t) => strip(t, 'b', 0, true))) + rings;
-  // in dark a glow around it, in light a fine shadow below it (style.css shows one of the two)
-  for (const w of [17, 14.2, 11.8, 9.6, 7.6, 5.8, 4.2, 2.8, 1.6]) svg('path', { d: around, class: 'track-halo', style: `stroke-width:${w}` }, still);
-  for (const [c, d] of [['track-shade wide', around], ['track-shade', metal], ['track', metal], ['track-edge', sum(all.map((t) => strip(t, 'e'))) + sum(vias.map((p) => path([...ring(p, VIA, 12), ...ring(p, VIA - 9, 12).reverse()]) + 'z'))], ['track-hole', sum(vias.map((p) => path(ring(p, HOLE)) + 'z'))]]) svg('path', { d, class: c }, still);
-  pads.replaceChildren(); pads.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`); blink = new Map(); for (const t of all) blink.set(t, svg('path', { d: path(t.lane!.pad) + 'z' }, pads));
+  for (const t of loops) t.loop!.glow.remove(); const loop = (t: Trace, name: Loop['name']) => { const glow = document.createElement('canvas'); glow.className = 'glow'; if (name === 'frame') card.append(glow); else field.after(glow); t.loop = { name, s: measure(t.run), glow, meets: [] }; loops.push(t); }; loops = []; for (const t of all) if (t.lane!.ring) loop(t, t.lane!.ring);
+  { const run = gold(L), a = run[0]; loop({ lane: { run, way: run, open: 0, light: [[0, 1], [1e5, 1]], tone: 1, layer: 9, pad: null, to: -1, via: false, group: -1, side: null }, pad: a, from: a, way: [0, 0], run, to: -1, at: a, via: false }, 'frame'); }
+  // the vias of the grid on a ring, and the pads that are joined to it
+  for (const { run, loop: o } of loops) if (o!.name !== 'frame') for (const t of all) for (const p of t.lane!.joined ? [t.run[t.run.length - 1]] : t.lane!.dots ?? []) { const [d, away] = place(run, o!.s, p); if (away < .8) o!.meets.push([d, t.lane!.joined ? () => { spark(p); warmth(t, 760); glint(t); } : () => spark(p, true)]); }
+  wires.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`); strap();
+  board.style.top = `${-rise}px`; board.style.left = `${-edge}px`; board.style.width = `${W + 2 * edge}px`; lit.setAttribute('viewBox', `${-edge} ${-rise} ${W + 2 * edge} ${H + rise}`); still.replaceChildren(); roots.replaceChildren(); draw();
+  pads.replaceChildren(); pads.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`); blink = new Map(); for (const t of all) if (t.lane!.pad) blink.set(t, svg('path', { d: path(t.lane!.pad) + 'z' }, pads));
+  rim.setAttribute('d', path(gold(L)) + 'z'); rim.setAttribute('stroke-width', `${2.6 * GOLD * scale}`); pads.append(rim);
 }
-const toward = (p: Dot, q: Dot, f: number): Dot => { const m = (k: keyof Dot): P => [mix(p[k][0], q[k][0], f), mix(p[k][1], q[k][1], f)]; return { c: m('c'), a: m('a'), b: m('b'), e: m('e') }; };
-/** The strip between two sides of a lane. `less`: for the glow or the shadow around it, which ends a little before a word or a button begins. */
-function strip(t: Trace, k: 'b' | 'e', first = 0, less = false) {
-  let l = t.dots!.slice(first); if (less && t.lane!.thin) l = l.slice(0, -2); if (less && t.lane!.cut !== undefined) { const [p, q] = l.slice(-2); l[l.length - 1] = toward(p, q, Math.max(0, 1 - 6 / Math.hypot(q.c[0] - p.c[0], q.c[1] - p.c[1]))); }
-  // always drawn the same way round, left and right of the chip: where a strip and the ring of a via overlap, opposite ones would cut a hole
-  const o = [...l.map((q) => q.a), ...l.slice().reverse().map((q) => q[k])]; return path(l[l.length - 1].c[0] > l[0].c[0] ? o.reverse() : o) + 'z';
+/** The lead of a line: its pad leans with the chip, the line on the board lies still. */
+const lead = (t: Trace) => { const l = t.lane?.lead; return l ? path([...l.chip.map(leant), ...l.joint ? [l.joint] : []]) : ''; };
+function strap() { wire.setAttribute('d', all.map(lead).join('')); warm.setAttribute('d', hot ? lead(hot) : ''); }
+/** How bright a line is, as a gradient: from where to where on the page, and its steps. No line ever turns back, so the direction of its last part can measure all of it. */
+function ramp({ run, way, light }: Line): { a: P; b: P; steps: P[] } {
+  const p = eye!.to(way[way.length - 2]), q = eye!.to(way[way.length - 1]), d = Math.hypot(q[0] - p[0], q[1] - p[1]), u: P = [(q[0] - p[0]) / d, (q[1] - p[1]) / d], s = measure(run), at = light.map(([l]) => { const [x, y] = along(run, s, l); return (x - q[0]) * u[0] + (y - q[1]) * u[1]; }), from = Math.min(...at), to = Math.max(...at); let last = 0;
+  return { a: [q[0] + u[0] * from, q[1] + u[1] * from], b: [q[0] + u[0] * to, q[1] + u[1] * to], steps: light.map(([, v], i) => [last = Math.max(last, clamp((at[i] - from) / (to - from || 1))), v]) };
 }
+/** From the section to the top left corner of what a moving light is drawn in: the board, or the chip, which leans with all that lies on it. */
+const origin = (chip: boolean): P => chip ? [-box.x, -box.y] : [edge, rise];
+/** Draws all lines of the board, once: again only when the page changes its size or its theme. */
+function draw() {
+  const dpr = Math.min(devicePixelRatio || 1, 3), g = field.getContext('2d')!; field.width = Math.round(parseFloat(board.style.width) * dpr); field.height = Math.round((end.offsetHeight + rise) * dpr); field.style.width = `${field.width / dpr}px`; field.style.height = `${field.height / dpr}px`; g.setTransform(dpr, 0, 0, dpr, edge * dpr, rise * dpr); g.lineJoin = 'round';
+  const glow = +named('--t-glow'), last = +named('--t-last') || 1, order = [...all].sort((a, b) => b.lane!.layer - a.lane!.layer || b.lane!.tone - a.lane!.tone);
+  const strokes = (t: Trace) => { const { a, b, steps } = ramp(t.lane!), way = new Path2D(path(t.run)), even = steps.every(([, v]) => v === steps[0][1]); return (name: string, width: number, much: number) => { const tint = (v: number) => faded(name, Math.round(255 * v ** last * much)), c = g.createLinearGradient(...a, ...b); for (const [at, v] of steps) c.addColorStop(at, tint(v)); g.strokeStyle = even ? tint(steps[0][1]) : c; g.lineWidth = width; g.stroke(way); }; };
+  if (glow) for (const t of order) if (t.lane!.tone < 3) { const f = strokes(t); for (const [w, m] of [[6, .35], [4, .5], [2.6, .8]]) f(`--t-${t.lane!.tone}`, w, glow * m); }
+  for (const t of order) strokes(t)(`--t-${t.lane!.tone}`, [1.25, 1.1, 1][t.lane!.tone - 1], 1);
+  // vias: a hole and a fine ring, circles seen at an angle
+  for (const t of order) for (const [x, y] of [...t.via ? [t.run.at(-1)!] : [], ...t.lane!.dots ?? []]) { const r = clamp(HOLE * scale, 2.1, 3.4), ring = new Path2D(); ring.ellipse(x, y, r, r * .58, 0, 0, 7); g.globalCompositeOperation = 'destination-out'; g.fill(ring); g.globalCompositeOperation = 'source-over'; if (t.lane!.joined) { const dot = new Path2D(); dot.ellipse(x, y, r + .3, (r + .3) * .6, 0, 0, 7); g.fillStyle = named('--t-1'); g.fill(dot); continue; } g.lineWidth = 1.1; g.strokeStyle = faded(`--t-${t.lane!.dots ? 2 : t.lane!.tone}`, Math.round(255 * (t.lane!.dots ? 1 : lightAt(t.lane!, x === t.run[0][0] ? 0 : 1e5)))); g.stroke(ring); }
+  // the glow of a ring and of the frame, each on a canvas just large enough
+  for (const { run, loop: o } of loops) {
+    const M = 16, c = o!.glow, [ox, oy] = origin(o!.name === 'frame'), x = Math.floor(Math.min(...run.map((p) => p[0])) + ox - M), y = Math.floor(Math.min(...run.map((p) => p[1])) + oy - M), w = Math.ceil(Math.max(...run.map((p) => p[0])) + ox + M) - x, h = Math.ceil(Math.max(...run.map((p) => p[1])) + oy + M) - y, q = c.getContext('2d')!, way = new Path2D(path(run) + 'z');
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); Object.assign(c.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); q.setTransform(dpr, 0, 0, dpr, (ox - x) * dpr, (oy - y) * dpr); q.lineJoin = 'round'; const much = +named('--t-shine');
+    for (const [name, width, v] of [['--t-halo', 22, .03], ['--t-halo', 14, .05], ['--t-halo', 8, .08], ['--t-halo', 4, .12], ['--t-run', 1.4, .3]] as [string, number, number][]) { q.lineWidth = width; q.strokeStyle = faded(name, Math.round(255 * Math.min(1, v * (width > 3 ? much : 1)))); q.stroke(way); }
+  }
+}
+theme.onset(() => { if (eye) draw(); });
 /** Phones: straight out of the pads in the chip's perspective, then level or down the margins. */
 function phone() {
   const { E, S, R, head, address, nav, rule } = measured(), W = E.width, H = E.height, talk = R(end.querySelector('.talk')!), top = Math.min(...head.map((q) => q.t)), wide = Math.max(...head.map((q) => q.r)), row = nav[0].t, out: { t: Trace; look: Look; cut: number }[] = [], vias: [P, string][] = [];
@@ -150,6 +184,7 @@ function phone() {
     for (const [s, i, long] of [[LL, 5, 230], [LL, 8, 170], [LR, 6, 260]] as [Side, number, number][]) { const e = spot(s, i, long); if (clear([spot(s, i), e], 9)) add(s, i, [spot(s, i, long * .9), e], { tone: 'copper', via: true }); }
   }
   // ---- draw them
+  field.width = field.height = 0;
   for (const s of [still, roots, lit]) { if (s !== lit) s.replaceChildren(); s.setAttribute('viewBox', `${-edge} ${-ABOVE} ${W + 2 * edge} ${H + ABOVE}`); } board.style.left = `${-edge}px`; board.style.width = `${W + 2 * edge}px`;
   const defs = svg('defs', {}, still); for (const tone of ['gold', 'copper', 'shade', 'shine']) { const g = svg('linearGradient', { id: `t-${tone}`, gradientUnits: 'userSpaceOnUse', x1: 0, x2: wide + 40, y1: 0, y2: 0 }, defs); for (const [at, c] of [[0, ' low'], [.9, ' low'], [1, '']]) svg('stop', { offset: at, class: tone + c }, g); }
   // in the light theme they are metal on paper: a very fine shadow under all of them, and a thin light along their upper edge
@@ -170,70 +205,122 @@ function phone() {
 /** On phones the first part of every trace hangs on its pad. */
 function hang() { let d = ''; for (const t of all) { t.at = leant(t.pad); const p = path([...root(t), t.from]); d += p; t.el!.setAttribute('d', p); } for (const e of [...under, over]) e?.setAttribute('d', d); if (hot) litPath.setAttribute('d', path(line(hot))); }
 /** The chip leans: degrees about x and y. */
-export function leaning(x: number, y: number) { lean = [x, y]; if (near && !eye) hang(); }
+export function leaning(x: number, y: number) { lean = [x, y]; if (near) if (eye) strap(); else hang(); }
 
 // ---- the pulses
-const line = (t: Trace) => t.dots ? t.dots.map((q) => q.c) : [...root(t), ...t.run];
+const line = (t: Trace) => t.lane ? t.run : [...root(t), ...t.run];
 function measure(l: P[]) { const s = [0]; for (let i = 1; i < l.length; i++) s.push(s[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); return s; }
 function along(l: P[], s: number[], d: number): P { let i = 1; while (i < l.length - 1 && s[i] < d) i++; const f = clamp((d - s[i - 1]) / (s[i] - s[i - 1] || 1)); return [l[i - 1][0] + (l[i][0] - l[i - 1][0]) * f, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * f]; }
 const HALF = 84;
 function send(t: Trace, bright = false) {
-  const l = line(t), s = measure(l), long = s[s.length - 1], c = spare.pop() ?? document.createElement('canvas'), d = Math.min(devicePixelRatio || 1, 2); c.width = c.height = HALF * 2 * d; c.className = 'pulse'; board.append(c);
-  pulses.push({ trace: t, s: 0, v: bright ? long / CALL : SPEED * (.8 + Math.random() * .5), tail: (bright ? 76 : 48) * (t.lane ? 1.25 : 1), bright, there: false, c }); blink.get(t)?.animate({ opacity: [0, 1, 0] }, { duration: bright ? 520 : 760, easing: 'ease-out' }); wake();
+  const l = line(t), s = measure(l), long = s[s.length - 1], c = spare.pop() ?? document.createElement('canvas'), d = Math.min(devicePixelRatio || 1, 2); c.width = c.height = HALF * 2 * d; c.style.width = c.style.height = ''; c.className = 'pulse'; board.append(c);
+  pulses.push({ trace: t, s: 0, v: bright ? long / CALL : SPEED * (.8 + Math.random() * .5), tail: bright ? 76 : t.lane ? CALM.tail : 48, bright, there: false, c }); warmth(t, bright ? 520 : 760); wake();
+}
+/** The pad of a line lights up, with its lead. */
+function warmth(t: Trace, duration: number) { const l = t.lane; if (!l?.pad) { blink.get(t)?.animate({ opacity: [0, 1, 0] }, { duration, easing: 'ease-out' }); return; } const pad = l.pad.map(leant); flare(show, [-box.x, -box.y], [[path(pad) + 'z', 'pad'], [lead(t), '']], [...pad, ...l.lead?.chip.map(leant) ?? [], ...l.lead?.joint ? [l.lead.joint] : []], duration); }
+/** And the line itself, from the chip to its ring. */
+const glint = (t: Trace) => { const l = t.run.slice(t.lane!.open); flare(board, [edge, rise], [[path(l), '']], l, 760); };
+/** A light that comes and goes in one place: a picture of its own, just large enough, of which only the opacity changes. As a part of a large one it would have all of that painted again and again. */
+function flare(to: Element, [ox, oy]: P, parts: [string, string][], all: P[], duration: number) {
+  const M = 4, x = Math.floor(Math.min(...all.map((p) => p[0])) + ox - M), y = Math.floor(Math.min(...all.map((p) => p[1])) + oy - M), w = Math.ceil(Math.max(...all.map((p) => p[0])) + ox + M) - x, h = Math.ceil(Math.max(...all.map((p) => p[1])) + oy + M) - y, e = svg('svg', { class: 'flare', viewBox: `${x - ox} ${y - oy} ${w} ${h}` }) as SVGSVGElement; Object.assign(e.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  for (const [d, kind] of parts) if (d) svg('path', { d, class: kind }, e); to.append(e); e.animate({ opacity: [0, 1, 0] }, { duration, easing: 'ease-out' }).onfinish = () => e.remove();
+}
+/** Where on a line a point lies, or the place on it that is nearest, and how far that is. */
+function place(l: P[], s: number[], [x, y]: P): [number, number] { let d = 0, away = 1e9; for (let i = 1; i < l.length; i++) { const [a, b] = [l[i - 1], l[i]], dx = b[0] - a[0], dy = b[1] - a[1], f = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)), m = Math.hypot(a[0] + dx * f - x, a[1] + dy * f - y); if (m < away) { away = m; d = s[i - 1] + (s[i] - s[i - 1]) * f; } } return [d, away]; }
+/** Lights around a loop, from one place of it: two around a ring, which meet on the other side, one around the frame. All of the loop glows until they are gone. */
+function circle(t: Trace, from: number, bright: boolean) {
+  const { name, s, meets, glow } = t.loop!, long = s[s.length - 1], ring = name !== 'frame', way = ring ? long / 2 : long, tail = bright ? 76 : CALM.tail, v = bright ? way / (ring ? ROUND.ring : ROUND.frame) : SPEED * (.8 + Math.random() * .5), turn = (d: number) => (d % long + long) % long;
+  for (const to of ring ? [1, -1] : [1]) {
+    const mids = s.slice(1).map((d, i): [number, P] => [turn((d - from) * to), t.run[i + 1]]).filter(([d]) => d > .05 && d < way - .05).sort((a, b) => a[0] - b[0]).map(([, p]) => p), run = clean([along(t.run, s, from), ...mids, along(t.run, s, turn(from + way * to))]), stops = meets.map(([d, hit]): [number, () => void] => [turn((d - from) * to), hit]).filter(([d]) => to > 0 ? d <= way : d < way && d > 0).sort((a, b) => a[0] - b[0]);
+    const c = spare.pop() ?? document.createElement('canvas'); c.width = 0; c.className = 'pulse'; (ring ? board : card).append(c); pulses.push({ trace: { ...t, loop: undefined, run, lane: { ...t.lane!, run } }, s: 0, v, tail, bright, there: false, c, loop: t, stops });
+  }
+  shine(glow, 1000 * (way + tail) / v + 420, bright ? 1 : .6); wake();
+}
+/** The glow comes, stays and goes, from however bright it is now. */
+function shine(c: HTMLCanvasElement, duration: number, most: number) { const from = +getComputedStyle(c).opacity; for (const a of c.getAnimations()) a.cancel(); c.animate({ opacity: [from, most, most, 0], offset: [0, Math.min(.3, 260 / duration), Math.max(.5, 1 - 620 / duration), 1], easing: 'ease-in-out' }, { duration }); }
+/** How bright a line of the board is at a place. */
+const lightAt = ({ light }: Line, d: number) => { let i = 1; while (i < light.length - 1 && light[i][0] < d) i++; const [a, b] = [light[i - 1], light[i]]; return mix(a[1], b[1], clamp((d - a[0]) / (b[0] - a[0] || 1))); };
+/** On the board: a short soft light, in a canvas just large enough for its tail. */
+function glide(p: Pulse, l: P[], s: number[], long: number) {
+  const M = 12, dpr = Math.min(devicePixelRatio || 1, 2), [ox, oy] = origin(p.loop?.loop?.name === 'frame'), box = p.tail + 2 * M, a0 = clamp(p.s - p.tail, 0, long), a1 = Math.min(p.s, long), h = along(l, s, a1), part = [along(l, s, a0), ...l.filter((_, i) => s[i] > a0 && s[i] < a1), h], x = Math.floor(Math.min(...part.map((q) => q[0])) + ox - M), y = Math.floor(Math.min(...part.map((q) => q[1])) + oy - M);
+  if (p.c.width !== Math.ceil(box * dpr)) { p.c.width = p.c.height = Math.ceil(box * dpr); p.c.style.width = p.c.style.height = `${Math.ceil(box * dpr) / dpr}px`; } p.c.style.transform = `translate(${x}px,${y}px)`;
+  // it comes in softly, and is as strong as its line is bright
+  const g = p.c.getContext('2d')!, fades = Math.min(1, lightAt(p.trace.lane!, a1) * 1.25) * (p.bright ? 1 : clamp(p.s / 60)), N = 20; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, box + 1, box + 1); g.translate(ox - x, oy - y); g.lineCap = 'butt'; g.lineJoin = 'round';
+  for (const [c, width, most] of [['--t-halo', 5, p.bright ? .3 : .2], ['--t-run', p.bright ? 2 : 1.6, 1]] as [string, number, number][]) {
+    let sum = 0; g.lineWidth = width; for (let i = 0; i < N; i++) { const a = p.s - p.tail * (1 - i / N), f = Math.min(.985, ((i + 1) / N) ** 1.8 * fades * most), more = (f - sum) / (1 - sum); sum = Math.max(sum, f); if (a >= long || more <= 0) continue; const from = clamp(a, 0, long); g.beginPath(); g.moveTo(...along(l, s, from)); for (let j = 1; j < l.length; j++) if (s[j] > from && s[j] < a1) g.lineTo(...l[j]); g.lineTo(...h); g.strokeStyle = faded(c, Math.round(255 * more)); g.stroke(); }
+  }
+  if (p.s < long) { const r = p.bright ? 8 : 6, w = g.createRadialGradient(...h, 0, ...h, r); for (const [at, c, v] of [[0, '--t-spark', 1], [.16, '--t-spark', 1], [.32, '--t-run', .7], [.55, '--t-halo', .28], [1, '--t-halo', 0]] as [number, string, number][]) w.addColorStop(at, faded(c, Math.round(255 * v * fades))); g.fillStyle = w; g.beginPath(); g.arc(...h, r, 0, 7); g.fill(); }
 }
 function drop(p: Pulse) { p.c.remove(); spare.push(p.c); pulses = pulses.filter((q) => q !== p); }
 function frame(now: number) {
   run = 0; const dt = Math.min(.05, (now - last) / 1000); last = now;
   for (const p of [...pulses]) {
-    const l = line(p.trace), s = measure(l), long = s[s.length - 1]; p.s += p.v * dt; if (p.s >= long + p.tail) { drop(p); continue; } if (p.s >= long && p.bright && !p.there) { p.there = true; reach(p.trace); }
+    const l = line(p.trace), s = p.trace.lane ? p.far ??= measure(l) : measure(l), long = s[s.length - 1]; p.s += p.v * dt; while (p.stops?.length && p.s >= p.stops[0][0]) p.stops.shift()![1](); if (p.s >= long + p.tail) { drop(p); continue; } if (p.s >= long && (p.bright || p.trace.lane) && !p.there) { p.there = true; reach(p.trace, p.bright); }
+    if (p.trace.lane) { glide(p, l, s, long); continue; }
     const h = along(l, s, Math.min(p.s, long)), g = p.c.getContext('2d')!, d = p.c.width / (HALF * 2); p.c.style.transform = `translate(${(h[0] + edge - HALF).toFixed(2)}px,${(h[1] + ABOVE - HALF).toFixed(2)}px)`; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, HALF * 2, HALF * 2); g.translate(HALF - h[0], HALF - h[1]); g.lineCap = 'round'; g.lineJoin = 'round';
     // at the end of the trace the light runs into the link and its tail follows; elsewhere it fades towards the end
-    const fat = p.trace.lane ? 1.4 : 1, fades = p.trace.to < 0 && !(p.bright && p.trace.via) ? clamp((long - p.s) / 70) : 1, N = 18, far = (p.bright ? 7 : 5) * fat, glow = +named('--pulse-glow');
+    const fades = p.trace.to < 0 && !(p.bright && p.trace.via) ? clamp((long - p.s) / 70) : 1, N = 18, far = p.bright ? 7 : 5, glow = +named('--pulse-glow');
     // the tail in layers, each from its own start up to the head: they add up to an even fade, without a seam
-    for (const [name, width, most] of [['--pulse-halo', far, Math.min(.6, .18 * glow * (p.bright ? 1.5 : 1))], ['--pulse-line', (p.bright ? 2.4 : 1.7) * fat, 1]] as [string, number, number][]) {
+    for (const [name, width, most] of [['--pulse-halo', far, Math.min(.6, .18 * glow * (p.bright ? 1.5 : 1))], ['--pulse-line', p.bright ? 2.4 : 1.7, 1]] as [string, number, number][]) {
       let sum = 0; g.lineWidth = width; for (let i = 0; i < N; i++) { const a = p.s - p.tail * (1 - i / N), f = Math.min(.985, ((i + 1) / N) ** 1.6 * fades * most), more = (f - sum) / (1 - sum); sum = Math.max(sum, f); if (a >= long || more <= 0) continue; const from = clamp(a, 0, long), to = Math.min(p.s, long); g.beginPath(); g.moveTo(...along(l, s, from)); for (let j = 1; j < l.length; j++) if (s[j] > from && s[j] < to) g.lineTo(...l[j]); g.lineTo(...h); g.strokeStyle = faded(name, Math.round(255 * more)); g.stroke(); }
     }
-    if (p.s < long) { const r = (p.bright ? 11 : 7.5) * (.8 + .2 * glow) * (fat > 1 ? 1.2 : 1), w = g.createRadialGradient(h[0], h[1], 0, h[0], h[1], r); w.addColorStop(0, faded('--trace-core', Math.round(255 * fades))); w.addColorStop(.2, faded('--trace-core', Math.round(255 * fades))); w.addColorStop(.3, faded('--pulse-line', Math.round(Math.min(255, 190 * (.7 + .3 * glow)) * fades))); w.addColorStop(.55, faded('--pulse-halo', Math.round(122 * (.6 + .4 * glow) * fades))); w.addColorStop(1, faded('--pulse-halo', 0)); g.fillStyle = w; g.beginPath(); g.arc(h[0], h[1], r, 0, 7); g.fill(); }
+    if (p.s < long) { const r = (p.bright ? 11 : 7.5) * (.8 + .2 * glow), w = g.createRadialGradient(h[0], h[1], 0, h[0], h[1], r); w.addColorStop(0, faded('--trace-core', Math.round(255 * fades))); w.addColorStop(.2, faded('--trace-core', Math.round(255 * fades))); w.addColorStop(.3, faded('--pulse-line', Math.round(Math.min(255, 190 * (.7 + .3 * glow)) * fades))); w.addColorStop(.55, faded('--pulse-halo', Math.round(122 * (.6 + .4 * glow) * fades))); w.addColorStop(1, faded('--pulse-halo', 0)); g.fillStyle = w; g.beginPath(); g.arc(h[0], h[1], r, 0, 7); g.fill(); }
   }
   if (pulses.length && seen) run = requestAnimationFrame(frame);
 }
 const wake = () => { if (!run && seen) { last = performance.now(); run = requestAnimationFrame(frame); } };
 /** Now and then one more, on a trace that has none. */
-function next() { clearTimeout(timer); if (!seen || calm.matches) return; timer = window.setTimeout(() => { const free = all.filter((t) => !pulses.some((p) => p.trace === t)); if (free.length && pulses.length < MOST && !document.hidden) send(free[Math.floor(Math.random() * free.length)]); next(); }, PAUSE[0] + Math.random() ** 1.7 * (PAUSE[1] - PAUSE[0])); }
+function next() {
+  clearTimeout(timer); if (!seen || calm.matches) return; const most = eye ? CALM.most : MOST, pause = !eye ? PAUSE : pulses.length < most - 1 ? CALM.pause : CALM.rest;
+  timer = window.setTimeout(() => {
+    // a ring needs room for two lights
+    const rings = loops.filter((t) => t.loop!.name !== 'frame' && !pulses.some((p) => p.loop === t)); if (eye && !document.hidden && rings.length && pulses.length + 2 <= most && Math.random() < ROUND.own) { const t = rings[Math.floor(Math.random() * rings.length)]; circle(t, Math.random() * t.loop!.s[t.loop!.s.length - 1], false); next(); return; }
+    const free = all.filter((t) => !pulses.some((p) => p.trace === t || eye && p.trace.lane!.group === t.lane!.group) && (!eye || t.via || t.to >= 0)); if (free.length && pulses.length < most && !document.hidden) send(free[Math.floor(Math.random() * free.length)]); next(); }, pause[0] + Math.random() ** 1.7 * (pause[1] - pause[0]));
+}
 
 // ---- the links: a light fills them from where the trace arrives, and stays while the link is pointed at. The last one is the email address, where it runs through the letters and their underline
 const goals: HTMLElement[] = [...links, mail], pointed = new Set<Element>(), held = (a: Element) => pointed.has(a) || a.matches(':focus-visible'), dims = new Map<Element, number>(); mail.dataset.text = mail.textContent!;
 const dim = (a: HTMLElement, ms: number) => { clearTimeout(dims.get(a)); dims.set(a, window.setTimeout(() => { if (!held(a) && !pulses.some((p) => p.bright && !p.there && goals[p.trace.to] === a)) a.classList.remove('reached'); }, ms)); };
 function arrive(k: number) { const a = goals[k]; if (!a) return; a.classList.add('reached'); dim(a, 900); }
 /** The end of a trace: its link, or its via. */
-function reach(t: Trace) { if (t.to >= 0) arrive(t.to); else if (t.via) flash(t); }
-function flash(t: Trace) {
-  const [x, y] = line(t).slice(-1)[0], e = document.createElement('i'); e.className = 'spark'; e.style.left = `${x + edge}px`; e.style.top = `${y + ABOVE}px`; if (t.lane) e.style.scale = '1.2 .7'; board.append(e);
+function reach(t: Trace, called = true) { if (t.to >= 0 && called) arrive(t.to); else if (t.to >= 0) touch(t.to); else if (t.via) flash(t); }
+/** A light that came by itself: the link only answers with a soft edge, it does not look as if it were pointed at. */
+function touch(k: number) { const a = goals[k]; a.classList.add('touched'); setTimeout(() => a.classList.remove('touched'), 420); }
+const flash = (t: Trace) => spark(line(t).slice(-1)[0]);
+function spark([x, y]: P, small = false) {
+  const e = document.createElement('i'); e.className = small ? 'spark small' : 'spark'; e.style.left = `${x + edge}px`; e.style.top = `${y + rise}px`; if (eye) e.classList.add('flat'); board.append(e);
   e.animate(calm.matches ? { opacity: [0, 1, 0] } : { opacity: [0, 1, 0], transform: ['scale(.3)', 'scale(1)', 'scale(1.35)'] }, { duration: 520, easing: 'ease-out' }).onfinish = () => e.remove();
 }
 function call(k: number) { const a = goals[k], t = all.find((q) => q.to === k); if (calm.matches || !t || !seen) { a.classList.add('reached'); dim(a, 900); } else if (!a.classList.contains('reached') && !pulses.some((p) => p.bright && !p.there && p.trace === t)) send(t, true); }
 goals.forEach((a, k) => { a.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { pointed.add(a); call(k); } }); a.addEventListener('pointerleave', () => { pointed.delete(a); dim(a, 60); }); a.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') call(k); }); a.addEventListener('focus', () => { if (a.matches(':focus-visible')) call(k); }); a.addEventListener('blur', () => dim(a, 60)); });
 
 // ---- the traces themselves: found by where the pointer is, so nothing lies over the page. Words, buttons and links come first
-let words: { l: number; r: number; t: number; b: number }[] = [], hot: Trace | null = null, finger = false, from: P = [0, 0]; const lit = svg('svg', { class: 'lit' }), litPath = svg('path', {}, lit); board.append(lit);
+let words: { l: number; r: number; t: number; b: number }[] = [], hot: Trace | null = null, finger = false, from: P = [0, 0]; const lit = svg('svg', { class: 'lit' }), litLight = svg('linearGradient', { id: 't-lit', gradientUnits: 'userSpaceOnUse' }, svg('defs', {}, lit)), litPath = svg('path', {}, lit); board.append(lit);
+/** A loop where it is seen now: the frame leans with the chip. */
+const around = (t: Trace) => t.loop!.name === 'frame' ? t.run.map(leant) : t.run;
 function find(X: number, Y: number, near: number): Trace | null {
   const E = end.getBoundingClientRect(); if (!seen || Y < E.top - ABOVE || Y > E.bottom) return null; const x = X - E.left, y = Y - E.top; if (words.some((w) => x > w.l - 1 && x < w.r + 1 && y > w.t - 3 && y < w.b + 3) || [...goals, ...others].some((g) => { const r = g.getBoundingClientRect(); return X >= r.left && X <= r.right && Y >= r.top && Y <= r.bottom; })) return null;
-  let best: Trace | null = null; for (const t of all) { const l = line(t); for (let i = 1 + (t.lane?.open ?? 0); i < l.length; i++) { const [a, b] = [l[i - 1], l[i]], dx = b[0] - a[0], dy = b[1] - a[1], f = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)), d = Math.hypot(a[0] + dx * f - x, a[1] + dy * f - y); if (d <= near) { near = d; best = t; } } } return best;
+  const most = near; let best: Trace | null = null; for (const t of all) { if (t.lane && !t.lane.side) continue; const l = line(t).slice(t.lane?.open ?? 0), d = place(l, measure(l), [x, y])[1]; if (d <= near) { near = d; best = t; } }
+  // the rings and the frame only where no trace is as near
+  if (best) near -= TIE; for (const t of loops) { const d = place(around(t), t.loop!.s, [x, y])[1]; if (d <= Math.min(near, most)) { near = d; best = t; } } return best;
 }
-function point(t: Trace | null) { if (t === hot) return; hot = t; document.documentElement.classList.toggle('on-trace', !!t); lit.classList.toggle('on', !!t); if (t) litPath.setAttribute('d', t.lane ? strip(t, 'b', t.lane.open) : path(line(t))); }
+function point(t: Trace | null) { if (t === hot) return; hot = t; warm.setAttribute('d', t ? lead(t) : ''); document.documentElement.classList.toggle('on-trace', !!t); lit.classList.toggle('on', !!t && t.loop?.name !== 'frame'); rim.classList.toggle('on', t?.loop?.name === 'frame'); if (t && t.loop?.name !== 'frame') { litPath.setAttribute('d', path(line(t).slice(t.lane?.open ?? 0))); if (t.lane) { const { a, b, steps } = ramp(t.lane); for (const [k, v] of [['x1', a[0]], ['y1', a[1]], ['x2', b[0]], ['y2', b[1]]] as [string, number][]) litLight.setAttribute(k, `${v}`); litLight.replaceChildren(...steps.map(([at, v]) => svg('stop', { offset: at, 'stop-opacity': v }))); } } }
 // The runs go on in the margins of the page, beside the section: so the whole page is asked
 const others = document.querySelectorAll<HTMLElement>('.up,.bar'); document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') if (seen || hot) point(e.buttons ? null : find(e.clientX, e.clientY, NEAR.mouse)); }, { passive: true }); document.documentElement.addEventListener('pointerleave', () => point(null)); addEventListener('scroll', () => point(null), { passive: true });
 document.addEventListener('pointerdown', (e) => { finger = e.pointerType !== 'mouse'; from = [e.clientX, e.clientY]; });
 // Taken before a link gets it, and judged by where the finger came down: a phone may move a tap that lies beside a link onto the link
 document.addEventListener('click', (e) => {
   const on = e.target as Element; if (!end.contains(on) && on.closest?.('a,button,summary') || e.button || !e.detail || !finger && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) return; const t = find(...from, finger ? NEAR.touch : NEAR.mouse); if (!t) return; e.preventDefault(); e.stopPropagation();
+  if (t.loop) { const E = end.getBoundingClientRect(); if (calm.matches) shine(t.loop.glow, 900, 1); else if (pulses.filter((p) => p.bright).length < FULL) circle(t, place(around(t), t.loop.s, [from[0] - E.left, from[1] - E.top])[0], true); return; }
   if (calm.matches) { blink.get(t)?.animate({ opacity: [0, 1, 0] }, { duration: 520 }); reach(t); } else if (pulses.filter((p) => p.bright).length < FULL) send(t, true);
 }, { capture: true });
 
-const again = () => { if (!near) return; const now = [end, show, mail, ...links].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.top - end.getBoundingClientRect().top].map(Math.round).join(); }).join(';'); if (now === size) return; size = now; pulses.forEach((p) => p.c.remove()); pulses = []; plan(); };
-const sizes = new ResizeObserver(again); for (const e of [end, mail, ...links]) sizes.observe(e); document.fonts?.ready.then(again); img.addEventListener('load', again);
+const again = () => { if (!near) return; const now = [end, show, mail, ...links].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.top - end.getBoundingClientRect().top].map(Math.round).join(); }).join(';') + (onBoard() ? ((end.getBoundingClientRect().top + scrollY) % 1).toFixed(2) : ''); if (now === size) return; size = now; pulses.forEach((p) => p.c.remove()); pulses = []; plan(); };
+const sizes = new ResizeObserver(again); for (const e of [document.body, end, mail, ...links]) sizes.observe(e); document.fonts?.ready.then(again); img.addEventListener('load', again);
 new IntersectionObserver((es) => { if (es[es.length - 1].isIntersecting) { near = true; again(); if (!eye) hang(); } }, { rootMargin: '60% 0px' }).observe(end);
 new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; if (seen) { wake(); next(); } else { clearTimeout(timer); for (const p of [...pulses]) drop(p); } }, { threshold: .15 }).observe(end);
 calm.addEventListener('change', () => { for (const p of [...pulses]) drop(p); next(); });
 /** For the checks. */
-export const seenNow = () => ({ board: !!eye, scale, box, words, lines: all.map((t) => ({ to: t.to, via: t.via, pad: t.at, line: line(t), way: t.lane?.way, open: t.lane?.open, sides: t.dots?.map((q) => [q.a, q.b]) })), pulses: pulses.map((p) => ({ to: p.trace.to, s: p.s, bright: p.bright })), running: !!run, edge });
+let found: Found | null = null; export const seenNow = () => ({ board: !!eye, found, scale, box, words, lines: all.map((t) => ({ to: t.to, via: t.via, pad: t.at, line: line(t), way: t.lane?.way, open: t.lane?.open, tone: t.lane?.tone, layer: t.lane?.layer, light: t.lane?.light, group: t.lane?.group, side: t.lane?.side && [t.lane.side.x, t.lane.side.u], pin: t.lane?.pin, joined: t.lane?.joined, lead: t.lane?.lead, dots: t.lane?.dots })), loops: loops.map((t) => ({ name: t.loop!.name, line: around(t), glow: +getComputedStyle(t.loop!.glow).opacity, meets: t.loop!.meets.length, long: t.loop!.s[t.loop!.s.length - 1] })), pulses: pulses.map((p) => ({ to: p.trace.to, s: p.s, bright: p.bright, loop: p.loop?.loop?.name, v: p.v })), running: !!run, edge });
+/** Whether a trace lies under something that stands over the page. */
+export const crossed = (r: DOMRect) => { if (!eye || !near) return false; const E = end.getBoundingClientRect(); return all.some((t) => t.run.some((b, i) => { if (!i) return false; const a = t.run[i - 1], x = (v: number) => v + E.left, y = (v: number) => v + E.top; return Math.max(x(a[0]), x(b[0])) > r.left - 6 && Math.min(x(a[0]), x(b[0])) < r.right + 6 && Math.max(y(a[1]), y(b[1])) > r.top - 6 && Math.min(y(a[1]), y(b[1])) < r.bottom + 6; })); };

@@ -5,6 +5,7 @@
 import { theme } from './theme';
 import { clamp, mix, type Camera } from './camera';
 import { current, PAGED } from './glass';
+import { crossed } from './traces';
 
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion:reduce)'), main = document.querySelector<HTMLElement>('main')!;
 const texts = [document.querySelector<HTMLElement>('.scenes')!, ...main.children] as HTMLElement[], stops = ['top', 'die', 'cells', 'grid', 'coreaccel', 'skills', 'contact'].map((id) => document.getElementById(id)!);
@@ -209,7 +210,7 @@ addEventListener('popstate', (e: PopStateEvent) => {
 const up = document.querySelector<HTMLElement>('.up')!; let looked = 0;
 function clear() {
   looked = 0; const r = up.getBoundingClientRect(), hit = [...document.querySelectorAll<Element>('main :is(a,button,[role=button],.chart,.model canvas),.names button,.panel :is(button,input),.hold,.scale')].some((e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right + 6 && q.right > r.left - 6 && q.top < r.bottom + 6 && q.bottom > r.top - 6 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); });
-  up.classList.toggle('yield', hit);
+  up.classList.toggle('yield', hit || crossed(r));
 }
 /** Set while the words about the cells stand over the metal, before their section has come: they are what the menu marks. */
 let early = false; export const spy = { set cells(on: boolean) { if (on !== early) { early = on; place(); } } };

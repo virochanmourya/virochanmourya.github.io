@@ -172,13 +172,17 @@
   --bulb:.42;
   --core:55%;
   /* the traces in Contact: two layers of metal, the light that runs along them, and the edge of a link where it arrives */
-  /* on the board, below the chip: the metal, its lighter edge, the hole of a via, and around it a glow in dark and a fine shadow in light */
-  --track:#a8673c;
-  --track-edge:#eab27a;
-  --track-hole:#1a0d05;
-  --track-halo:inline;
-  --track-glow:#ff934a0a;
-  --track-relief:none;
+  /* the lines on the board: gold, as on the picture of the die, in three steps from front to back. How strong their glow is, how early they fade (under 1: later), how strong a ring glows, the light that runs along them, its halo and its head */
+  --t-1:#dcba66;
+  --t-2:#a98c47;
+  --t-3:#6b592d;
+  --t-glow:.16;
+  --t-last:1;
+  --t-shine:1;
+  --t-run:#ffe9ae;
+  --t-halo:#f0c860;
+  --t-spark:#fffdf4;
+  --t-ink:70%;
   --trace-gold:#9c7f3f;
   --trace-copper:#8a5a3e;
   --trace-w:1.4;
@@ -383,13 +387,16 @@
   --rest:.8;
   --bulb:.36;
   --core:100%;
-  --track:#b4692a;
-  --track-edge:#f0c08c;
-  --track-hole:#4f2a0e;
-  --track-halo:none;
-  --track-relief:inline;
-  --track-dark:#4a2a0a33;
-  --track-soft:#4a2a0a1c;
+  --t-1:#e8ab00;
+  --t-2:#efc040;
+  --t-3:#ecc768;
+  --t-glow:0;
+  --t-last:.72;
+  --t-shine:1.8;
+  --t-run:#d08e00;
+  --t-halo:#f2b400;
+  --t-spark:#fff6cf;
+  --t-ink:45%;
   --trace-gold:#b87a2a;
   --trace-copper:#9a5b1e;
   --trace-w:1.9;
