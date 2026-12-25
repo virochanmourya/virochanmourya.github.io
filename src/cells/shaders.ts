@@ -1,5 +1,5 @@
 import { SILICON_GLSL } from '../die/shaders';
-import { CHIP, RIG, SRGB } from '../theme/scene';
+import { CELLS, CHIP, RIG, SRGB } from '../theme/scene';
 import { ROOM } from './studio';
 const v3 = (c: number[]) => `vec3(${c.map((v) => v.toFixed(5)).join(', ')})`;
 
@@ -21,7 +21,16 @@ uniform samplerCube uEnv; uniform sampler2D uUp1, uUp2, uUp3, uDn1, uDn2, uSelf;
 uniform vec3 uUpZ, uEye, uF0, uUpC1, uUpC2, uUpC3, uDnC1, uDnC2, uKey;
 uniform vec2 uDnZ, uSpan; uniform vec4 uMat;       // roughness, sheen, grain, mirror
 uniform mat2 uTurn; uniform float uMid, uFade, uPx, uRich, uBack, uLitUp; uniform vec4 uAir; uniform vec3 uFill; uniform vec3 uCamUp, uCamRight;
-${base ? SILICON_GLSL : ''}${day ? '\n' + SRGB : ''}
+${base ? SILICON_GLSL : ''}${day ? '\n' + SRGB + `
+uniform vec4 uMood;       // the crisp light theme, how far it is pointed at, how far it steps back for another one, how far it is gold
+vec3 mood(vec3 c, float wall){
+  if (uMood.x < .5) return c;
+  c = mix(vec3(dot(c, vec3(.213, .715, .072))), c, ${(1 + CELLS.colour).toFixed(3)} + ${CELLS.hot.toFixed(3)} * uMood.y) * ${(1 + CELLS.contrast).toFixed(3)} - ${(CELLS.contrast / 2).toFixed(3)};
+  if (uMood.w > 0.) { vec3 g = c * ${CELLS.gold.toFixed(3)}; g.r = min(g.r, 1.); g.g = clamp(g.g, g.r * .755, g.r * .82); c = mix(c, g, smoothstep(.12, .35, c.r - c.b) * mix(.35, 1., uMood.y)); }      // not the grey posts below it
+  c *= 1. - ${CELLS.wall.toFixed(3)} * wall;
+  if (uMood.y > 0.) c *= 1. - (${CELLS.deep.toFixed(3)} + ${CELLS.edge.toFixed(3)} * min(1., 5. * wall * (1. - wall))) * uMood.y;      // darkest on the bevels: neither top nor wall
+  return mix(clamp(c, 0., 1.), ${CELLS.page}, uMood.z);
+}` : ''}
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
 float cov(sampler2D t, vec2 q, float blur){
@@ -44,7 +53,7 @@ ${base ? `  if (N.z < .5) {
     float key = max(dot(N, normalize(uKey - P)), 0.), fill = max(dot(N, uFill), 0.); vec3 light = ${v3(RIG.warm)} * (key * 1.5) + ${v3(RIG.cool)} * (fill * .55) + .30;
     if (N.z > -.5) { float s = T * .16; vec3 rows = stackEdge(clamp(1. - down / s, 0., 1.), s / max(w, 1e-5) / 5.); c = mix(${CHIP.side} * light + light * .035 * smoothstep(1., 0., down / T), rows * rows * light * .8, smoothstep(-.5, .5, (s - down) / max(w, 1e-5))); }
     else c = ${CHIP.under} * light;
-    c = srgb(c);` : ''}
+    c = mix(srgb(c), ${CELLS.page}, uMood.z);` : ''}
     o = vec4((c + (hash(gl_FragCoord.xy) - .5) / 255.) * uFade, uFade); return;
   }
 ` : ''}  // the room, looked up from where the ray really hits it
@@ -77,7 +86,7 @@ ${base ? `  if (N.z < .5) {
   c = c * (1. + .55 * uLitUp) + uF0 * .16 * uLitUp * nook;
   ${day ? 'c *= 1. + .10 * side;            // walls stay darker than tops\n  ' : ''}float m = max(c.r, max(c.g, c.b)); c *= m > .6 ? (.6 + (1. - exp(-(m - .6) * 1.25)) * .4) / m : 1.;
   c = mix(c, vec3(dot(c, vec3(.33))), clamp((m - 1.6) * .22, 0., ${day ? '.16' : '.55'}));       // the brightest glints lose their colour, as on a photograph
-  c = ${day ? 'srgb(c)' : 'pow(max(c, 0.), vec3(1. / 2.2))'} + (hash(gl_FragCoord.xy) - .5) / 255.;
+  c = ${day ? 'mood(srgb(c), side)' : 'pow(max(c, 0.), vec3(1. / 2.2))'} + (hash(gl_FragCoord.xy) - .5) / 255.;
   o = vec4(c * uFade, uFade);
 }`;
 

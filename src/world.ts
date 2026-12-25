@@ -193,7 +193,7 @@ export class World {
       s.alpha = near(s.alpha, c.alpha, kk(14), .003); s.rise = near(s.rise, c.rise, kk(12), .002); s.slab = near(s.slab, c.slab, kk(12), .003);
       this.openAt = near(this.openAt, c.open, kk(11), .0008); s.spread(this.openAt);
       GROUPS.forEach((_, i) => { this.fades[i] = near(this.fades[i], c.only < 0 || c.only === i ? 1 : .07, kk(10), .004); }); s.fade.set(this.fades);
-      GROUPS.forEach((_, i) => { s.lit[i] = near(s.lit[i], s.hover === i ? 1 : c.only === i ? PICKED : 0, kk(10), .004); }); if (c.only >= 0) s.picked = c.only; s.glow = near(s.glow, c.only >= 0 ? 1 : 0, kk(8), .004);
+      GROUPS.forEach((_, i) => { s.lit[i] = near(s.lit[i], s.hover === i ? 1 : c.only === i ? PICKED : 0, kk(10), .004); s.hot[i] = near(s.hot[i], +(s.hover === i), kk(10), .004); s.soft[i] = near(s.soft[i], c.only === i ? PICKED : 0, kk(10), .004); }); if (c.only >= 0) s.picked = c.only; s.glow = near(s.glow, c.only >= 0 ? 1 : 0, kk(8), .004);
     }
     // frames late for a while: go without soft shadows while moving. The resolution never drops.
     if (v.ready && moving && raw < 200 && !this.lazy) { if (this.times.length < 4000) this.times.push(raw); this.late = Math.max(0, this.late + (raw > 20.5 ? 1 : -.4)); if (this.late > 7) { this.late = 0; this.lean[this.kind] = true; }

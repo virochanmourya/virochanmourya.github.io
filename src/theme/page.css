@@ -427,3 +427,14 @@
   --gleam-c:#fff8e6;
   --tag-line:#cfd1d2;
 }
+
+/* beside the cells of the light theme, but for phones: the names in the colours of their layers (RICH in scene.ts) */
+:root.crisp :is(.stack-ui,.now){
+  --l-comp:#b44fba;
+  --l-poly:#2c9a1f;
+  --l-m1:#3d76ea;
+  --l-m2:#83bd2c;
+  --l-m3:#1da39c;
+  --l-m4:#ea8a16;
+  --l-m5:#d5a51c;
+}

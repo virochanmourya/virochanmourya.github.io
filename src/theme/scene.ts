@@ -68,10 +68,15 @@ export const DAY: Studio = { air: [[.075, .072, .068], [.150, .146, .140]], lamp
 export const cellLight = both<[number, number, number, number]>([.035, 1.55, 1, 1], [.14, 1.85, .62, .55]);
 /** The fine frame around a layer, and how strong it is when nothing points at it. */
 export const cellFrame = both<[number, number, number, number]>([.8, .86, .93, .13], [.17, .19, .23, .22]);
+/** The crisp light theme. At rest: more colour, more contrast, darker walls. Pointed at: a layer gets so much more of its own colour, that much deeper, a dark line along its edges, and the others go that far towards the page. Gold made deeper turns brown, so metal 5 gets lighter instead, and stays yellow. */
+export const CELLS = { colour: .12, contrast: .06, wall: .08, hot: .42, deep: .07, edge: .42, back: .14, gold: 1.27, page: vec([.957, .957, .949]) };
 /** Around a picked layer, in its colour: how much, and how bright that colour is. A light in the dark, a deep tint on a pale ground. */
 export const cellGlow = both<[number, number]>([.34, 1], [.62, .42]);
+/** The colours below for the crisp light theme: a little richer, and metal 5 a deep gold that stands out from the page. */
+const RICH = ['#b85abf', '#37a328', '#5c8ff6', '#9cd844', '#33c0b9', '#f09320', '#ffd047'].flatMap((c, i) => lin(c).map((v) => v * (i === 6 ? 1.55 : i === 5 ? 1.15 : 1)));
+export const metals = () => theme.crisp ? RICH : plain();
 /** The colour of each layer's metal in the cells. In the light theme metal 4 is copper and metal 5 pale gold, polished a little brighter than the rest. */
-export const metals = both<number[]>(...([['#b56bbd', '#45a837', '#7ba2f0', '#aed764', '#5cc9c4', '#dca45a', '#f3df98'], ['#b765be', '#3fa531', '#6c9af5', '#a4d855', '#46c2bc', '#ee9a2b', '#ffe9a0']].map((l, day) => l.flatMap((c, i) => day ? lin(c).map((v) => v * (i === 6 ? 1.75 : i === 5 ? 1.15 : 1)) : hex(c).map((v) => v ** 2.2)))) as [number[], number[]]);
+const plain = both<number[]>(...([['#b56bbd', '#45a837', '#7ba2f0', '#aed764', '#5cc9c4', '#dca45a', '#f3df98'], ['#b765be', '#3fa531', '#6c9af5', '#a4d855', '#46c2bc', '#ee9a2b', '#ffe9a0']].map((l, day) => l.flatMap((c, i) => day ? lin(c).map((v) => v * (i === 6 ? 1.75 : i === 5 ? 1.15 : 1)) : hex(c).map((v) => v ** 2.2)))) as [number[], number[]]);
 
 /** The board. Exposure, contrast, saturation, fitted to its render (tools/pcb/fit.mjs). */
 export const boardTone = both<number[]>([1.25, 1, .91, 0], [1.72, 1, .93, 0]);
