@@ -16,8 +16,8 @@ const PIVOT: V3 = [65, 6, 50], FOV = 2 * Math.atan(18 / 90), EDGES = .035;      
 export class BoardView {
   readonly steady = new Pace(() => this.gl); private gl: WebGL2RenderingContext; private kinds = new Map<string, WebGLProgram>(); private meshes: { name: string; vao: WebGLVertexArrayObject; n: number; big: number }[] = []; private pics: Record<string, WebGLTexture> = {};
   private shadow: Shadow | null = null; turn = 0; tilt = 0; away = 0; shift = [0, 0];
-  /** The picture reaches beyond its box, by these parts of the box's height: now, and at most. `floor`: how low the board may come, as long as there is room above. `open`: 0 as in the render, 1 turned: only then is the room outside the box used. */
-  up = 0; down = 0; most = 0; floor = 1; open = 0;
+  /** The picture reaches beyond its box, by these parts of the box's height: now, and at most. `floor`: how low the board may come, as long as there is room above. `aspect`: the box's width by its height. `open`: 0 as in the render, 1 turned: only then is the room outside the box used. */
+  up = 0; down = 0; most = 0; floor = 1; open = 0; aspect = 1;
   /** How far the board is lifted, where its highest corner is from the box's top, and how far above the box the picture ends, in the same measure. */
   raised = 0; top = 0; line = 0; pick: [V3, V3] | null = null; glow = 0; private m: M4 = new Float32Array(16); private eye: V3 = [0, 0, 0]; private key: V3 = [0, 1, 0];
   private constructor(readonly canvas: HTMLCanvasElement, readonly head: Head, gl: WebGL2RenderingContext) { this.gl = gl; }
@@ -66,15 +66,28 @@ export class BoardView {
   private ends(): [number, number] { let a = 9, b = -9; for (const q of this.hull) { const { y } = this.project(q); a = Math.min(a, y); b = Math.max(b, y); } return [a, b]; }
   /** The picture has its full height at all times (phones): once the board is turned it fades out only at the upper border of that, and the loose wires, which stand higher than its parts, are not cut off. */
   whole = false;
+  /** How far the board is lifted, in heights of its box. `height`: given by a movement to a part or home, which works it out before it starts (index.ts). null: a hand turns it, and it is lifted as far as its lowest corner asks for. `firm`: how much the given height counts, 1 to 0 while it goes over into the rule for a hand. */
+  height: number | null = null; firm = 1;
   /** Lifts the board as far as it would come below its floor, softly, but never above the picture. */
   private lift(W: number, H: number) {
-    const s = this.shift; this.shift = [0, 0]; this.raised = 0; this.look(W, H); const [a, b] = this.ends(), x = b - this.floor, e = .04, r = x < -e ? 0 : x > e ? x : (x + e) ** 2 / 4 / e; const o = Math.min(1, this.open * 14); this.raised = Math.max(0, Math.min(r, a + this.most - EDGES)) * o; this.top = a - this.raised; this.line = Math.min(this.most, Math.max(Math.max(0, this.over - this.top) * o, this.whole ? this.most * this.open : 0)); this.shift = s;
+    const s = this.shift; this.shift = [0, 0]; this.raised = 0; this.look(W, H); const [a, b] = this.ends(), x = b - this.floor, e = .04, r = x < -e ? 0 : x > e ? x : (x + e) ** 2 / 4 / e, high = a + this.most - EDGES; const o = Math.min(1, this.open * 14); const own = Math.max(0, Math.min(r, high)) * o, set = this.height; this.raised = set === null ? own : this.firm < 1 ? Math.min(own + (set - own) * this.firm, Math.max(own, high)) : set; this.top = a - this.raised; this.line = Math.min(this.most, Math.max(Math.max(0, this.over - this.top) * o + (set === null ? 0 : this.raised * (1 - o)), this.whole ? this.most * this.open : 0)); this.shift = s;
   }
   /** Over how much of the box's height the loose wires fade out above. */
   private get over() { return .07 + (EDGES - .07) * this.open; }
   /** How far above its box the picture has to reach, as the board stands now or would stand at another place. */
-  needs(turn = this.turn, tilt = this.tilt, away = this.away, open = this.open) {
-    const was = [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line]; Object.assign(this, { turn, tilt, away, open }); this.lift(this.canvas.width, this.canvas.height); const n = this.line; [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line] = was; return n;
+  needs(turn = this.turn, tilt = this.tilt, away = this.away, open = this.open, height = this.height) {
+    const was = this.stand; Object.assign(this, { turn, tilt, away, open, height }); this.lift(this.canvas.width, this.canvas.height); const n = this.line; Object.assign(this, was); return n;
+  }
+  private get stand() { const { turn, tilt, away, open, raised, top, line, height } = this; return { turn, tilt, away, open, raised, top, line, height }; }
+  /** Between which heights the board has to be at an angle: its lowest corner above the floor, its highest one not cut off. */
+  span(turn: number, tilt: number, away: number): [number, number] {
+    const undo = this.plain(); Object.assign(this, { turn, tilt, away }); this.look(this.aspect, 1); const [a, b] = this.ends(); undo(); return [b - this.floor, a + this.most - EDGES];
+  }
+  /** One height for all the parts, so that going from one to another only turns the board. The lowest one that is right all the way round, and on the way up from the render to each part, also if the page has turned the board a little (`sway`). On that way the height may be ahead of the turn (2s - s² at the most), but it only ever goes up. */
+  level(parts: [number, number][], sway: number, away: number) {
+    const full = 2 * Math.PI; let low = 0, high = 9; for (let i = 0; i < 72; i++) { const [a, b] = this.span(i / 72 * full, -parts[0][1], away); low = Math.max(low, a); high = Math.min(high, b); }
+    for (const l of [-sway, 0, sway]) { const from = Math.max(0, this.span(l, 0, away)[0]); for (const [turn, tilt] of parts) { const d = turn - l - Math.round((turn - l) / full) * full; for (let i = 1; i <= 24; i++) { const s = i / 24, [a, b] = this.span(l + d * s, -tilt * s, away); low = Math.max(low, (a - from) / (2 * s - s * s)); high = Math.min(high, b / s); } } }
+    return Math.min(low + .006, high);
   }
   /** How much of the board would be cut off or faded away at the borders of all the room there is around the box, in parts of the box. Up to 0 is what the render itself has. */
   private cut(): number {
@@ -83,8 +96,8 @@ export class BoardView {
   }
   /** How far back the camera has to stand at an angle so that nothing is cut off, at least as far as `least`. Almost always that is `least` itself: the picture reaches far enough above its box (`most`). */
   clears(turn: number, tilt: number, least: number, open: number) {
-    const was = [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line], shift = this.shift; Object.assign(this, { turn, tilt, open, shift: [0, 0] }); const ok = (a: number) => { this.away = a; return this.cut() <= 0; };
-    let lo = least, hi = ok(least) ? least : Math.max(least, 1.4); for (let i = 0; hi > lo && i < 12; i++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; } [this.turn, this.tilt, this.away, this.open, this.raised, this.top, this.line] = was; this.shift = shift; return hi;
+    const was = this.stand, shift = this.shift; Object.assign(this, { turn, tilt, open, shift: [0, 0], height: null }); const ok = (a: number) => { this.away = a; return this.cut() <= 0; };
+    let lo = least, hi = ok(least) ? least : Math.max(least, 1.4); for (let i = 0; hi > lo && i < 12; i++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; } Object.assign(this, was); this.shift = shift; return hi;
   }
   /** How far to step back at an angle until no corner touches the edge of the picture, but at least as far as asked. */
   private reach(aspect: number, turn: number, tilt: number, least: number) {

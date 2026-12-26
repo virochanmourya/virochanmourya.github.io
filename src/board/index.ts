@@ -23,10 +23,21 @@ const SECONDS = 1.4;                                         // to a part, from 
 const SWAY = .75 * .62;
 /** Turned this far by hand or by a choice (radians), the picture uses all the room around its box. */
 const OPENS = .22;
-/** Turn, tilt, sideways, up and down: one movement, so all of them start and end together. */
-interface Trip { t: number; from: number[]; v: number[]; a: number[]; to: number[]; glow: number; home: boolean }
-/** From any place at any speed to rest at another, without a jerk at either end. */
-const along = (m: Pick<Trip, 't' | 'from' | 'to' | 'v' | 'a'>, t = m.t, secs = SECONDS) => { const x = clamp(t / secs); return m.from.map((p, i) => { const d = m.to[i] - p, w = m.v[i] * secs, q = m.a[i] * secs ** 2; return p + x * (w + x * (q / 2 + x * (10 * d - 6 * w - 1.5 * q + x * (-15 * d + 8 * w + 1.5 * q + x * (6 * d - 3 * w - q / 2))))); }); };
+/** The page turns it by about this much while the board is well in view. */
+const LEANS = .3;
+/** From any place, at any speed and any change of it (`v`, `a`), to rest at another. */
+interface Move { t: number; secs: number; from: number[]; v: number[]; a: number[]; to: number[] }
+/** Turn, tilt, sideways, up and down, and how far the board is lifted: one movement, so all of them start and end together. `arc`, `dash`: how much higher it is on the way and in the first moment, only as far as a corner would come too low otherwise. From the render to a part and back the arc is so small that the height still goes one way only (`level` in view.ts); after a hand has turned it, it may be more. `dash` is for a board that still runs on. */
+interface Trip extends Move { arc: number; dash: number; glow: number; home: boolean }
+const ease = (x: number) => x * x * x * (10 - 15 * x + 6 * x * x);
+/** The speed there is at the start runs out within STOPS seconds. Over that lies the way from where it would end to the goal, always with the same easing. So nothing jumps, nothing shoots past its goal, and it turns round only if it was going the other way. */
+const STOPS = .35;
+const halt = (d: number, v: number, a: number): [number, number] => { let s = a * v < 0 ? Math.min(STOPS, -2.9 * v / a) : STOPS; const way = () => v * s / 2 + a * s * s / 12; if (way() * d > 0 && Math.abs(way()) > Math.abs(d)) s = Math.max(.06, 2 * d / (v / 2 + Math.sign(v || a) * Math.sqrt(Math.max(0, v * v / 4 + a * d / 3)))); return [s, way()]; };
+const along = (m: Move, t = m.t) => t >= m.secs ? [...m.to] : m.from.map((p, i) => { const d = m.to[i] - p, v = m.v[i], a = m.a[i], [s, way] = v || a ? halt(d, v, a) : [1, 0], x = clamp(t / s), w = v * s, q = a * s * s; return p + x * (w + x * (q / 2 + x * (-w - q / 1.5 + x * (w / 2 + q / 4)))) + (d - way) * ease(t / m.secs); });
+/** 0 at both ends, 1 in the middle of a movement, and 1 a quarter of a second after its start. */
+const swell = (m: Move, t: number) => { const s = ease(clamp(t / m.secs)); return 4 * s * (1 - s); }, surge = (t: number) => { const x = clamp(t / .6); return x * x * (1 - x) ** 3 / .03456; };
+/** Where a trip is, with its arc. */
+const placed = (m: Trip, t = m.t) => { const p = along(m, t); p[4] += m.arc * swell(m, t) + m.dash * surge(t); return p; };
 /** The pull of the spring that moves the camera away and back, per second. It never swings over. After .8 s it has done 99 % of its way, and so has the turn that runs on after a throw (orbit.ts): the two settle as one movement. */
 const PULL = 8;
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -43,11 +54,13 @@ export function board(base: string) {
 
   /** How far the camera stands back, and how fast that changes. There are two places: the size of the render, and further away while a hand turns it (view.ts). It goes to the second when a turn begins, and back in the moment the hand or the last finger lets go, while the board still runs on.
    *  A hand moves it with a spring (`pull`), which only gets another goal and keeps its speed. Parts, Reset and the first moment are movements of a fixed length (`stand`). Each takes over from the other at the speed there is. */
-  let away = 0, speed = 0, sprung = false, fits: [number, number] = [0, 0], tall = 1, shape = 0, hides = false, tidy = false, stood = -1, step: { t: number; secs: number; from: number[]; to: number[]; v: number[]; a: number[] } | null = null;
+  let away = 0, speed = 0, sprung = false, fits: [number, number] = [0, 0], tall = 1, shape = 0, hides = false, tidy = false, stood = -1, step: Move | null = null;
   function stand(which: 0 | 1, secs: number) {
     stood = which; const to = fits[which]; if (step ? step.to[0] === to : away === to && !speed) return; sprung = false; if (still()) { step = null; away = to; speed = 0; return; }
     step = { t: 0, secs, from: [away], to: [to], v: [speed], a: [0] };
   }
+  /** How far the board is lifted (view.ts). `lifted`: given by a movement, and it stays there afterwards. All parts have the same height, `level`. null: by the rule for a hand. `climb`: how fast it goes up at the moment. `loose`: a hand has begun to turn it, and within half a second its rule takes over, 0 to 1. */
+  let lifted: number | null = null, level = 0, climb = 0, loose = 0, shaped = '';
   function pull(which: 0 | 1) { if (still()) { stand(which, 0); return; } if (stood === which) return; stood = which; step = null; sprung = true; wake(); }
   /** The hand is off, or the last key: on the way back in the same moment. */
   const free = () => { tidy = true; if (stood === 1) pull(0); };
@@ -57,25 +70,28 @@ export function board(base: string) {
   const planned = () => { const at = (size.top - scrollY + size.h / 2) / innerHeight; return still() ? 0 : clamp(.5 - at, -.75, .75) * .62; };
   function frame(now: number) {
     run = 0; const v = view, c = world.cam; if (!v || !canvas) return; if (!v.steady.due(now)) { run = requestAnimationFrame(frame); return; } const dt = clamp((now - last) / 1000, .001, .05); const late = now - last; if (frames > 3 && late > (sharp > .6 ? 36 : 62)) slow++; else slow = Math.max(0, slow - .5); frames++; last = now; orbit.step(dt);
-    const k = still() ? 0 : smooth((now - since) / 1600), turn = (planned() - start * (1 - k)) * (since ? 1 : 0), to = orbit.on({ ...c, turn, tilt: 0, ox: 0, oy: 0 }, 1), q = still() ? 1 : 1 - Math.exp(-dt * rate), was = pose(); let busy = world.busy || k < 1 && since > 0;
+    const k = still() ? 0 : smooth((now - since) / 1600), turn = (planned() - start * (1 - k)) * (since ? 1 : 0), to = orbit.on({ ...c, turn, tilt: 0, ox: 0, oy: 0 }, 1), q = still() ? 1 : 1 - Math.exp(-dt * rate), was = pose(), low = v.raised, secs = clamp(late / 1000, .001, .1); let busy = world.busy || k < 1 && since > 0;
     if (trip) {
       // the page may still turn the board a little meanwhile: `lead` follows that, the rest is the movement itself
-      busy = true; trip.t += clamp(late / 1000, .001, .1); const [a, b, x, y] = along(trip); lead += (turn - lead) * q; Object.assign(orbit.at, { turn: a, tilt: b, x, y }); Object.assign(c, { turn: lead + a, tilt: b, ox: x, oy: y });
+      busy = true; trip.t += secs; const [a, b, x, y, up] = placed(trip); lifted = up; lead += (turn - lead) * q; Object.assign(orbit.at, { turn: a, tilt: b, x, y }); Object.assign(c, { turn: lead + a, tilt: b, ox: x, oy: y });
     } else { lead = turn; for (const n of ['turn', 'tilt', 'ox', 'oy'] as const) { const d = to[n] - c[n]; c[n] += d * q; if (Math.abs(d) > (n[0] === 'o' ? .2 : .0004)) busy = true; else c[n] = to[n]; } }
     // the old part gives its light back in the first third of the way, the new one gets it in the last
     const box3 = chosen ? v.head.boxes[chosen] : null, x = trip ? clamp(trip.t / SECONDS) * 3 : 3;
     if (trip && x < 2) { v.glow = trip.glow * (1 - smooth(x)); if (!v.glow) v.pick = null; } else if (trip && box3) { v.pick = box3; v.glow = smooth(x - 2); }
     else { const g = box3 && (v.pick === box3 || !v.pick) ? 1 : 0; if (g) v.pick = box3; v.glow += (g - v.glow) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(g - v.glow) > .01) busy = true; else { v.glow = g; if (!g) { v.pick = null; if (box3) busy = true; } } }
     v.turn = c.turn; v.tilt = -c.tilt; v.open = open(pose()); v.shift = [c.ox / size.w * 2, -c.oy / size.h * 2];
-    if (step) { step.t += clamp(late / 1000, .001, .1); if (step.t >= step.secs) { away = step.to[0]; speed = 0; step = null; tidy = true; } else { const e = .004, at = (t: number) => along(step!, t, step!.secs)[0]; away = at(step.t); speed = (at(step.t + e) - at(step.t - e)) / 2 / e; busy = true; } }
-    if (sprung) { const to = stood ? fits[1] : home(), s = clamp(late / 1000, .001, .1), d = away - to, w = speed + PULL * d, k = Math.exp(-PULL * s); away = to + (d + w * s) * k; speed = (speed - PULL * w * s) * k; if (Math.abs(away - to) < 2e-4 && Math.abs(speed) < 3e-3 && (stood || !world.busy)) { away = to; speed = 0; sprung = false; tidy = !stood; } else busy = true; }
+    if (step) { step.t += secs; if (step.t >= step.secs) { away = step.to[0]; speed = 0; step = null; tidy = true; } else { const e = .004, at = (t: number) => along(step!, t)[0]; away = at(step.t); speed = (at(step.t + e) - at(step.t - e)) / 2 / e; busy = true; } }
+    if (sprung) { const to = stood ? fits[1] : home(), d = away - to, w = speed + PULL * d, k = Math.exp(-PULL * secs); away = to + (d + w * secs) * k; speed = (speed - PULL * w * secs) * k; if (Math.abs(away - to) < 2e-4 && Math.abs(speed) < 3e-3 && (stood || !world.busy)) { away = to; speed = 0; sprung = false; tidy = !stood; } else busy = true; }
     // while the page scrolls faster than 3 px per picture, and pictures come late: see `less` in world.ts
     { const px = Math.abs(scrollY - scrolledTo) * (devicePixelRatio || 1) * Math.min(1, 14 / Math.max(7, late)); scrolledTo = scrollY; if (TIGHT && v.steady.strained) weak = true; less = weak && !still() && px > (less < 1 ? 2 : 3) ? .75 : 1; if (less < 1) busy = true; }
-    v.away = away; { const n = v.needs(); if (n > v.up + 1e-4) room(n + .1, true); else if (!phone.matches && !busy && !orbit.held && (tidy || !orbit.off)) { room(n, true); tidy = false; } } v.draw(less); clear(v.top * size.h); v.steady.drawn(); pace = pose().map((p, i) => (p - was[i]) / dt); if (trip && trip.t >= SECONDS) trip = null;
+    // a hand has stopped a movement: what speed the height had runs out
+    if (!trip && !loose && lifted !== null && climb) { lifted += climb * secs; climb *= Math.exp(-20 * secs); if (Math.abs(climb) < .004) climb = 0; else busy = true; }
+    if (loose) { loose += secs / .5; if (loose >= 1) { loose = 0; lifted = null; } else busy = true; }
+    v.height = lifted; v.firm = 1 - ease(loose); v.away = away; { const n = v.needs(); if (n > v.up + 1e-4) room(n + .1, true); else if (!phone.matches && !busy && !orbit.held && (tidy || !orbit.off)) { room(n, true); tidy = false; } } v.draw(less); clear(v.top * size.h); v.steady.drawn(); pace = pose().map((p, i) => (p - was[i]) / dt); if (trip || lifted === null || loose) climb = (v.raised - low) / secs; if (trip && trip.t >= SECONDS) { if (trip.home) lifted = null; trip = null; climb = 0; }
     const off = orbit.off && !trip?.home; if (reset.classList.contains('on') !== off) reset.classList.toggle('on', off);
     // a GPU that cannot keep up gets fewer pixels, then the render back
     if (slow > 18) { slow = 0; frames = 0; if (sharp > .6) { sharp *= .7; measure(); } else { failed = true; drop(); return; } }
-    if (busy) { moves(); run = requestAnimationFrame(frame); } else { rate = 9; frames = 0; }
+    if (busy) { moves(); run = requestAnimationFrame(frame); } else { rate = 9; frames = climb = 0; }
   }
   /** The last words of the section above step aside while the board stands so high that it would cover them. */
   const words = [...document.querySelectorAll<HTMLElement>('.stage :is(.hint,.hold,.scale)')];
@@ -92,13 +108,20 @@ export function board(base: string) {
   const pose = () => { const c = world.cam; return [c.turn - lead, c.tilt, c.ox, c.oy]; };
   /** To an angle, or home. Starts from where the board is and as fast as it is moving, and takes the shorter way round. */
   function travel(turn: number, tilt: number, home = false) {
-    const v = view; if (!v) return; const m = trip, e = .004, a = m && along(m, m.t - e), b = m && along(m), d = m && along(m, m.t + e), spun = world.busy; orbit.yield(); trip = null;
-    const from = pose(), near = (g: number, p: number) => g + Math.round((p - g) / (2 * Math.PI)) * 2 * Math.PI, to = [near(turn, from[0]), near(tilt, from[1]), 0, 0];
+    const v = view; if (!v) return; const m = trip, e = .004, a = m && placed(m, m.t - e), b = m && placed(m), d = m && placed(m, m.t + e), spun = world.busy, none = [0, 0, 0, 0]; orbit.yield(); trip = null; loose = 0;
+    // the shorter way from where the speed it has would take it
+    const from = [...pose(), v.raised], speeds = a && d ? d.map((p, i) => (p - a[i]) / 2 / e) : [...(spun ? pace : none), climb], turned = a && b && d ? d.map((p, i) => (p - 2 * b[i] + a[i]) / e / e) : [...none, 0], near = (g: number, i: number) => g + Math.round((from[i] + halt(0, speeds[i], turned[i])[1] - g) / (2 * Math.PI)) * 2 * Math.PI, to = [near(turn, 0), near(tilt, 1), 0, 0, home ? 0 : level];
     stand(0, SECONDS);
-    if (still()) { Object.assign(orbit.at, { turn: to[0], tilt: to[1], x: 0, y: 0 }); wake(); return; }
-    const none = [0, 0, 0, 0];
-    trip = { t: 0, from, to, v: a && d ? d.map((p, i) => (p - a[i]) / 2 / e) : spun ? pace : none, a: a && b && d ? d.map((p, i) => (p - 2 * b[i] + a[i]) / e / e) : none, glow: v.glow, home };
-    let n = v.up; for (let i = 0; i <= 14; i++) { const q = along(trip, i / 14 * SECONDS); n = Math.max(n, v.needs(lead + q[0], -q[1], fits[0], open(q))); } room(n); wake();
+    if (still()) { Object.assign(orbit.at, { turn: to[0], tilt: to[1], x: 0, y: 0 }); lifted = home ? null : level; climb = 0; wake(); return; }
+    trip = { t: 0, secs: SECONDS, from, to, v: speeds, a: turned, arc: 0, dash: 0, glow: v.glow, home }; lifted = from[4]; bow(trip);
+    let n = v.up; for (let i = 0; i <= 14; i++) { const q = placed(trip, i / 14 * SECONDS); n = Math.max(n, v.needs(lead + q[0], -q[1], fits[0], open(q), q[4])); } room(n); wake();
+  }
+  /** The whole way is looked at before it starts: the arc a trip needs so that no corner comes too low, or is cut off above. Between parts there is never one: `level` is right all the way round. */
+  function bow(m: Trip) {
+    const v = view!, miss = (t: number) => { const q = placed(m, t), [a, b] = v.span(lead + q[0], -q[1], step ? along(step, t)[0] : away); return [a - q[4], q[4] - b]; }, ends = [miss(0), miss(m.secs)];
+    /** How much of a shape is needed between two moments. */
+    const ask = (from: number, to: number, shape: (t: number) => number) => { let low = 0, high = 9; for (let t = from; t < to; t += .025) { const k = ease(t / m.secs), s = shape(t), [a, b] = miss(t).map((x, j) => x - Math.max(0, ends[0][j]) * (1 - k) - Math.max(0, ends[1][j]) * k); if (s < .1) continue; if (a > .001) low = Math.max(low, (a + .001) / s); high = Math.min(high, -b / s); } return Math.min(low, high); };
+    const runs = m.v.some((q) => q); if (runs) m.dash = ask(.025, .35, surge); m.arc = ask(runs ? .3 : .025, m.secs, (t) => swell(m, t));
   }
   const goHome = () => { if (orbit.off && !trip?.home) travel(0, 0, true); };
   /** The words change over in place: the new ones come up while the old ones go. */
@@ -109,7 +132,9 @@ export function board(base: string) {
   function measure() { const r = stage.getBoundingClientRect(); size = { w: r.width, h: r.height, top: r.top + scrollY }; if (!canvas || !view) return; const f = +(r.width / r.height).toFixed(2); if (f !== shape) { shape = f; ({ fits, tall } = view.distances(f, SWAY)); if (stood >= 0) { step = null; sprung = false; speed = 0; away = fits[stood]; } }
     // the picture reaches as far up as the board needs, or to the words above it, and down to the buttons
     const p = fig.previousElementSibling!.getBoundingClientRect(), under = Math.max(0, Math.floor(list.getBoundingClientRect().top - r.bottom) - 2), low = Math.min(under, 4), up = Math.round(Math.min((tall + .11) * r.height - r.height - low, p.right > r.left && p.bottom <= r.top + 1 ? r.top - p.bottom - 4 : 1e4));
-    view.most = up / r.height; view.down = under / r.height; view.floor = 1 - .035 + low / r.height; view.whole = phone.matches; room(phone.matches || orbit.held || sprung || stood === 1 ? view.most : view.needs()); wake(); }
+    view.most = up / r.height; view.down = under / r.height; view.floor = 1 - .035 + low / r.height; view.whole = phone.matches; view.aspect = r.width / r.height;
+    { const key = [shape, view.most, view.floor].map((q) => q.toFixed(4)).join(), old = level; if (key !== shaped) { shaped = key; level = view.level(PARTS.map((q) => view!.towards(q[0], HIGH - CAMERA)), LEANS, fits[0]); if (trip) { if (!trip.home) trip.to[4] = level; } else if (lifted === old) view.height = lifted = level; } }
+    room(phone.matches || orbit.held || sprung || stood === 1 ? view.most : view.needs()); wake(); }
 
   async function load() {
     if (view || stop || failed) return; const s = stop = new AbortController(), c = document.createElement('canvas');
@@ -117,7 +142,7 @@ export function board(base: string) {
       while (flight.on) { await new Promise((r) => setTimeout(r, 120)); if (s.signal.aborted) return; }                  // a move across the page keeps its frames
       const b = document.createElement('div'); b.className = 'model'; b.tabIndex = 0; b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'My circuit board in 3D. Turn it with the arrow keys. The buttons below name its main parts.'); b.append(c);
       const { BoardView } = await import('./view'), v = await BoardView.load(c, base, s.signal, () => flight.on); if (s.signal.aborted) { v.free(); return; }
-      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = away = speed = tries = 0; sprung = false; trip = step = null; shape = 0; stood = -1; controls(b); stage.insertBefore(b, reset); measure(); v.draw();
+      box = b; canvas = c; view = v; sharp = 1; orbit.clear(); Object.assign(world.cam, { turn: 0, tilt: 0, ox: 0, oy: 0 }); since = lead = away = speed = tries = climb = 0; sprung = false; trip = step = lifted = null; loose = 0; shape = 0; shaped = ''; stood = -1; controls(b); stage.insertBefore(b, reset); measure(); v.draw();
       c.addEventListener('webglcontextlost', () => { if (view === v) { drop(); failed = ++lost > 3; setTimeout(again, 600); } });
       requestAnimationFrame(() => requestAnimationFrame(() => { if (view !== v) return; fig.classList.add('is-live'); b.classList.add('on'); setTimeout(() => { if (view !== v) return; since = performance.now(); start = planned(); stand(0, 1.6); wake(); }, still() ? 0 : 650); }));
     } catch (e) {
@@ -138,7 +163,7 @@ export function board(base: string) {
   reset.onclick = () => { choose(''); goHome(); box?.focus({ preventScroll: true }); wake(); };
 
   /** Turned by hand: the first of it makes the camera step back. Not with reduced motion: there is room for it at its own size. */
-  const spin = (dx: number, dy: number, rate?: number) => { orbit.turn(dx, dy, rate); if (!still()) pull(1); };
+  const spin = (dx: number, dy: number, rate?: number) => { if (lifted !== null && !loose) loose = 1e-6; orbit.turn(dx, dy, rate); if (!still()) pull(1); };
   const spinner = rotor(turns, '.turns,.back', () => box, () => true);
   // ---- the same hands as on the chip: left, middle or Ctrl + left turns, right or Shift moves, one finger sideways turns, two fingers do both
   function controls(c: HTMLElement) {
