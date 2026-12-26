@@ -194,7 +194,7 @@ uniform vec3 uColor[14], uDull[14]; uniform float uAlpha[14], uBody[14]; uniform
 uniform vec3 uLight, uEye;
 uniform vec4 uCore, uFocus, uHole, uFrame; uniform vec2 uAt; uniform float uRound, uFade;${lens ? '\nuniform float uStep[14];     // across the lens each layer begins at its own place: a cutaway in steps, lowest layer on the left' : ''}
 out vec4 o;${day ? '\nuniform vec4 uKey; uniform vec2 uSide;' : ''}${pool ? `
-uniform float uHaze, uPool, uTop, uMost; float seen;      // uTop: the light in the middle of the pool. uMost: 1 / what shown() gives there (POOL)
+uniform float uHaze, uClear, uPool, uTop, uMost; float seen;      // uTop: the light in the middle of the pool. uMost: 1 / what shown() gives there (POOL)
 /** How bright the dark theme shows metal of a middle layer under this much light, with its soft limit at the top. */
 float shown(float fall, float flare){ float m = ${MIST.shine.toFixed(3)} * uGlow * (uBody[8] * (.3 + .95 * fall) + 1.25 * uSoft.w * fall * flare); return m > .75 ? .75 + (1. - exp(-(m - .75) * 2.2)) * .25 : m; }` : ''}${crisp ? `
 vec3 crisp(vec3 c, float k){ c = mix(vec3(dot(c, vec3(.213, .715, .072))), c, 1. + ${CRISP.colour.toFixed(3)} * k); return max(((c - .5) * (1. + ${CRISP.contrast.toFixed(3)} * k) + .5) * (1. + ${CRISP.light.toFixed(3)} * k), 0.); }` : ''}
@@ -208,7 +208,7 @@ void light(vec2 q, vec2 ndc){
   vec3 H = normalize(Lv + normalize(uEye - P)); vec2 h = H.xy / H.z; h *= h;
   dir = normalize(Lv.xy + 1e-5); fall = 1. / (.55 + d2 * .42); ${pool ? 'float far = log2(fall / uTop), dark = fall * exp2(far * uPool); fall *= exp2(far * uSpot);' : 'fall *= pow((.55 + uLight.z * uLight.z * .42) * fall, uSpot);'}
   vec3 f = exp(-vec3(h.x * 30. + h.y * 2.2, h.y * 30. + h.x * 2.2, (h.x + h.y) * 11.));
-${pool ? '  seen = mix(1., min(shown(dark, (f.x + f.y) * .5) * uMost, 1.), uHaze); fall = mix(fall, uTop, uHaze); f = mix(f, vec3(1.), uHaze);      // lit everywhere as in the middle of the pool\n' : ''}  gloss = f.z; f *= 1.25 * uSoft.w * fall; flareH = f.x; flareV = f.y; flareG = f.z; lamp = ${day ? '.50 + .66 * fall' : '.3 + .95 * fall'};
+${pool ? '  seen = mix(1., min(shown(dark, (f.x + f.y) * .5) * uMost, 1.), ' + MIST.much.toFixed(3) + ' * uHaze * (1. - uClear * exp((uLight.z * uLight.z - d2) * 1.2))); fall = mix(fall, uTop, uHaze); f = mix(f, vec3(1.), uHaze);      // lit everywhere as in the middle of the pool\n' : ''}  gloss = f.z; f *= 1.25 * uSoft.w * fall; flareH = f.x; flareV = f.y; flareG = f.z; lamp = ${day ? '.50 + .66 * fall' : '.3 + .95 * fall'};
   // the pad ring is solid metal on every layer: from afar it is kept thinner and darker than the core
   inCore = max(1. - uQuiet, smoothstep(-.006, .006, min(min(q.x - uCore.x, uCore.z - q.x), min(q.y - uCore.y, uCore.w - q.y)))); vec3 g = mix(uSoft.xyz, vec3(1.), inCore); ringLow = g.x; ringHigh = g.y; dim = g.z;
 }

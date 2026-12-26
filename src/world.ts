@@ -43,6 +43,8 @@ export class World {
   lensFits(x: number, y: number) { return this.lensRoom(x, y) >= this.lens.r * .42 && this.lensWorth(x, y); }
   /** Someone has flown to a part: the pale page comes in around the pool of light, at the pace of the flight, and goes with the way back. */
   hazy = false;
+  /** Where the cursor has taken the light to in a flown view, and the same place as the light gets there. */
+  led: { x: number; y: number } | null = null; ledAt = { x: 0, y: 0 };
   /** The pad ring is the subject: show its layers in full colour. */
   ring = false;
   /** The layer whose name is pointed at: it lights up a little, and what lies on top of it gives way. */
@@ -165,6 +167,8 @@ export class World {
     { const s = this.lit && SWITCHES.find((q) => q.id === this.lit); LAYERS.forEach((l, i) => { const on = s && (l === s.id || s.with.includes(l)); v.lit[i] = near(v.lit[i], on ? 1 : 0, kk(10), .004); }); }
     // light and lens: the lens has a little more weight than the light
     v.light.x = near(v.light.x, this.light.x, kk(9), .002); v.light.y = near(v.light.y, this.light.y, kk(9), .002); v.light.z = near(v.light.z, this.light.z, kk(6), .002);
+    if (this.led) { const a = this.ledAt; if (v.clear) { a.x = near(a.x, this.led.x, kk(9), .5); a.y = near(a.y, this.led.y, kk(9), .5); } else Object.assign(a, this.led); }
+    v.clear = near(v.clear, +!!this.led, kk(6), .004);
     // It never reaches into the space it must leave free: there it gets smaller at once, and where too little is left it is gone in 150 ms.
     const L = this.lensAt, want = this.lens.on > 0 && this.lensFits(this.lens.x, this.lens.y);
     if (want && L.t <= 0) { L.x = this.lens.x; L.y = this.lens.y; L.r = this.lens.r; L.deep = +this.lensDeep(L.x, L.y); }

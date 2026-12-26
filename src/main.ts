@@ -19,6 +19,7 @@ import './skills';
 import './contact';
 import { seenNow } from './traces';
 import { LIGHT, reduced, SWITCHES, World } from './world';
+import { HAZE } from './theme/scene';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, canvas = $<HTMLCanvasElement>('#view'), stage = $('.stage'), base = import.meta.env.BASE_URL;
@@ -195,7 +196,7 @@ function start() {
     for (const s of SWITCHES) world.setLayer(s.id, !(p.off ?? []).includes(s.id));
     if (mode !== 'explore') { mode = 'flown'; flownAt = scrollY; flownInside = evenings()[0] > 0; }
     // the light comes along, until the pointer takes it over
-    hoverAt.on = false; world.light = cam.scale < 3 ? { x: cam.x / 1000.5 - 1 - .05, y: cam.y / 1000.5 - 1 + .08, z: p.off ? 1 : .7 } : { x: -.15, y: .2, z: .85 }; world.ring = !!p.off;
+    hoverAt.on = false; world.led = null; world.light = cam.scale < 3 ? { x: cam.x / 1000.5 - 1 - .05, y: cam.y / 1000.5 - 1 + .08, z: p.off ? 1 : .7 } : { x: -.15, y: .2, z: .85 }; world.ring = !!p.off;
     user = cam; world.fly(); go(); look.gap = mode === 'explore' ? 0 : look.gap; if (mode === 'explore') { look.tilt = cam.tilt; look.turn = cam.turn; }
     const row = document.createElement('div'); row.className = 'row';
     const button = (t: string, f: () => void, c = '') => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.onclick = f; row.append(b); return b; };
@@ -335,7 +336,7 @@ function start() {
   const hover = (p: { x: number; y: number }, touch: boolean) => {
     if (scene === 'cells' && mode === 'scroll') { const i = world.stack ? world.stack.pick(world.cam, size.w, size.h, p.x, p.y) : -1; if (!touch) { glow(i); canvas.classList.toggle('over', i >= 0); } return; }
     if (!front()) { tip(null); world.focusOn = 0; world.lens.on = 0; canvas.classList.remove('over'); world.light = { ...LIGHT }; return; }
-    lit(p.x, p.y);
+    lit(p.x, p.y); world.led = mode === 'flown' && !touch ? { x: p.x, y: p.y } : null;
     if (playing()) { const rise = touch ? Math.min(world.lens.r * .95, p.y - 40) : 0; Object.assign(world.lens, { x: p.x, y: p.y - Math.max(0, rise), on: 1 }); if (!touch) { moused = true; canvas.classList.toggle('over', world.lensFits(p.x, p.y)); } lastTouch = performance.now(); world.wake(); return; }
     world.wake(); clearTimeout(picking); if (touch) return;
     const q = world.die.unproject(p.x, p.y), r = placeAt(q.x, q.y);
@@ -450,9 +451,11 @@ function start() {
   const rule = $('.scale i'), rulerText = $('.scale span'); let ruler = '';
   for (const e of document.querySelectorAll<HTMLElement>('h1,.role,.who nav a:not(.pad),.bar a')) e.dataset.glow = e.textContent!;      // the words that lie on the metal then (style.css, [data-glow])
   /** The side veil of the light theme comes and goes with the haze in the picture. Where the dark theme has none, on a phone once the opening is gone, there is none. */
-  const mist = $('.mist'); let misty = -1, veiled = 1;
+  const mist = $('.mist'); let misty = -1, veiled = 1, holed = '';
   world.drawn = () => {
     moves(); if (mode === 'flown') veiled = +(scene === 'open' || !phone.matches); if (misty !== (misty = world.die.haze * veiled)) mist.style.opacity = misty.toFixed(3);
+    // a soft thin patch in it where the cursor is
+    const thin = theme.light && misty > 0 ? world.die.clear * HAZE.thin : 0, a = world.ledAt, hole = thin ? `radial-gradient(circle ${Math.round(size.h * .55)}px at ${a.x.toFixed(1)}px ${a.y.toFixed(1)}px,${[1, .89, .61, .32, .11, 0].map((q, i) => `rgb(0 0 0/${(1 - thin * q).toFixed(3)}) ${i * 20}%`)})` : ''; if (hole !== holed) mist.style.maskImage = holed = hole;
     const c = world.cam, die = world.die, s = world.stack;
     // pins: only where they do not run into the text
     const show = playing() && die.ready && y < size.h * .25 && front(); let who: DOMRect | null = null;

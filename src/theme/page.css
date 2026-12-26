@@ -295,9 +295,9 @@
   --veil-top:linear-gradient(rgb(0 0 0/0.840) 0,rgb(0 0 0/0.824) 7.14%,rgb(0 0 0/0.810) 14.29%,rgb(0 0 0/0.793) 21.43%,rgb(0 0 0/0.770) 28.57%,rgb(0 0 0/0.726) 35.71%,rgb(0 0 0/0.635) 42.86%,rgb(0 0 0/0.523) 50%,rgb(0 0 0/0.417) 57.14%,rgb(0 0 0/0.313) 64.29%,rgb(0 0 0/0.208) 71.43%,rgb(0 0 0/0.126) 78.57%,rgb(0 0 0/0.068) 85.71%,rgb(0 0 0/0.020) 92.86%,rgb(0 0 0/0.000) 100%);
   /* the same in less height, for a phone */
   --veil-low:linear-gradient(rgb(0 0 0/0.840) 0,rgb(0 0 0/0.834) 7.14%,rgb(0 0 0/0.829) 14.29%,rgb(0 0 0/0.823) 21.43%,rgb(0 0 0/0.817) 28.57%,rgb(0 0 0/0.807) 35.71%,rgb(0 0 0/0.792) 42.86%,rgb(0 0 0/0.756) 50%,rgb(0 0 0/0.698) 57.14%,rgb(0 0 0/0.561) 64.29%,rgb(0 0 0/0.379) 71.43%,rgb(0 0 0/0.233) 78.57%,rgb(0 0 0/0.110) 85.71%,rgb(0 0 0/0.036) 92.86%,rgb(0 0 0/0.000) 100%);
-  /* flown to a part of the chip: the same stops and strengths as in dark */
-  --shade:linear-gradient(90deg,#f4f4f2dd 0,#f4f4f2bb 40.74%,#f4f4f266 70.37%,#f4f4f200);
-  --shade-tall:linear-gradient(#f4f4f2ee 0,#f4f4f2bb 36%,#f4f4f200 52%,#f4f4f200 60%,#f4f4f2dd 78%);
+  /* flown to a part of the chip: the same stops as in dark, a little less strong */
+  --shade:linear-gradient(90deg,rgb(244 244 242/.82) 0,rgb(244 244 242/.64) 40.74%,rgb(244 244 242/.32) 70.37%,#f4f4f200);
+  --shade-tall:linear-gradient(rgb(244 244 242/.88) 0,rgb(244 244 242/.64) 36%,#f4f4f200 52%,#f4f4f200 60%,rgb(244 244 242/.82) 78%);
   --shade-d:#f4f4f200;
   /* glass and gloss */
   --night:#0a1426;

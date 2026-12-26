@@ -3,7 +3,7 @@ import { apply, camera, clamp, mix, onPlane, smooth, view, type Camera, type Vie
 import { Shadow } from '../shadow';
 import { theme } from '../theme';
 import { Ground } from '../ground';
-import { RIG, cast, chipColour, placed } from '../theme/scene';
+import { HAZE, RIG, cast, chipColour, placed } from '../theme/scene';
 import { CUTS, GRID, LAYERS, PARTS, TILE, type DieInfo, type FromWorker, type LayerName, type TileData, type ToWorker } from './format';
 
 /** Colours follow docs/assets/src/render_chip.py. Pads are pale aluminium: orange is kept for faults. */
@@ -72,6 +72,8 @@ export class DieViewer {
   there = 1;
   /** How far the pale page has come in around the pool of light, 0 to 1. Only the light theme looks at it: 1 where someone has flown to. */
   haze = 0;
+  /** Light theme, flown in, 0 to 1: the cursor has the light, and clears a little more of the haze around it. */
+  clear = 0;
   /** Drawn over the die with the same matrix (the clock tree). */
   over: ((v: View, w: number, h: number, dpr: number) => void) | null = null;
   info: DieInfo | null = null;
@@ -397,7 +399,7 @@ export class DieViewer {
     gl.uniform1f(L('uNear'), near); gl.uniform1f(L('uRich'), round ? 1 : this.rich); gl.uniform1f(L('uPxUnits'), 1 / v.unit);
     // edge and shade widths grow with the zoom, as if every wire had a fixed thickness
     gl.uniform1f(L('uLift'), clamp(pxPerUm / this.k * .055, 1, 5) * this.k); gl.uniform1f(L('uCast'), clamp(pxPerUm / this.k * .3, 2, 26) * this.k);
-    const local = clamp(Math.log2(tone) / 3), glow = this.glow * (round ? 1 : this.bright * mix(this.exposure(), 1, local)); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), glow); gl.uniform1f(L('uSolid'), round ? 1 : this.solidity); gl.uniform1f(L('uSpot'), round ? 0 : day ? this.spot * .4 : this.spot); if (pool) { gl.uniform1f(L('uPool'), this.spot); gl.uniform1f(L('uHaze'), this.haze); const [top, most] = POOL(this.light.z, glow, local, Math.min(1, cam.gap / 120)); gl.uniform1f(L('uTop'), top); gl.uniform1f(L('uMost'), most); } if (day) { gl.uniform4f(L('uKey'), Math.cos(cam.turn), Math.sin(cam.turn), 0, 0); gl.uniform2f(L('uSide'), -1.05, 1.5); } gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
+    const local = clamp(Math.log2(tone) / 3), glow = this.glow * (round ? 1 : this.bright * mix(this.exposure(), 1, local)); gl.uniform1f(L('uLocal'), local); gl.uniform1f(L('uGlow'), glow); gl.uniform1f(L('uSolid'), round ? 1 : this.solidity); gl.uniform1f(L('uSpot'), round ? 0 : day ? this.spot * .4 : this.spot); if (pool) { gl.uniform1f(L('uPool'), this.spot); gl.uniform1f(L('uHaze'), this.haze); gl.uniform1f(L('uClear'), this.clear * HAZE.clear); const [top, most] = POOL(this.light.z, glow, local, Math.min(1, cam.gap / 120)); gl.uniform1f(L('uTop'), top); gl.uniform1f(L('uMost'), most); } if (day) { gl.uniform4f(L('uKey'), Math.cos(cam.turn), Math.sin(cam.turn), 0, 0); gl.uniform2f(L('uSide'), -1.05, 1.5); } gl.uniform1f(L('uBed'), round ? 0 : (1 - local) * this.quiet);
     { const part = Math.min(1, cam.gap / 120); gl.uniform1f(L('uPart'), part); gl.uniform1fv(L('uBody'), BODY(local, part)); gl.uniform4f(L('uSoft'), ...SOFT(local, part)); }
     gl.uniform1f(L('uQuiet'), round ? 0 : Math.min(this.quiet, 1 - .5 * clamp(Math.log2(tone / .9) / 1.4)));
     gl.uniform3f(L('uLight'), this.light.x, this.light.y, this.light.z);
@@ -501,5 +503,5 @@ export class DieViewer {
   }
 
   /** The system took the graphics memory away: this viewer is done. Its settings go to the next one. */
-  retire(next: DieViewer) { this.worker.terminate(); this.onneeds = this.onready = () => {}; Object.assign(next.show, this.show); Object.assign(next.light, this.light); Object.assign(next, { glow: this.glow, spot: this.spot, dim: this.dim, quiet: this.quiet, haze: this.haze, lens: this.lens, over: this.over }); }
+  retire(next: DieViewer) { this.worker.terminate(); this.onneeds = this.onready = () => {}; Object.assign(next.show, this.show); Object.assign(next.light, this.light); Object.assign(next, { glow: this.glow, spot: this.spot, dim: this.dim, quiet: this.quiet, haze: this.haze, clear: this.clear, lens: this.lens, over: this.over }); }
 }
