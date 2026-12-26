@@ -302,10 +302,15 @@ h3{font-size:clamp(20px,1.7vw,25px);font-weight:600;font-stretch:104%;line-heigh
 .gleam{position:absolute;inset:0;pointer-events:none;opacity:calc(var(--lit,0)*var(--gleam));background:radial-gradient(circle clamp(90px,11vw,210px) at var(--lx,50%) var(--ly,40%),var(--gleam-c),#0000)}.show:not(.near) .gleam{display:none}.near .gleam{-webkit-mask:url(/img/gleam-board.webp) 0 0/100% 100%;mask:url(/img/gleam-board.webp) 0 0/100% 100%}
 /* a small window: a larger share for the chip, or its traces would lie too close, and room below the links for the four lines to them */
 @media(min-width:900px) and (max-width:1199px) and (min-height:561px) and (min-aspect-ratio:9/10){.end{grid-template-columns:minmax(446px,1fr) minmax(0,min(46%,92vw - 490px));padding-bottom:76px}}
-/* flown to from the opening the chip fills the whole window, as in dark, and shows through a pale veil (--shade) behind the words and the menu. The veil has the menu in it, so its own strip is off */
-.light.flown.at-open .shade{right:0;background-repeat:no-repeat}.light.flown.at-open .bar::before{opacity:0}
-/* a smaller window: the words reach further across it, and the side veil with them */@media(min-width:900px) and (min-height:561px) and (min-aspect-ratio:9/10){.light.flown.at-open .shade{background-size:100% 100%,max(100%,1480px,min(1900px,113%)) 100%}}
-/* a low window has no menu here, and needs no veil for it */@media(max-height:560px) and (min-aspect-ratio:9/10){.light.flown.at-open .shade{background-size:100% 0,100% 100%}}
+/* flown to a part of the chip: the dark theme's picture with the page's colour in place of black. The metal sinks into the page in the shader (die/shaders.ts, `pool`). Here is the veil behind the words: its place and strength are those of .shade in dark. No strip under the menu, only a glow close behind its letters */
+.mist{display:none}.light .mist{display:block;position:absolute;inset:0 46% 0 0;pointer-events:none;opacity:0;background:var(--shade)}
+@media(max-width:899px) and (min-height:561px),(max-aspect-ratio:9/10){.light .mist{right:0;background:var(--shade-tall)}}
+.light.flown .shade,.light.flown .bar::before{opacity:0}
+/* the glow is a copy of the words behind them (main.ts, data-glow), painted once and then only faded: shadows that change are painted anew in every picture, and cost the flight some of them */
+[data-glow]::after{display:none}.light :is(h1,.role)[data-glow]{position:relative;isolation:isolate}
+.light [data-glow]::after{content:attr(data-glow)/'';display:block;position:absolute;z-index:-1;inset:0;color:#0000;-webkit-text-fill-color:#0000;pointer-events:none;opacity:0;transition:opacity .4s;will-change:opacity;text-shadow:0 0 2px var(--page),0 0 2px var(--page),0 0 2px var(--page),0 0 4px var(--page),0 0 4px var(--page),0 0 4px var(--page),0 0 7px var(--page),0 0 7px var(--page),0 0 7px var(--page),0 0 12px var(--page),0 0 12px var(--page)}
+.light h1[data-glow]::after{text-shadow:0 0 3px var(--page),0 0 3px var(--page),0 0 8px var(--page),0 0 8px var(--page),0 0 16px var(--page),0 0 16px var(--page),0 0 28px var(--page)}.light .bar [data-glow]::after{inset:14px 0 auto}.light .who a[data-glow]::after{inset:11px 0 auto auto;white-space:nowrap}
+.light.flown [data-glow]::after{opacity:1}@media(max-width:899px),(max-height:560px){.light .bar [data-glow]::after{top:12px}}
 .light #how{border-color:#0000;box-shadow:var(--panel-edge);border-radius:var(--pane-round)}
 .light .say{background:var(--label);box-shadow:var(--panel-edge);-webkit-backdrop-filter:var(--pane-blur);backdrop-filter:var(--pane-blur);border-radius:var(--pane-round);padding:14px 20px;text-shadow:none}
 /* the caption on a phone and the ruler lie on the model too: the same glass */

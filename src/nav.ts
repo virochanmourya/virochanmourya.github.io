@@ -152,7 +152,7 @@ function hopStep(now: number) {
 /** The page moves. A picture of the scene stays in front of it, and text that was on screen keeps its place. */
 function over(h: NonNullable<typeof hop>) {
   move = null; pos = speed = push = 0; fade(1); h.jumped = true; h.ghosted = 1 - .1 * ease(h.t / .8); const r = stage?.getBoundingClientRect();
-  if (r && onStage() && flight.snap(film)) { Object.assign(ghost.style, { visibility: '', top: `${r.top}px`, height: `${r.height}px`, clipPath: `inset(0 0 ${Math.max(0, r.bottom - main.getBoundingClientRect().top)}px 0)`, opacity: '1' }); ghost.querySelector('.shade')?.remove(); ghost.append(stage!.querySelector('.shade')!.cloneNode()); document.body.append(ghost); }
+  if (r && onStage() && flight.snap(film)) { Object.assign(ghost.style, { visibility: '', top: `${r.top}px`, height: `${r.height}px`, clipPath: `inset(0 0 ${Math.max(0, r.bottom - main.getBoundingClientRect().top)}px 0)`, opacity: '1' }); for (const e of ghost.querySelectorAll('.shade,.mist')) e.remove(); for (const e of stage!.querySelectorAll('.shade,.mist')) ghost.append(e.cloneNode()); document.body.append(ghost); }
   const old = h.out.filter((q) => !q.scene), was = old.map((q) => q.p.getBoundingClientRect().top); wipe(h.out.filter((q) => q.scene)); h.out = old;
   flight.y = h.to; flight.zoom = .93; scrollTo({ top: h.to, behavior: 'instant' }); flight.leapt();
   old.forEach((q, i) => { q.p.style.translate = `0 ${(was[i] - q.p.getBoundingClientRect().top).toFixed(1)}px`; });

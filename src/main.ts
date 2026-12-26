@@ -13,7 +13,7 @@ import { moves } from './glass';
 import { gloss } from './gloss';
 import { flight, spy } from './nav';
 import { keeping, kept as turnedPage } from './keep';
-import { theme } from './theme';
+import { phone, theme } from './theme';
 import './theme/button';
 import './skills';
 import './contact';
@@ -121,7 +121,7 @@ function start() {
   function chrome() {
     const exploring = mode === 'explore', panel = exploring || mode === 'scroll' && scene === 'die';
     $('#panel').hidden = !panel; $('.topbar').hidden = !exploring; $('.stack-ui').hidden = !(scene === 'cells' && world.stack && mode !== 'explore');
-    if (mode !== 'scroll' || scene !== 'die') results(false); root.classList.toggle('exploring', exploring); if (exploring) spinner.off(); root.classList.toggle('flown', mode === 'flown'); if (mode !== 'flown') tellPlace(null);
+    if (mode !== 'scroll' || scene !== 'die') results(false); root.classList.toggle('exploring', exploring); if (exploring) spinner.off(); root.classList.toggle('flown', world.hazy = mode === 'flown'); if (mode !== 'flown') tellPlace(null);
     const names = panel + '' + mode + scene; if (names !== shown) { shown = names; syncPanel(); }
   }
   // ---- on a phone the sign-off results are a sheet over the controls, and the chip moves up above it. Elsewhere the table stands beside the chip
@@ -448,8 +448,11 @@ function start() {
   let liveAt = Infinity;
   const pinned = (b: HTMLElement, x: number, yy: number) => { b.style.transform = `translate(${x.toFixed(1)}px,${yy.toFixed(1)}px)`; };
   const rule = $('.scale i'), rulerText = $('.scale span'); let ruler = '';
+  for (const e of document.querySelectorAll<HTMLElement>('h1,.role,.who nav a:not(.pad),.bar a')) e.dataset.glow = e.textContent!;      // the words that lie on the metal then (style.css, [data-glow])
+  /** The side veil of the light theme comes and goes with the haze in the picture. Where the dark theme has none, on a phone once the opening is gone, there is none. */
+  const mist = $('.mist'); let misty = -1, veiled = 1;
   world.drawn = () => {
-    moves();
+    moves(); if (mode === 'flown') veiled = +(scene === 'open' || !phone.matches); if (misty !== (misty = world.die.haze * veiled)) mist.style.opacity = misty.toFixed(3);
     const c = world.cam, die = world.die, s = world.stack;
     // pins: only where they do not run into the text
     const show = playing() && die.ready && y < size.h * .25 && front(); let who: DOMRect | null = null;

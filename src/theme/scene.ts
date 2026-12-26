@@ -36,6 +36,8 @@ export const CHIP = {
 };
 /** What makes the wires a little crisper on a pale ground (theme.crisp): more colour, more contrast, more light, and less of the white that lies over them where the light falls. Only the wires: package, ground and shadow stay as they are. The first pictures (open-desk) are made with it. */
 export const CRISP = { colour: .07, contrast: .04, light: .03, haze: .32 };
+/** Flown to a part of the chip, the light theme shows as much of the metal as the dark one does, and the page where that one is black. The page's colour. `shine`: how bright the metal is that the dark theme's light is read off, fitted to how clearly its wires stand out from place to place. `side`: what is left of the silicon body beside the metal. */
+export const HAZE = { page: vec([.957, .957, .949]), shine: .60, side: .16 };
 /** Layer colours of the chip in the light theme. Metal 4 is a golden orange and metal 5 a paler gold, as in the cells. */
 export const chipColour = { nwell: '#b0697c', comp: '#bd74bd', poly: '#2e9521', contact: '#d7dbe0', m1: '#5b8def', via1: '#dfe6f5', m2: '#9fd14a', via2: '#eef5d8', m3: '#3fb5b0', via3: '#d8f2f0', m4: '#f0a030', via4: '#f7e6c0', m5: '#f3e3a2', pad: '#ccd2d9' };
 

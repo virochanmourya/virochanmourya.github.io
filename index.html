@@ -98,6 +98,7 @@ const p=document.createElement('link'),wide=matchMedia('(min-aspect-ratio:4/5)')
     <script>/* where the live chip will stand (poses.ts) */{const e=document.currentScript.parentElement,w=e.clientWidth,v=e.clientHeight,k=Math.max(w/1920,v/1080),m=w/v<.8?0:v<=560?2.5:Math.min(1.6,Math.max(0,(1920-w)/554)),s=document.documentElement.style;if(m){s.setProperty('--still',`translate(${175*k*m}px,${10*k*m}px) scale(${1-.06*m})`)}pictures()}</script>
     <canvas id="view" tabindex="0" role="application" aria-label="Live view of the chip"></canvas>
     <div class="shade" aria-hidden="true"></div>
+    <div class="mist" aria-hidden="true"></div>
 
     <div class="pins live" role="group" aria-label="Fly to a part of the chip"></div>
     <p class="lens-name" aria-hidden="true"></p>
