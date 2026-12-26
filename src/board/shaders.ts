@@ -1,5 +1,7 @@
 // The circuit board, lit like its render: the diffuse light and its shadows were worked out beforehand from the same studio lights
 // (tools/pcb/bake.cpp), and the reflections of those lights are worked out here for every pixel.
+import { boardDusk } from '../theme/scene';
+
 export const VS = `#version 300 es
 layout(location=0) in vec4 aP; layout(location=1) in vec4 aN; layout(location=2) in vec4 aL; layout(location=3) in vec2 aU; layout(location=4) in vec4 aS;
 uniform mat4 uVP; uniform vec4 uBox; uniform float uMax; uniform vec4 uPal[2 * 96]; uniform float uLift;
@@ -24,6 +26,12 @@ precision highp float; uniform vec2 uSize; uniform sampler2D uT; out vec4 o; voi
 export const DEPTH = `#version 300 es
 precision lowp float; out vec4 o; void main(){ o = vec4(0.); }`;
 
+/** Whether a point belongs to the chosen part. Its faces lie on the sides of its box, and a pixel at their very edge just outside: so there is room for about one pixel, and never more than .3 mm, for faces seen almost from the side. The solder of its feet is a little wider than the box, and the print on it lies a hair above. */
+const OWN = `float own(vec3 p){ vec3 s = min(.02 + fwidth(p) * .75, .3); s.xz += .45 * step(p.y, 1.95); vec3 d = step(uPickA.xyz - s, p) * step(p, uPickB.xyz + s + vec3(0., .05, 0.)); return d.x * d.y * d.z; }`;
+/** The chosen part alone, as a flat shape: the light along its outline is found with it. */
+export const SHAPE = `#version 300 es
+precision highp float; in vec3 vP; uniform vec4 uPickA, uPickB; out vec4 o; ${OWN} void main(){ if (own(vP) < .5) discard; o = vec4(1.); }`;
+
 export interface Lamp { p: number[]; u: number[]; v: number[]; d: number[]; l: number[]; size: number[]; disk: number; spread: number }
 const f = (v: number) => { const s = v.toPrecision(9); return /[.e]/.test(s) ? s : s + '.'; }, v3 = (v: number[]) => `vec3(${v.map(f).join(', ')})`;
 /** The lamps never move, so they are written into the program, one after the other. Loops over lists of them kept a small GPU busy with looking things up. */
@@ -31,7 +39,7 @@ export const FS = (kind: 'flat' | 'top' | 'bottom' | 'print' | 'glass', lamps: L
 precision highp float; in vec3 vP, vN, vL; in vec4 vS; in vec2 vU; in float vO, vF; flat in vec3 vC; flat in vec2 vM; out vec4 o;
 uniform vec3 uEye; uniform vec4 uPlan, uPickA, uPickB; uniform vec2 uReach; uniform vec4 uTone; uniform float uMax;
 uniform vec4 uFit, uPale; uniform vec3 uFill, uKeyC; uniform float uMute;       // on a pale ground: light from everywhere, and what the other parts fade towards while one is picked
-uniform sampler2D uPic, uGroove, uShade, uRoom, uTab, uSeen; ${lamps.map((_, i) => `float see${i};`).join(' ')} uniform vec2 uAir;       // brightest of the room, mean light on the board
+uniform sampler2D uPic, uGroove, uShade, uRoom, uTab, uSeen, uShape; uniform vec3 uRim; ${lamps.map((_, i) => `float see${i};`).join(' ')} uniform vec2 uAir;       // brightest of the room, mean light on the board
 /** The studio around it, in four grades of softness, log coded. */
 vec3 around(vec3 d, float rough){
   vec2 u = vec2(atan(d.z, d.x) / 6.2831853 + .5, acos(clamp(d.y, -1., 1.)) / 3.14159265); float g = clamp(rough < .12 ? rough / .12 : rough < .3 ? 1. + (rough - .12) / .18 : 2. + (rough - .3) / .3, 0., 3.), a = floor(g); u.y = clamp(u.y, .008, .992);
@@ -65,6 +73,7 @@ vec3 sheen(vec3 P, vec3 N, vec3 V, vec3 F0, float rough){
 }
 /** Blender's own view transform of the render (AgX, high contrast), as a table: tools/pcb/tone.py. */
 vec3 agx(vec3 c){ vec3 k = clamp((log2(max(c, 1e-6)) + 11.) / 17., 0., 1.) * 31.; float b = min(floor(k.b), 30.); vec2 u = vec2(k.r + .5, k.g + .5) / vec2(1024., 32.); return mix(textureLod(uTab, u + vec2(b / 32., 0.), 0.).rgb, textureLod(uTab, u + vec2((b + 1.) / 32., 0.), 0.).rgb, k.b - b); }
+${OWN}
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main(){
   vec3 N = normalize(vN), P = vP * .001, V = normalize(uEye - P), base = vC, E = vL; float rough = vM.x, metal = vM.y, a = 1.; vec4 sn = vS; float open = vO, spec = .04;
@@ -77,14 +86,24 @@ void main(){
   float nv = clamp(dot(N, V), .001, 1.); vec3 F0 = mix(vec3(spec), base, metal), F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.), R = reflect(-V, N);
   // what else there is to mirror: a faint room above, the lit board below
   vec3 room = mix(vec3(.40, .19, .10) * uAir.y * .3183 * uFit.z, around(R, rough), smoothstep(-.10, .10, N.y < -.5 ? 1. : R.y));
-  // no lamp stands under the board in the render: a soft one is added there, so the soldered side can be read
-  float below = smoothstep(.0, .5, -N.y); room += below * vec3(.52, .50, .48) * (.12 + .88 * smoothstep(-.2, .9, dot(R, vec3(-.31, -.80, .51)))) * smoothstep(-.1, .3, -V.y); open = mix(open, 1., below * .7);
+  // no lamp stands under the board in the render: a soft one is added there, so the soldered side can be read. Only what looks down gets any of it
+  ${kind === 'top' ? '' : `if (N.y < 0.) { float below = smoothstep(.0, .5, -N.y); room += below * vec3(.52, .50, .48) * (.12 + .88 * smoothstep(-.2, .9, dot(R, vec3(-.31, -.80, .51)))) * smoothstep(-.1, .3, -V.y); open = mix(open, 1., below * .7); }`}
   vec3 c = base * (1. - metal) * (E * uKeyC + uFill * uAir.y * mix(.35, 1., open)) * .3183 + ((rough > .22 ? sheen(P, N, V, F0, rough) : mirrored(P, R, rough) * F) + room * F * mix(.25, 1., open));
   ${kind === 'glass' ? 'a = clamp(a + dot(F, vec3(.33)) * 1.2, 0., 1.);' : ''}
     c += uFit.w * F;
-  vec3 out_ = max(abs(vP - vec3(65., 10., 50.)) - vec3(65., 60., 50.), 0.); a *= 1. - smoothstep(uReach.x, uReach.y, length(out_));      // the leads end in the dark
+  ${kind === 'top' ? '' : `vec3 out_ = max(abs(vP - vec3(65., 10., 50.)) - vec3(65., 60., 50.), 0.); a *= 1. - smoothstep(uReach.x, uReach.y, length(out_));`}      // the leads end in the dark
   c = agx(c * uTone.x); float g_ = dot(c, vec3(.3, .6, .1)); c = clamp(g_ + (c - g_) * uTone.z, 0., 1.);
   // the part that was asked about stands out a little
-  if (uPickA.w > 0.) { vec3 d = step(uPickA.xyz, vP) * step(vP, uPickB.xyz); float in_ = d.x * d.y * d.z; c = mix(c * mix(1., .85, uPickA.w), c * mix(1., 1.10, uPickA.w), in_); c = mix(c, mix(mix(c, vec3(dot(c, vec3(.3, .6, .1))), .35), uPale.rgb, .44), uPale.a * uPickA.w * (1. - in_ * step(1.75, vP.y))); }      // in the light theme the others lose their colour
+  if (uPale.a > 0. && uPickA.w > 0.) { vec3 d = step(uPickA.xyz, vP) * step(vP, uPickB.xyz); float in_ = d.x * d.y * d.z; c = mix(c * mix(1., .85, uPickA.w), c * mix(1., 1.10, uPickA.w), in_); c = mix(c, mix(mix(c, vec3(dot(c, vec3(.3, .6, .1))), .35), uPale.rgb, .44), uPale.a * uPickA.w * (1. - in_ * step(1.75, vP.y))); }      // in the light theme the others lose their colour
+  // in the dark theme they lose half of it and go down towards the black page (uPickB.w). The part keeps its own, a little brighter, less so where it is nearly white, and nothing gets fully white that was not. Never the board under it, but its own solder
+  if (uPale.a == 0. && uPickB.w > 0.) {
+    float in_ = ${kind === 'top' || kind === 'bottom' ? '0.' : 'own(vP) * uPickA.w'}, off = max(uPickB.w - in_, 0.), m = max(c.r, max(c.g, c.b));
+    c = mix(c, vec3(dot(c, vec3(.3, .6, .1))), ${f(boardDusk[0])} * off) * mix(1., ${f(boardDusk[1])}, off);
+    ${kind === 'top' || kind === 'bottom' ? '' : `if (in_ > 0.) {
+      c *= min(1. + ${f(boardDusk[2])} * in_ * (1. - m * m * m), max(1., .98 / max(m, .01)));
+      // a thin soft light along the outline, more from above: how much of the near surroundings is not the part
+      if (uRim.x > 0.) { float r = 0.; ${Array.from({ length: 12 }, (_, i) => { const a = (i + .5) / 12 * 2 * Math.PI, y = Math.sin(a), k = i % 2 ? 1 : .55; return `r += ${f((.62 + .38 * y) / 12 * 2)} * (1. - textureLod(uShape, (gl_FragCoord.xy + vec2(${f(Math.cos(a) * k)}, ${f(y * k)}) * uRim.x) * uRim.yz, 0.).r);`; }).join(' ')} c += (1. - c) * vec3(.80, .86, .95) * min(r, 1.) * ${f(boardDusk[3])} * in_; }
+    }`}
+  }
   o = vec4((c + (hash(gl_FragCoord.xy) - .5) / 255.) * a, a);
 }`;

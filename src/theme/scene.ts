@@ -91,3 +91,5 @@ export const boardFill = both<RGB>([0, 0, 0], [.40, .405, .41]);
 export const boardMute = both<[number, number]>([0, 0], [.0, .12]);
 /** What the parts that were not asked about fade towards, and whether they do. */
 export const boardPale = both<[number, number, number, number]>([0, 0, 0, 0], [...hex('#f2f3f3'), 1] as [number, number, number, number]);
+/** The same in the dark theme, where they go down towards the black page: how much of their colour they lose, how bright they stay, how much brighter the chosen part gets, and how strong the thin light along its outline is, without which its black parts would sink into the black around them. */
+export const boardDusk = [.5, .31, .19, .55];

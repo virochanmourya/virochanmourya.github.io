@@ -28,7 +28,7 @@ const LEANS = .3;
 /** From any place, at any speed and any change of it (`v`, `a`), to rest at another. */
 interface Move { t: number; secs: number; from: number[]; v: number[]; a: number[]; to: number[] }
 /** Turn, tilt, sideways, up and down, and how far the board is lifted: one movement, so all of them start and end together. `arc`, `dash`: how much higher it is on the way and in the first moment, only as far as a corner would come too low otherwise. From the render to a part and back the arc is so small that the height still goes one way only (`level` in view.ts); after a hand has turned it, it may be more. `dash` is for a board that still runs on. */
-interface Trip extends Move { arc: number; dash: number; glow: number; home: boolean }
+interface Trip extends Move { arc: number; dash: number; glow: number; hush: number; part: string; home: boolean }
 const ease = (x: number) => x * x * x * (10 - 15 * x + 6 * x * x);
 /** The speed there is at the start runs out within STOPS seconds. Over that lies the way from where it would end to the goal, always with the same easing. So nothing jumps, nothing shoots past its goal, and it turns round only if it was going the other way. */
 const STOPS = .35;
@@ -79,6 +79,9 @@ export function board(base: string) {
     const box3 = chosen ? v.head.boxes[chosen] : null, x = trip ? clamp(trip.t / SECONDS) * 3 : 3;
     if (trip && x < 2) { v.glow = trip.glow * (1 - smooth(x)); if (!v.glow) v.pick = null; } else if (trip && box3) { v.pick = box3; v.glow = smooth(x - 2); }
     else { const g = box3 && (v.pick === box3 || !v.pick) ? 1 : 0; if (g) v.pick = box3; v.glow += (g - v.glow) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(g - v.glow) > .01) busy = true; else { v.glow = g; if (!g) { v.pick = null; if (box3) busy = true; } } }
+    // in dark the others go down with the first part that is chosen, stay down from part to part, and come back when none is
+    if (trip && trip.part === chosen) v.hush = chosen ? trip.hush + (1 - trip.hush) * smooth(x - 2) : trip.hush * (1 - smooth(x));
+    else { const g = box3 ? 1 : 0; v.hush += (g - v.hush) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(g - v.hush) > .01) busy = true; else v.hush = g; }
     v.turn = c.turn; v.tilt = -c.tilt; v.open = open(pose()); v.shift = [c.ox / size.w * 2, -c.oy / size.h * 2];
     if (step) { step.t += secs; if (step.t >= step.secs) { away = step.to[0]; speed = 0; step = null; tidy = true; } else { const e = .004, at = (t: number) => along(step!, t)[0]; away = at(step.t); speed = (at(step.t + e) - at(step.t - e)) / 2 / e; busy = true; } }
     if (sprung) { const to = stood ? fits[1] : home(), d = away - to, w = speed + PULL * d, k = Math.exp(-PULL * secs); away = to + (d + w * secs) * k; speed = (speed - PULL * w * secs) * k; if (Math.abs(away - to) < 2e-4 && Math.abs(speed) < 3e-3 && (stood || !world.busy)) { away = to; speed = 0; sprung = false; tidy = !stood; } else busy = true; }
@@ -113,7 +116,7 @@ export function board(base: string) {
     const from = [...pose(), v.raised], speeds = a && d ? d.map((p, i) => (p - a[i]) / 2 / e) : [...(spun ? pace : none), climb], turned = a && b && d ? d.map((p, i) => (p - 2 * b[i] + a[i]) / e / e) : [...none, 0], near = (g: number, i: number) => g + Math.round((from[i] + halt(0, speeds[i], turned[i])[1] - g) / (2 * Math.PI)) * 2 * Math.PI, to = [near(turn, 0), near(tilt, 1), 0, 0, home ? 0 : level];
     stand(0, SECONDS);
     if (still()) { Object.assign(orbit.at, { turn: to[0], tilt: to[1], x: 0, y: 0 }); lifted = home ? null : level; climb = 0; wake(); return; }
-    trip = { t: 0, secs: SECONDS, from, to, v: speeds, a: turned, arc: 0, dash: 0, glow: v.glow, home }; lifted = from[4]; bow(trip);
+    trip = { t: 0, secs: SECONDS, from, to, v: speeds, a: turned, arc: 0, dash: 0, glow: v.glow, hush: v.hush, part: chosen, home }; lifted = from[4]; bow(trip);
     let n = v.up; for (let i = 0; i <= 14; i++) { const q = placed(trip, i / 14 * SECONDS); n = Math.max(n, v.needs(lead + q[0], -q[1], fits[0], open(q), q[4])); } room(n); wake();
   }
   /** The whole way is looked at before it starts: the arc a trip needs so that no corner comes too low, or is cut off above. Between parts there is never one: `level` is right all the way round. */
