@@ -64,9 +64,11 @@ export class BoardView {
   private plain() { const { turn, tilt, away, shift, up, down, raised } = this; Object.assign(this, { shift: [0, 0], up: 0, down: 0, raised: 0 }); return () => { Object.assign(this, { turn, tilt, away, shift, up, down, raised }); }; }
   /** The highest and the lowest corner, in heights of the box from its top. */
   private ends(): [number, number] { let a = 9, b = -9; for (const q of this.hull) { const { y } = this.project(q); a = Math.min(a, y); b = Math.max(b, y); } return [a, b]; }
+  /** The picture has its full height at all times (phones): once the board is turned it fades out only at the upper border of that, and the loose wires, which stand higher than its parts, are not cut off. */
+  whole = false;
   /** Lifts the board as far as it would come below its floor, softly, but never above the picture. */
   private lift(W: number, H: number) {
-    const s = this.shift; this.shift = [0, 0]; this.raised = 0; this.look(W, H); const [a, b] = this.ends(), x = b - this.floor, e = .04, r = x < -e ? 0 : x > e ? x : (x + e) ** 2 / 4 / e; const o = Math.min(1, this.open * 14); this.raised = Math.max(0, Math.min(r, a + this.most - EDGES)) * o; this.top = a - this.raised; this.line = Math.min(this.most, Math.max(0, this.over - this.top) * o); this.shift = s;
+    const s = this.shift; this.shift = [0, 0]; this.raised = 0; this.look(W, H); const [a, b] = this.ends(), x = b - this.floor, e = .04, r = x < -e ? 0 : x > e ? x : (x + e) ** 2 / 4 / e; const o = Math.min(1, this.open * 14); this.raised = Math.max(0, Math.min(r, a + this.most - EDGES)) * o; this.top = a - this.raised; this.line = Math.min(this.most, Math.max(Math.max(0, this.over - this.top) * o, this.whole ? this.most * this.open : 0)); this.shift = s;
   }
   /** Over how much of the box's height the loose wires fade out above. */
   private get over() { return .07 + (EDGES - .07) * this.open; }
