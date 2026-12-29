@@ -484,7 +484,7 @@ export class DieViewer {
       this.clip(cam, v, W, H);
       this.stack(cam, v, near >= 1 ? 'near' : near > 0 ? 'both' : apart ? (below ? 'below' : 'apart') : 'far', near, masks, shown, [0, 0, W, H], 0); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
     }
-    if (last) this.body(cam, v, lifted, apart);
+    if (last) this.body(cam, v, lifted, apart || theme.day > 0);
     if (veiled) { gl.disable(gl.DEPTH_TEST); gl.depthMask(true); }
     this.dpr = this.css.dpr;
     if (low) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, low.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, W, H, 0, 0, this.canvas.width, this.canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
